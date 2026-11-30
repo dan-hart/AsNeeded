@@ -81,7 +81,7 @@ python3 -m unittest discover -s scripts/localization -p 'test_*.py'
 ./scripts/tests/watch-medication-availability.test.sh
 ```
 
-Python checks use the standard library. Setup-tool regressions use temporary directories. The fast tooling CI job runs these Python and setup checks on Ubuntu while the simulator job runs independently. The standalone macOS job uses Swift 6.2+ to compile and test the real Watch medication model in a temporary Swift package.
+Python checks use the standard library. Setup-tool regressions use temporary directories. The fast tooling CI job runs the Python and setup checks on Ubuntu. The simulator job shares its macOS runner with the Watch-model and export-helper regressions. The Watch-model regression uses Swift 6.2+ to compile and test the real model in a temporary Swift package.
 
 ## Simulator CI evidence
 

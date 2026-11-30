@@ -148,6 +148,15 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      # Share the hosted macOS runner, even if the simulator checks fail.
+      - name: Watch-model regressions
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: ./scripts/tests/watch-medication-availability.test.sh
+
+      - name: Verify the macOS export helper rejects upload options
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: python3 scripts/tests/release-handoff.test.py ReleaseHandoffTests.test_existing_export_helper_refuses_upload_options
+
   fast-regressions:
     name: Fast tooling regressions
     runs-on: ubuntu-latest
@@ -163,23 +172,3 @@ jobs:
           done
           python3 -m unittest discover -s scripts/localization -p 'test_*.py'
           ./scripts/tests/setup-codex-superpowers.test.sh
-
-  standalone-tests:
-    name: Standalone regressions
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Select Xcode 26.4.1
-        run: |
-          test -d /Applications/Xcode_26.4.1.app
-          sudo xcode-select -s /Applications/Xcode_26.4.1.app
-          xcodebuild -version
-
-      - name: Watch-model regressions
-        run: ./scripts/tests/watch-medication-availability.test.sh
-
-      - name: Verify the macOS export helper rejects upload options
-        run: python3 scripts/tests/release-handoff.test.py ReleaseHandoffTests.test_existing_export_helper_refuses_upload_options
