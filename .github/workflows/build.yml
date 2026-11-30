@@ -22,7 +22,8 @@ permissions:
 jobs:
   clean-clone-build:
     name: Clean clone build (iOS Simulator)
-    runs-on: macos-26
+    # Use the Intel pool to avoid recurring hosted arm64 allocation failures.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - name: Checkout
