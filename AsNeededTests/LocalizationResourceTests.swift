@@ -7,6 +7,37 @@ import Testing
 struct LocalizationResourceTests {
 	private static let locales = ["ar", "bg", "ca", "cs", "da", "de", "el", "en", "en-AU", "en-GB", "es", "es-419", "fa", "fi", "fr", "fr-CA", "he", "hi", "hr", "hu", "id", "it", "ja", "kk", "ko", "ms", "nb", "nl", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-HK", "zh-Hans", "zh-Hant"]
 
+	@Test("Dose label and quantity forms are bundled in every locale", arguments: locales)
+	func demoDoseResources(_ language: String) throws {
+		let resources = try #require(Bundle(url: Bundle.main.bundleURL.appendingPathComponent("\(language).lproj")))
+		let locale = Locale(identifier: language)
+		let missing = "__MISSING_TRANSLATION__"
+		let label = resources.localizedString(forKey: "Dose", value: missing, table: "Localizable")
+		let format = resources.localizedString(forKey: "%.15g doses", value: missing, table: "Localizable")
+		#expect(label != missing && !label.isEmpty)
+		#expect(format != missing && !format.isEmpty)
+
+		for count in [0, 1, 2, 3, 5, 11, 21, 1.5, 1_000_000] {
+			let text = String(localized: "\(count, specifier: "%.15g") doses", bundle: resources, locale: locale)
+			#expect(!text.isEmpty && !text.contains("%"), "\(language), count \(count): \(text)")
+		}
+	}
+
+	@Test("Dose quantities use localized singular, plural, and invariant forms")
+	func demoDosePluralSelection() throws {
+		let samples: [(String, Double, String)] = [
+			("en", 1, "1 dose"), ("en", 2, "2 doses"),
+			("de", 1, "1 Dosis"), ("de", 2, "2 Dosen"),
+			("ru", 1, "1 доза"), ("ru", 2, "2 дозы"), ("ru", 5, "5 доз"),
+			("ja", 1, "1回分"), ("ja", 2, "2回分"),
+		]
+		for (language, count, expected) in samples {
+			let resources = try #require(Bundle(url: Bundle.main.bundleURL.appendingPathComponent("\(language).lproj")))
+			let text = String(localized: "\(count, specifier: "%.15g") doses", bundle: resources, locale: Locale(identifier: language))
+			#expect(text == expected)
+		}
+	}
+
 	@Test(arguments: locales)
 	func everyShippingSurfaceHasLocalizedResources(_ locale: String) throws {
 		let app = Bundle.main.bundleURL

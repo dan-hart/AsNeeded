@@ -150,7 +150,7 @@ struct MedicationDetailView: View {
 			if !showEditSheet {
 				medicationEditSession.reset()
 				if let refillStockFeedback, UIAccessibility.isVoiceOverRunning {
-					UIAccessibility.post(notification: .announcement, argument: refillStockFeedback.message)
+					UIAccessibility.post(notification: .announcement, argument: refillStockFeedback.message(displayUnit: demoMode.isEnabled ? .dose : nil))
 				}
 			}
 		}) {
@@ -335,7 +335,8 @@ struct MedicationDetailView: View {
             for: DataStore.shared.medications.first(where: { $0.id == medicationId }) ?? medication,
 			at: date,
             events: DataStore.shared.events,
-            profile: safetyProfileStore.profile(for: medication.id)
+            profile: safetyProfileStore.profile(for: medication.id),
+			displayUnit: demoMode.isEnabled ? .dose : nil
         )
     }
 
@@ -531,14 +532,14 @@ struct MedicationDetailView: View {
             }
 
 			if let refillStockFeedback {
-				confidenceRow(icon: .checkmarkCircle, text: refillStockFeedback.message, color: .primary)
+				confidenceRow(icon: .checkmarkCircle, text: refillStockFeedback.message(displayUnit: demoMode.isEnabled ? .dose : nil), color: .primary)
 			}
 
             VStack(spacing: detailSpacing) {
                 if let quantity = medication.quantity {
                     let supplyValue: String = {
                         if let unit = medication.prescribedUnit {
-                            return unit.localizedCompactAmount(for: quantity)
+                            return demoMode.displayUnit(unit).localizedCompactAmount(for: quantity)
                         } else {
                             return quantity.formattedAmount
                         }
@@ -585,7 +586,7 @@ struct MedicationDetailView: View {
             }
 
             if let amount = medication.prescribedDoseAmount, let unit = medication.prescribedUnit {
-				Text(unit.localizedCompactAmount(for: amount))
+				Text(demoMode.displayUnit(unit).localizedCompactAmount(for: amount))
 					.font(.customFont(fontFamily, style: .title, weight: .semibold))
 					.fixedSize(horizontal: false, vertical: true)
             }
@@ -769,7 +770,7 @@ struct MedicationDetailView: View {
 
 	private func maximumDoseText(_ amount: Double, missingUnit: String) -> String {
 		if let unit = medication.prescribedUnit {
-			return unit.localizedCompactAmount(for: amount)
+			return demoMode.displayUnit(unit).localizedCompactAmount(for: amount)
 		}
 		return String(localized: "\(amount.formattedAmount) \(missingUnit)")
 	}

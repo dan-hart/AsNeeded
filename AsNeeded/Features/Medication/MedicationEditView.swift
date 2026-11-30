@@ -28,6 +28,7 @@ struct QuickDateButton: ButtonStyle {
 }
 
 struct MedicationEditView: View {
+	@ObservedObject private var demoMode = DemoModeState.shared
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @StateObject private var viewModel: MedicationEditViewModel
 	@ObservedObject private var notificationManager = NotificationManager.shared
@@ -232,7 +233,7 @@ struct MedicationEditView: View {
 		viewModel.restorePreviousUnit()
 		guard UIAccessibility.isVoiceOverRunning else { return }
 		let announcement = if let unit = viewModel.prescribedUnit {
-			String(localized: "Dose unit restored to \(unit.localizedDisplayName).")
+			String(localized: "Dose unit restored to \(demoMode.displayUnit(unit).localizedDisplayName).")
 		} else {
 			String(localized: "Dose unit cleared.")
 		}
@@ -414,7 +415,7 @@ struct MedicationEditView: View {
                 )
 
                 guidanceField(
-                    title: String(localized: "Maximum in 24 Hours\(viewModel.prescribedUnit.map { " (\($0.localizedAbbreviation))" } ?? "")"),
+                    title: String(localized: "Maximum in 24 Hours\(viewModel.prescribedUnit.map { " (\(demoMode.displayUnit($0).localizedAbbreviation))" } ?? "")"),
                     subtitle: String(localized: "The total allowed in any 24 hours, including the next dose. This does not reset at midnight."),
                     text: $viewModel.maxDailyAmountText,
                     placeholder: String(localized: "Example: 6"),
@@ -422,7 +423,7 @@ struct MedicationEditView: View {
                 )
 
 				guidanceField(
-					title: String(localized: "Maximum per Dose\(viewModel.prescribedUnit.map { " (\($0.localizedAbbreviation))" } ?? "")"),
+					title: String(localized: "Maximum per Dose\(viewModel.prescribedUnit.map { " (\(demoMode.displayUnit($0).localizedAbbreviation))" } ?? "")"),
 					subtitle: String(localized: "History flags individual doses above this amount. Leave it blank if you don’t have a per-dose limit."),
 					text: $viewModel.maxDoseAmountText,
 					placeholder: String(localized: "Optional"),

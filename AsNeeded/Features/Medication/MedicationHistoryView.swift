@@ -203,7 +203,7 @@ struct MedicationHistoryView: View {
 		let medication = event.medication.map { viewModel.currentMedication(for: $0) }
 		let reflection = DoseReflectionCodec.reflection(from: event.note)
 		let note = reflection?.note
-		let doseText = event.dose.map { $0.unit.localizedCompactAmount(for: $0.amount) }
+		let doseText = event.dose.map { demoMode.displayUnit($0.unit).localizedCompactAmount(for: $0.amount) }
 		let highlights = reflectionHighlights(for: reflection, historicalMedication: event.medication)
 		let tint = viewModel.isShowingAllMedications ? Color.accent : (medication?.displayColor ?? .accent)
 		let isSavedEntry = feedback?.target == .entry(event.id)
@@ -398,10 +398,10 @@ struct MedicationHistoryView: View {
 		let total = amounts.sorted { $0.key.rawValue < $1.key.rawValue }
 			.map { unit, amount in
 				if amount < 0.005 {
-					return String(localized: "<\(unit.localizedCompactAmount(for: 0.01))",
+					return String(localized: "<\(demoMode.displayUnit(unit).localizedCompactAmount(for: 0.01))",
 						comment: "A positive dose below the smallest amount shown in the compact unit format.")
 				}
-				return unit.localizedCompactAmount(for: amount)
+				return demoMode.displayUnit(unit).localizedCompactAmount(for: amount)
 			}
 			.formatted(.list(type: .and))
 		let layout = dynamicTypeSize.isAccessibilitySize
@@ -485,7 +485,7 @@ struct MedicationHistoryView: View {
 		guard let selected = viewModel.selectedMedication,
 			let unit = selected.prescribedUnit ?? group.entries.lazy.compactMap({ $0.dose?.unit }).first,
 			let amount = group.medicationTotals.first?.amounts[unit] else { return nil }
-		return unit.localizedCompactAmount(for: amount)
+		return demoMode.displayUnit(unit).localizedCompactAmount(for: amount)
 	}
 
 	private func dayRelativeLabel(for date: Date) -> String? {
@@ -956,7 +956,7 @@ struct MedicationHistoryView: View {
 										HStack {
 											Text("Dose")
 											Spacer()
-											Text(dose.unit.localizedCompactAmount(for: dose.amount))
+											Text(demoMode.displayUnit(dose.unit).localizedCompactAmount(for: dose.amount))
 												.foregroundStyle(.secondary)
 												.noTruncate()
 										}
@@ -1137,6 +1137,7 @@ struct MedicationHistoryView: View {
 /// Edit state belongs to this presentation and starts from its exact saved event.
 /// Separate parent state can otherwise be captured before the first sheet renders.
 private struct HistoryEntryEditor: View {
+	@ObservedObject private var demoMode = DemoModeState.shared
 	let event: ANEventConcept
 	@ObservedObject var viewModel: MedicationHistoryViewModel
 	let onDismiss: () -> Void
@@ -1223,7 +1224,7 @@ private struct HistoryEntryEditor: View {
 							}
 							.buttonStyle(.borderless)
 							.accessibilityLabel("Decrease dose amount")
-							.accessibilityHint("Decrease by \(editingEntryUnit.localizedCompactAmount(for: 0.5))")
+							.accessibilityHint("Decrease by \(demoMode.displayUnit(editingEntryUnit).localizedCompactAmount(for: 0.5))")
 							.disabled((enteredAmount ?? 0) <= 0.5)
 
 							VStack(spacing: sectionHeaderSpacing) {
@@ -1232,7 +1233,7 @@ private struct HistoryEntryEditor: View {
 									.keyboardType(.decimalPad)
 									.multilineTextAlignment(.center)
 
-								Text(editingEntryUnit.localizedDisplayName)
+								Text(demoMode.displayUnit(editingEntryUnit).localizedDisplayName)
 									.font(.customFont(fontFamily, style: .caption))
 									.foregroundStyle(.secondary)
 									.textCase(.uppercase)
@@ -1250,31 +1251,33 @@ private struct HistoryEntryEditor: View {
 							}
 							.buttonStyle(.borderless)
 							.accessibilityLabel("Increase dose amount")
-							.accessibilityHint("Increase by \(editingEntryUnit.localizedCompactAmount(for: 0.5))")
+							.accessibilityHint("Increase by \(demoMode.displayUnit(editingEntryUnit).localizedCompactAmount(for: 0.5))")
 						}
 						.frame(maxWidth: .infinity)
 
-						ScrollView(.horizontal, showsIndicators: false) {
-							HStack(spacing: entrySpacing) {
-								ForEach(ANUnitConcept.allCases, id: \.self) { unit in
-									Button(action: {
-										withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
-											editingEntryUnit = unit
+						if !demoMode.isEnabled {
+							ScrollView(.horizontal, showsIndicators: false) {
+								HStack(spacing: entrySpacing) {
+									ForEach(ANUnitConcept.allCases, id: \.self) { unit in
+										Button(action: {
+											withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
+												editingEntryUnit = unit
+											}
+										}) {
+											Text(unit.localizedDisplayName)
+												.font(.customFont(fontFamily, style: .caption, weight: editingEntryUnit == unit ? .semibold : .regular))
+												.padding(.horizontal, rowSpacing)
+												.padding(.vertical, entrySpacing)
+												.frame(minHeight: 44)
+												.background(
+													Capsule()
+														.fill(editingEntryUnit == unit ? Color.accent.dynamicFilledButtonBackground : Color.secondary.opacity(0.1))
+												)
+												.foregroundStyle(editingEntryUnit == unit ? Color.accent.dynamicFilledButtonForeground : .primary)
 										}
-									}) {
-										Text(unit.localizedDisplayName)
-											.font(.customFont(fontFamily, style: .caption, weight: editingEntryUnit == unit ? .semibold : .regular))
-											.padding(.horizontal, rowSpacing)
-											.padding(.vertical, entrySpacing)
-											.frame(minHeight: 44)
-											.background(
-												Capsule()
-													.fill(editingEntryUnit == unit ? Color.accent.dynamicFilledButtonBackground : Color.secondary.opacity(0.1))
-											)
-											.foregroundStyle(editingEntryUnit == unit ? Color.accent.dynamicFilledButtonForeground : .primary)
+										.buttonStyle(.borderless)
+										.accessibilityAddTraits(editingEntryUnit == unit ? [.isSelected] : [])
 									}
-									.buttonStyle(.borderless)
-									.accessibilityAddTraits(editingEntryUnit == unit ? [.isSelected] : [])
 								}
 							}
 						}

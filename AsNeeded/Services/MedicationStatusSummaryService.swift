@@ -31,7 +31,8 @@ struct MedicationStatusSummaryService {
 		for medication: ANMedicationConcept,
 		at date: Date = .now,
 		events: [ANEventConcept],
-		profile: MedicationSafetyProfile
+		profile: MedicationSafetyProfile,
+		displayUnit: ANUnitConcept? = nil
 	) -> Summary {
 		let proposedDose = ANDoseConcept(
 			amount: medication.prescribedDoseAmount ?? 1,
@@ -65,10 +66,10 @@ struct MedicationStatusSummaryService {
 		}
 		let dailyText: String?
 		if availability.eligibleDate != nil {
-			dailyText = self.dailyText(from: assessment, unit: proposedDose.unit)
+			dailyText = self.dailyText(from: assessment, unit: displayUnit ?? proposedDose.unit)
 		} else {
 			dailyText = (medication.maximumDailyDoseAmount ?? profile.maxDailyAmount).map { maximum in
-				let quantity = medication.prescribedUnit.map { $0.localizedCompactAmount(for: maximum, locale: locale) }
+				let quantity = medication.prescribedUnit.map { (displayUnit ?? $0).localizedCompactAmount(for: maximum, locale: locale) }
 					?? String(localized: "\(maximum.formattedAmount(locale: locale)) \(String(localized: "(unit missing)"))")
 				return String(localized: "Saved rolling 24-hour maximum: \(quantity)")
 			}

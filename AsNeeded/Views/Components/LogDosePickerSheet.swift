@@ -84,7 +84,7 @@ private struct LogDosePickerRow: View {
 						.demoNameRedacted()
 						.font(.customFont(fontFamily, style: .headline))
 						.noTruncate()
-					Text(QuickLogHintPolicy.hintText(for: medication))
+					Text(QuickLogHintPolicy.hintText(for: medication, displayUnit: demoMode.isEnabled ? .dose : nil))
 						.font(.customFont(fontFamily, style: .caption))
 						.noTruncate()
 				}

@@ -74,6 +74,9 @@ struct MedicationDetailViewModelTests {
 		#expect(feedback.previousQuantity == 3)
 		#expect(feedback.currentQuantity == 12.5)
 		#expect(feedback.unit == .tablet)
+		#expect(feedback.message().contains("3 tablets"))
+		#expect(feedback.message(displayUnit: .dose).contains("3 doses"))
+		#expect(feedback.message(displayUnit: .dose).contains("12.5 doses"))
 		#expect(saved.medication.quantity == store.medications.first?.quantity)
 	}
 

@@ -21,9 +21,9 @@ enum QuickLogHintPolicy {
 	}
 
 	/// The hint text, naming the dose the hold will log so the user knows what to expect.
-	static func hintText(for medication: ANMedicationConcept) -> String {
+	static func hintText(for medication: ANMedicationConcept, displayUnit: ANUnitConcept? = nil) -> String {
 		let amount = medication.prescribedDoseAmount ?? 1
-		let unit = medication.prescribedUnit ?? .unit
+		let unit = displayUnit ?? medication.prescribedUnit ?? .unit
 		return String(localized: "Hold to log \(unit.localizedCompactAmount(for: amount))")
 	}
 }

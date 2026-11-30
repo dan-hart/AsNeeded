@@ -67,7 +67,7 @@ struct DataPrivacyView: View {
 						.font(.customFont(fontFamily, style: .body, weight: .semibold))
 						.tint(.accent)
 						.confirmDemoModeDisable(isPresented: $showDisableConfirmation)
-					Text("Temporarily hide medication names while showing the app. Everything stays tappable. Turns off when the app relaunches.")
+					Text("Temporarily hide medication names and units while showing the app. Turns off when the app relaunches.")
 						.font(.customFont(fontFamily, style: .subheadline))
 						.foregroundStyle(.secondary)
 					Text("Screen privacy only. Saved data, exports, notifications, and widgets are unchanged.")

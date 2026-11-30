@@ -278,7 +278,7 @@ struct MedicationRowComponent: View {
     }
 
     private func quantityText(for quantity: Double) -> String {
-		let value = medication.prescribedUnit.map { $0.localizedCompactAmount(for: quantity) } ?? quantity.formattedAmount
+		let value = medication.prescribedUnit.map { demoMode.displayUnit($0).localizedCompactAmount(for: quantity) } ?? quantity.formattedAmount
 		return String(localized: "\(String(localized: "Remaining")): \(value)", comment: "Stock quantity label. The second interpolation is the complete localized quantity and unit. Use a count-neutral category label, not a verb agreeing with the hidden quantity.")
     }
 

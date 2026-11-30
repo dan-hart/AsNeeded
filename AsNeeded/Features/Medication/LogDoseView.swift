@@ -58,14 +58,15 @@ struct LogDoseView: View {
 			selectedQuickOption != "Now" && selectedDate < date
 		}
 
-		func previewText(at now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String? {
+		func previewText(at now: Date, calendar: Calendar = .current, locale: Locale = .current, displayUnit: ANUnitConcept? = nil) -> String? {
 			guard amount.isFinite, amount > 0 else { return nil }
+			let unit = displayUnit ?? selectedUnit
 			let quantity: String
 			if amount < 0.005 {
-				quantity = String(localized: "<\(selectedUnit.localizedCompactAmount(for: 0.01, locale: locale))", locale: locale,
+				quantity = String(localized: "<\(unit.localizedCompactAmount(for: 0.01, locale: locale))", locale: locale,
 					comment: "A positive dose below the smallest amount shown in the compact unit format.")
 			} else {
-				quantity = selectedUnit.localizedCompactAmount(for: amount, locale: locale)
+				quantity = unit.localizedCompactAmount(for: amount, locale: locale)
 			}
 
 			let timing = previewTime(at: now, calendar: calendar, locale: locale)
@@ -351,7 +352,7 @@ struct LogDoseView: View {
         }
 
         if let maxDailyAmount = assessment.maxDailyAmount {
-            parts.append(String(localized: "Daily total would be \(assessment.projectedDailyTotal.formattedAmount) out of \(draft.selectedUnit.localizedCompactAmount(for: maxDailyAmount))."))
+            parts.append(String(localized: "Daily total would be \(assessment.projectedDailyTotal.formattedAmount) out of \(displayedUnit.localizedCompactAmount(for: maxDailyAmount))."))
         }
 
         parts.append(contentsOf: assessment.reasons)
@@ -390,9 +391,11 @@ struct LogDoseView: View {
 		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 
+	private var displayedUnit: ANUnitConcept { demoMode.displayUnit(draft.selectedUnit) }
+
 	private var dosePreview: some View {
 		TimelineView(.everyMinute) { _ in
-			DoseLogPreview(summary: draft.previewText(at: .now, locale: locale))
+			DoseLogPreview(summary: draft.previewText(at: .now, locale: locale, displayUnit: displayedUnit))
 		}
 	}
 
@@ -427,7 +430,7 @@ struct LogDoseView: View {
                     .disabled(draft.amount <= 0.5)
 					.frame(minWidth: 44, minHeight: 44)
                     .accessibilityLabel("Decrease dose amount")
-                    .accessibilityValue(draft.selectedUnit.localizedCompactAmount(for: draft.amount))
+                    .accessibilityValue(displayedUnit.localizedCompactAmount(for: draft.amount))
 
                     VStack(spacing: smallSpacing) {
 						TextField("Amount", text: amountText)
@@ -436,9 +439,9 @@ struct LogDoseView: View {
 							.multilineTextAlignment(.center)
 							.focused($amountIsFocused)
 							.accessibilityLabel("Dose amount")
-							.accessibilityHint("Enter the amount in \(draft.selectedUnit.localizedDisplayName)")
+							.accessibilityHint("Enter the amount in \(displayedUnit.localizedDisplayName)")
 
-                        Text(draft.selectedUnit.localizedDisplayName)
+                        Text(displayedUnit.localizedDisplayName)
                             .font(.customFont(fontFamily, style: .subheadline))
                             .foregroundStyle(.secondary)
                             .textCase(.uppercase)
@@ -470,41 +473,43 @@ struct LogDoseView: View {
                     .disabled(draft.amount >= 100)
 					.frame(minWidth: 44, minHeight: 44)
                     .accessibilityLabel("Increase dose amount")
-                    .accessibilityValue(draft.selectedUnit.localizedCompactAmount(for: draft.amount))
+                    .accessibilityValue(displayedUnit.localizedCompactAmount(for: draft.amount))
                 }
                 .accessibilityElement(children: .contain)
 
-                // Unit Selector
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: unitScrollSpacing) {
-                        ForEach(ANUnitConcept.allCases, id: \.self) { unit in
-                            Button(action: {
-                                withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
-                                    draft.selectedUnit = unit
-                                    hapticsManager.selectionChanged()
-                                }
-                            }) {
-                                Text(unit.localizedDisplayName)
-                                    .font(.customFont(fontFamily, style: .subheadline, weight: draft.selectedUnit == unit ? .semibold : .regular))
-                                    .padding(.horizontal, unitHorizontalPadding)
-                                    .padding(.vertical, unitVerticalPadding)
-                                    .background {
-                                        if draft.selectedUnit == unit {
-                                            Capsule()
-                                                .fill(medication.displayColor.dynamicFilledButtonBackground)
-                                        } else {
-                                            Capsule()
-                                                .fill(.regularMaterial)
-                                        }
-                                    }
-                                    .foregroundStyle(draft.selectedUnit == unit ? medication.displayColor.dynamicFilledButtonForeground : medication.displayColor)
-                            }
-                            .accessibilityLabel(unit.localizedDisplayName)
-                            .accessibilityValue(draft.selectedUnit == unit ? String(localized: "Selected") : String(localized: "Not selected"))
-                        }
-                    }
-                    .padding(.horizontal, unitScrollPadding)
-                }
+				if !demoMode.isEnabled {
+					// Unit Selector
+					ScrollView(.horizontal, showsIndicators: false) {
+						HStack(spacing: unitScrollSpacing) {
+							ForEach(ANUnitConcept.allCases, id: \.self) { unit in
+								Button(action: {
+									withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
+										draft.selectedUnit = unit
+										hapticsManager.selectionChanged()
+									}
+								}) {
+									Text(unit.localizedDisplayName)
+										.font(.customFont(fontFamily, style: .subheadline, weight: draft.selectedUnit == unit ? .semibold : .regular))
+										.padding(.horizontal, unitHorizontalPadding)
+										.padding(.vertical, unitVerticalPadding)
+										.background {
+											if draft.selectedUnit == unit {
+												Capsule()
+													.fill(medication.displayColor.dynamicFilledButtonBackground)
+											} else {
+												Capsule()
+													.fill(.regularMaterial)
+											}
+										}
+										.foregroundStyle(draft.selectedUnit == unit ? medication.displayColor.dynamicFilledButtonForeground : medication.displayColor)
+								}
+								.accessibilityLabel(unit.localizedDisplayName)
+								.accessibilityValue(draft.selectedUnit == unit ? String(localized: "Selected") : String(localized: "Not selected"))
+							}
+						}
+						.padding(.horizontal, unitScrollPadding)
+					}
+				}
             }
         }
         .padding(sectionPadding)
@@ -681,7 +686,7 @@ struct LogDoseView: View {
                         .foregroundStyle(tint)
                         .padding(.top, smallSpacing)
 
-                    Text("Daily total would be \(assessment.projectedDailyTotal.formattedAmount) out of \(draft.selectedUnit.localizedCompactAmount(for: maxDailyAmount)).")
+                    Text("Daily total would be \(assessment.projectedDailyTotal.formattedAmount) out of \(displayedUnit.localizedCompactAmount(for: maxDailyAmount)).")
                         .font(.customFont(fontFamily, style: .caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

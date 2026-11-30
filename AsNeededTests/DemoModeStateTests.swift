@@ -1,10 +1,39 @@
 import ANModelKit
 @testable import AsNeeded
+import Foundation
 import Testing
 
 @MainActor
 @Suite("Session-only Demo Mode")
 struct DemoModeStateTests {
+	@Test("Demo Mode presents every medication unit as Dose until confirmed off")
+	func unitPrivacy() {
+		let state = DemoModeState(medicationNames: { [] })
+		let units = ANUnitConcept.allCases
+		#expect(units.map { state.displayUnit($0) } == units)
+		state.enable()
+		#expect(units.allSatisfy { state.displayUnit($0) == .dose })
+		state.confirmDisable(false)
+		#expect(state.displayUnit(.milligram) == .dose)
+		state.confirmDisable(true)
+		#expect(units.map { state.displayUnit($0) } == units)
+	}
+
+	@Test("Dose preview masks the unit while retaining the draft's recorded amount and unit")
+	func dosePreviewPrivacy() {
+		let state = DemoModeState(medicationNames: { [] })
+		let medication = ANMedicationConcept(clinicalName: "Example", prescribedUnit: .milligram, prescribedDoseAmount: 2)
+		let now = Date(timeIntervalSince1970: 1_700_582_400)
+		let draft = LogDoseView.Draft(medication: medication, at: now)
+		let locale = Locale(identifier: "en_US")
+		state.enable()
+
+		let preview = draft.previewText(at: now, locale: locale, displayUnit: state.displayUnit(draft.selectedUnit))
+		#expect(preview == "2 doses · now")
+		#expect(draft.amount == 2)
+		#expect(draft.selectedUnit == .milligram)
+	}
+
 	@Test("Names remain unchanged until enabled, and a new session always starts off")
 	func sessionLifetime() {
 		let state = DemoModeState(medicationNames: { ["Synthetic clinical"] })

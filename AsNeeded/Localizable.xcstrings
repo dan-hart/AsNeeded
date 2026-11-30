@@ -386518,258 +386518,258 @@
         }
       }
     },
-    "Temporarily hide medication names while showing the app. Everything stays tappable. Turns off when the app relaunches.": {
+    "Temporarily hide medication names and units while showing the app. Turns off when the app relaunches.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oculta temporalmente los nombres de los medicamentos mientras muestras la app. Todos los elementos siguen respondiendo al tacto. Se desactiva al volver a iniciar la app."
+            "value": "Oculta temporalmente los nombres de los medicamentos y las unidades de dosis mientras muestras la app. Se desactiva al volver a iniciar la app."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blende Medikamentennamen vorübergehend aus, während du die App zeigst. Alles bleibt antippbar. Wird beim Neustart der App deaktiviert."
+            "value": "Blende Medikamentennamen und Dosiseinheiten vorübergehend aus, während du die App zeigst. Wird beim Neustart der App deaktiviert."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Masquez temporairement les noms des médicaments lorsque vous montrez l’app. Tous les éléments restent utilisables au toucher. Cette option se désactive au prochain lancement de l’app."
+            "value": "Masquez temporairement les noms des médicaments et les unités de dose lorsque vous montrez l’app. Cette option se désactive au prochain lancement de l’app."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إخفاء أسماء الأدوية مؤقتًا أثناء عرض التطبيق. تظل جميع العناصر قابلة للضغط. يتوقف الإخفاء عند إعادة تشغيل التطبيق."
+            "value": "إخفاء أسماء الأدوية ووحدات الجرعات مؤقتًا أثناء عرض التطبيق. يتوقف الإخفاء عند إعادة تشغيل التطبيق."
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "הסתרה זמנית של שמות התרופות בזמן הצגת היישום. כל הרכיבים נשארים ניתנים להקשה. ההסתרה מתבטלת כשהיישום מופעל מחדש."
+            "value": "הסתרה זמנית של שמות התרופות ויחידות המינון בזמן הצגת היישום. ההסתרה מתבטלת כשהיישום מופעל מחדש."
           }
         },
         "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "هنگام نشان دادن برنامه، نام داروها را موقتاً پنهان کنید. همهٔ بخش‌ها همچنان قابل لمس هستند. با اجرای دوبارهٔ برنامه غیرفعال می‌شود."
+            "value": "هنگام نشان دادن برنامه، نام داروها و واحدهای دوز را موقتاً پنهان کنید. با اجرای دوبارهٔ برنامه غیرفعال می‌شود."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アプリを人に見せる際に、薬の名前を一時的に非表示にします。すべての項目は引き続きタップできます。アプリを再起動するとオフになります。"
+            "value": "アプリを人に見せる際に、薬の名前と投与量の単位を一時的に非表示にします。アプリを再起動するとオフになります。"
           }
         },
         "bg": {
           "stringUnit": {
             "state": "translated",
-            "value": "Временно скрива имената на лекарствата, докато показвате приложението. Всички елементи остават достъпни за докосване. Изключва се при повторно стартиране на приложението."
+            "value": "Временно скрива имената на лекарствата и мерните единици на дозите, докато показвате приложението. Изключва се при повторно стартиране на приложението."
           }
         },
         "ca": {
           "stringUnit": {
             "state": "translated",
-            "value": "Amaga temporalment els noms dels medicaments mentre mostres l'app. Tots els elements continuen responent als tocs. Es desactiva quan es torna a iniciar l'app."
+            "value": "Amaga temporalment els noms dels medicaments i les unitats de dosi mentre mostres l'app. Es desactiva quan es torna a iniciar l'app."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dočasně skryje názvy léků při ukazování aplikace. Na vše lze nadále klepnout. Po opětovném spuštění aplikace se vypne."
+            "value": "Dočasně skryje názvy léků a jednotky dávek při ukazování aplikace. Po opětovném spuštění aplikace se vypne."
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skjul midlertidigt medicinnavne, mens du viser appen. Du kan stadig trykke på alt. Slås fra, når appen startes igen."
+            "value": "Skjul midlertidigt medicinnavne og dosisenheder, mens du viser appen. Slås fra, når appen startes igen."
           }
         },
         "el": {
           "stringUnit": {
             "state": "translated",
-            "value": "Αποκρύψτε προσωρινά τα ονόματα των φαρμάκων όταν δείχνετε την εφαρμογή. Όλα τα στοιχεία παραμένουν διαθέσιμα για πάτημα. Απενεργοποιείται όταν ανοίξετε ξανά την εφαρμογή."
+            "value": "Αποκρύψτε προσωρινά τα ονόματα των φαρμάκων και τις μονάδες δόσης όταν δείχνετε την εφαρμογή. Απενεργοποιείται όταν ανοίξετε ξανά την εφαρμογή."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temporarily hide medication names while showing the app. Everything stays tappable. Turns off when the app relaunches."
+            "value": "Temporarily hide medication names and units while showing the app. Turns off when the app relaunches."
           }
         },
         "en-AU": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temporarily hide medication names while showing the app. Everything stays tappable. Turns off when the app relaunches."
+            "value": "Temporarily hide medication names and units while showing the app. Turns off when the app relaunches."
           }
         },
         "en-GB": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temporarily hide medication names while showing the app. Everything stays tappable. Turns off when the app relaunches."
+            "value": "Temporarily hide medication names and units while showing the app. Turns off when the app relaunches."
           }
         },
         "es-419": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oculta temporalmente los nombres de los medicamentos mientras muestras la app. Todos los controles siguen respondiendo al tacto. Se desactiva al volver a abrir la app."
+            "value": "Oculta temporalmente los nombres de los medicamentos y las unidades de dosis mientras muestras la app. Se desactiva al volver a abrir la app."
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Piilota lääkkeiden nimet tilapäisesti, kun esittelet sovellusta. Kaikki kohteet pysyvät napautettavina. Toiminto poistuu käytöstä, kun sovellus käynnistetään uudelleen."
+            "value": "Piilota lääkkeiden nimet ja annosyksiköt tilapäisesti, kun esittelet sovellusta. Toiminto poistuu käytöstä, kun sovellus käynnistetään uudelleen."
           }
         },
         "fr-CA": {
           "stringUnit": {
             "state": "translated",
-            "value": "Masquez temporairement les noms des médicaments lorsque vous montrez l’app. Tous les éléments restent utilisables au toucher. Cette option se désactive au prochain lancement de l’app."
+            "value": "Masquez temporairement les noms des médicaments et les unités de dose lorsque vous montrez l’app. Cette option se désactive au prochain lancement de l’app."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "ऐप दिखाते समय दवाओं के नाम अस्थायी रूप से छिपाएँ। सभी चीज़ों पर टैप किया जा सकता है। ऐप दोबारा खुलने पर यह बंद हो जाता है।"
+            "value": "ऐप दिखाते समय दवाओं के नाम और खुराक की इकाइयाँ अस्थायी रूप से छिपाएँ। ऐप दोबारा खुलने पर यह बंद हो जाता है।"
           }
         },
         "hr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Privremeno sakrij nazive lijekova dok pokazujete aplikaciju. Sve se i dalje može dodirnuti. Isključuje se pri ponovnom pokretanju aplikacije."
+            "value": "Privremeno sakrijte nazive lijekova i jedinice doze dok pokazujete aplikaciju. Isključuje se pri ponovnom pokretanju aplikacije."
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ideiglenesen elrejti a gyógyszerneveket, amikor megmutatod az alkalmazást. Minden elem továbbra is koppintható. Az alkalmazás újraindításakor kikapcsol."
+            "value": "Ideiglenesen elrejti a gyógyszerneveket és az adagolási egységeket, amikor megmutatod az alkalmazást. Az alkalmazás újraindításakor kikapcsol."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sembunyikan sementara nama obat saat memperlihatkan aplikasi. Semua elemen tetap dapat diketuk. Dinonaktifkan saat aplikasi dibuka ulang."
+            "value": "Sembunyikan sementara nama obat dan satuan dosis saat memperlihatkan aplikasi. Dinonaktifkan saat aplikasi dibuka ulang."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nascondi temporaneamente i nomi dei farmaci mentre mostri l’app. Tutti gli elementi restano toccabili. Si disattiva al riavvio dell’app."
+            "value": "Nascondi temporaneamente i nomi dei farmaci e le unità di dose mentre mostri l’app. Si disattiva al riavvio dell’app."
           }
         },
         "kk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Қолданбаны көрсету кезінде дәрі атауларын уақытша жасырыңыз. Барлық элементтерді түртуге болады. Қолданба қайта іске қосылғанда бұл режим өшеді."
+            "value": "Қолданбаны көрсету кезінде дәрі атаулары мен доза өлшем бірліктерін уақытша жасырыңыз. Қолданба қайта іске қосылғанда бұл режим өшеді."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앱을 다른 사람에게 보여줄 때 약 이름을 일시적으로 숨깁니다. 모든 항목은 계속 탭할 수 있습니다. 앱을 다시 실행하면 이 기능이 꺼집니다."
+            "value": "앱을 다른 사람에게 보여줄 때 약 이름과 용량 단위를 일시적으로 숨깁니다. 앱을 다시 실행하면 이 기능이 꺼집니다."
           }
         },
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sembunyikan nama ubat buat sementara waktu semasa menunjukkan app. Semua elemen masih boleh diketik. Dimatikan apabila app dilancarkan semula."
+            "value": "Sembunyikan nama ubat dan unit dos buat sementara waktu semasa menunjukkan app. Dimatikan apabila app dilancarkan semula."
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skjul legemiddelnavn midlertidig mens du viser frem appen. Alt kan fortsatt trykkes på. Slås av når appen startes på nytt."
+            "value": "Skjul legemiddelnavn og doseenheter midlertidig mens du viser frem appen. Slås av når appen startes på nytt."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verberg medicatienamen tijdelijk terwijl je de app laat zien. Alles blijft aantikbaar. Wordt uitgeschakeld wanneer de app opnieuw wordt gestart."
+            "value": "Verberg medicatienamen en dosiseenheden tijdelijk terwijl je de app laat zien. Wordt uitgeschakeld wanneer de app opnieuw wordt gestart."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tymczasowo ukryj nazwy leków podczas pokazywania aplikacji. Wszystkie elementy nadal reagują na stuknięcia. Funkcja wyłącza się po ponownym uruchomieniu aplikacji."
+            "value": "Tymczasowo ukryj nazwy leków i jednostki dawkowania podczas pokazywania aplikacji. Funkcja wyłącza się po ponownym uruchomieniu aplikacji."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oculte temporariamente os nomes dos medicamentos ao mostrar o app. Todos os elementos continuam respondendo ao toque. A função é desativada quando o app é reaberto."
+            "value": "Oculte temporariamente os nomes dos medicamentos e as unidades de dose ao mostrar o app. A função é desativada quando o app é reaberto."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oculte temporariamente os nomes dos medicamentos enquanto mostra a aplicação. Todos os elementos continuam a responder ao toque. A opção desativa-se quando a aplicação é reaberta."
+            "value": "Oculte temporariamente os nomes dos medicamentos e as unidades de dose enquanto mostra a aplicação. A opção desativa-se quando a aplicação é reaberta."
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ascunde temporar denumirile medicamentelor când arăți aplicația. Toate elementele pot fi în continuare atinse. Se dezactivează la relansarea aplicației."
+            "value": "Ascunde temporar denumirile medicamentelor și unitățile de doză când arăți aplicația. Se dezactivează la relansarea aplicației."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Временно скрывать названия лекарств, когда вы показываете приложение. Все элементы остаются доступными для нажатия. Отключается при перезапуске приложения."
+            "value": "Временно скрывает названия лекарств и единицы дозировки, когда вы показываете приложение. Отключается при перезапуске приложения."
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dočasne skryje názvy liekov pri ukazovaní aplikácie. Všetky prvky zostanú ovládateľné klepnutím. Vypne sa pri opätovnom spustení aplikácie."
+            "value": "Dočasne skryje názvy liekov a jednotky dávok pri ukazovaní aplikácie. Vypne sa pri opätovnom spustení aplikácie."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dölj läkemedelsnamnen tillfälligt när du visar appen. Allt går fortfarande att trycka på. Stängs av när appen startas om."
+            "value": "Dölj läkemedelsnamn och dosenheter tillfälligt när du visar appen. Stängs av när appen startas om."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ซ่อนชื่อยาชั่วคราวขณะแสดงแอป ทุกอย่างยังแตะได้ ฟังก์ชันนี้จะปิดเมื่อเปิดแอปใหม่"
+            "value": "ซ่อนชื่อยาและหน่วยขนาดยาชั่วคราวขณะแสดงแอป ฟังก์ชันนี้จะปิดเมื่อเปิดแอปใหม่"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uygulamayı gösterirken ilaç adlarını geçici olarak gizleyin. Tüm öğeler dokunulabilir durumda kalır. Uygulama yeniden başlatıldığında kapanır."
+            "value": "Uygulamayı gösterirken ilaç adlarını ve doz birimlerini geçici olarak gizleyin. Uygulama yeniden başlatıldığında kapanır."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Тимчасово приховує назви ліків, коли ви показуєте застосунок. Усі елементи залишаються доступними для натискання. Вимикається після повторного запуску застосунку."
+            "value": "Тимчасово приховує назви ліків і одиниці дозування, коли ви показуєте застосунок. Вимикається після повторного запуску застосунку."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tạm thời ẩn tên thuốc khi cho người khác xem ứng dụng. Mọi mục vẫn có thể chạm được. Tự tắt khi ứng dụng được khởi chạy lại."
+            "value": "Tạm thời ẩn tên thuốc và đơn vị liều khi cho người khác xem ứng dụng. Tự tắt khi ứng dụng được khởi chạy lại."
           }
         },
         "zh-HK": {
           "stringUnit": {
             "state": "translated",
-            "value": "向他人展示 app 時暫時隱藏藥物名稱。所有項目仍可輕點操作。重新啟動 app 後，此功能會關閉。"
+            "value": "向他人展示 app 時暫時隱藏藥物名稱及劑量單位。重新啟動 app 後，此功能會關閉。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "展示应用时暂时隐藏药物名称。所有项目仍可轻点操作。重新启动应用后此功能会关闭。"
+            "value": "展示应用时暂时隐藏药物名称和剂量单位。重新启动应用后此功能会关闭。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "展示 App 時暫時隱藏藥物名稱。所有項目仍可點按。重新啟動 App 時，此功能會關閉。"
+            "value": "展示 App 時暫時隱藏藥物名稱和劑量單位。重新啟動 App 時，此功能會關閉。"
           }
         }
       }

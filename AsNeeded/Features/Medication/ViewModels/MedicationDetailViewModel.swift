@@ -18,7 +18,8 @@ final class MedicationDetailViewModel: ObservableObject {
 		let currentQuantity: Double
 		let unit: ANUnitConcept?
 
-		var message: String {
+		func message(displayUnit: ANUnitConcept? = nil) -> String {
+			let unit = unit.map { displayUnit ?? $0 }
 			let currentStock = unit?.localizedAmount(for: currentQuantity)
 				?? String(localized: "\(currentQuantity.formattedAmount) (unit not set)")
 			if let previousQuantity, let unit {

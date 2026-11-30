@@ -371,7 +371,7 @@ struct MedicationTrendsView: View {
 
 	@ViewBuilder
 	private func metricsView(for med: ANMedicationConcept) -> some View {
-		let preferredUnit = viewModel.preferredUnit
+		let preferredUnit = viewModel.preferredUnit.map { demoMode.displayUnit($0) }
 		let qtyText: String = {
 			guard let qty = med.quantity, let unit = preferredUnit else { return "—" }
 			return unit.localizedCompactAmount(for: qty)
@@ -392,7 +392,7 @@ struct MedicationTrendsView: View {
 		}()
 
 		// Usage progress text (optional - only if initialQuantity is available)
-		let usageText: String = viewModel.usageProgressText ?? "—"
+		let usageText: String = viewModel.usageProgressText(displayUnit: preferredUnit) ?? "—"
 
 		// Refill cycle status (optional)
 		let cycleStatusText: String = viewModel.refillCycleStatusText
@@ -640,7 +640,7 @@ struct MedicationTrendsView: View {
 	private func chartReadoutText(for point: (day: Date, total: Double)?) -> String {
 		guard let point else { return String(localized: "Drag across the chart to see daily usage.") }
 		let date = point.day.formatted(date: .abbreviated, time: .omitted)
-		let amount = viewModel.preferredUnit?.localizedCompactAmount(for: point.total) ?? point.total.formatted(.number)
+		let amount = viewModel.preferredUnit.map { demoMode.displayUnit($0).localizedCompactAmount(for: point.total) } ?? point.total.formatted(.number)
 		return String(localized: "\(date) · \(amount)")
 	}
 

@@ -25,6 +25,10 @@ final class DemoModeState: ObservableObject {
 		isEnabled && !original.isEmpty ? String(localized: "Hidden medication") : original
 	}
 
+	func displayUnit(_ unit: ANUnitConcept) -> ANUnitConcept {
+		isEnabled ? .dose : unit
+	}
+
 	func text(_ original: String, historicalMedication: ANMedicationConcept? = nil) -> String {
 		guard isEnabled else { return original }
 		let historicalNames = historicalMedication.map { [$0.clinicalName, $0.nickname ?? ""] } ?? []

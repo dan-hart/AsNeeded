@@ -347,11 +347,11 @@ final class MedicationTrendsViewModel: ObservableObject {
 	}
 
 	/// Returns a formatted string representing usage (e.g., "50% used (30/60 pills)")
-	var usageProgressText: String? {
+	func usageProgressText(displayUnit: ANUnitConcept?) -> String? {
 		guard let initial = selectedMedication?.initialQuantity,
 			  let current = selectedMedication?.quantity,
 			  let percentage = usagePercentage,
-			  let unit = preferredUnit
+			  let unit = displayUnit ?? preferredUnit
 		else {
 			return nil
 		}

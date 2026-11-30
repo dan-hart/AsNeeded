@@ -26,6 +26,7 @@ import SwiftUI
 /// - Patient medication tracking apps
 /// - Any interface requiring precise dose specification
 struct PrescribedDoseSectionComponent<Field: Hashable>: View {
+	@ObservedObject private var demoMode = DemoModeState.shared
 	@Binding var prescribedDoseText: String
 	@Binding var prescribedUnit: ANUnitConcept?
 	@FocusState.Binding var focusedField: Field?
@@ -125,7 +126,7 @@ struct PrescribedDoseSectionComponent<Field: Hashable>: View {
 						}
 					} label: {
 						HStack {
-							Text(prescribedUnit?.localizedDisplayName ?? String(localized: "Select"))
+							Text(prescribedUnit.map { demoMode.displayUnit($0).localizedDisplayName } ?? String(localized: "Select"))
 								.font(.customFont(fontFamily, style: .body))
 								.foregroundStyle(prescribedUnit == nil ? .secondary : .primary)
 								.noTruncate()
@@ -142,9 +143,10 @@ struct PrescribedDoseSectionComponent<Field: Hashable>: View {
 								.fill(.regularMaterial)
 						)
 					}
+					.disabled(demoMode.isEnabled)
 					.accessibilityLabel("Dose unit")
 					.accessibilityHint("Select the unit for the prescribed dose")
-					.accessibilityValue(prescribedUnit?.localizedDisplayName ?? String(localized: "Not selected"))
+					.accessibilityValue(prescribedUnit.map { demoMode.displayUnit($0).localizedDisplayName } ?? String(localized: "Not selected"))
 				}
 				.frame(maxWidth: .infinity)
 			}

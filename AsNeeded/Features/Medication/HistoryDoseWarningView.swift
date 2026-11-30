@@ -3,6 +3,7 @@ import SFSafeSymbols
 import SwiftUI
 
 struct HistoryDoseWarningView: View {
+	@ObservedObject private var demoMode = DemoModeState.shared
 	struct Review {
 		let warning: MedicationHistoryDoseWarningService.Warning
 		let dose: MedicationHistoryDoseWarningService.Dose
@@ -263,11 +264,12 @@ struct HistoryDoseWarningView: View {
 
 	private func displayAmount(_ amount: Double, unit: ANUnitConcept?) -> String? {
 		guard let unit else { return nil }
+		let displayUnit = demoMode.displayUnit(unit)
 		// Reuse the localized full unit where the ordinary display preserves the evidence.
 		if amount >= 0.01, amount < 1e12, (amount * 100).rounded() / 100 == amount {
-			return unit.localizedAmount(for: amount)
+			return displayUnit.localizedAmount(for: amount)
 		}
-		return String(localized: "\(number(amount)) \(unit.localizedAbbreviation)")
+		return String(localized: "\(number(amount)) \(displayUnit.localizedAbbreviation)")
 	}
 
 	private func number(_ value: Double) -> String {

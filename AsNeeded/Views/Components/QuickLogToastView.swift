@@ -156,7 +156,7 @@ struct QuickLogToastView: View {
 	}
 
 	private var formattedDose: String {
-		doseUnit.localizedCompactAmount(for: doseAmount)
+		demoMode.displayUnit(doseUnit).localizedCompactAmount(for: doseAmount)
 	}
 
 	private var titleText: String {
