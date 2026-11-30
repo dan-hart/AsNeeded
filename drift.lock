@@ -63,7 +63,7 @@ sig = "ed558ddeeeaa183d"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/HistoryDoseWarningView.swift"
-sig = "86bdc65c24f5458e"
+sig = "a503e634e2b1d9fe"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -73,17 +73,22 @@ sig = "6790711bd2bdedd7"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/LogDoseView.swift"
-sig = "169de721b2025844"
+sig = "c26dea84b9e1bc5e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationDetailView.swift"
+sig = "6fe5e5e9d705102c"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationHistoryView.swift"
-sig = "89cd85fd97bd61c1"
+sig = "90616c7b3e138109"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationTrendsView.swift"
-sig = "8e06fedcc9e018e9"
+sig = "5dc011077ae41dea"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -108,7 +113,7 @@ sig = "885db25b40aa12fe"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/ViewModels/MedicationTrendsViewModel.swift"
-sig = "2f87d19f9fd51d83"
+sig = "e352ce0f60f7eeb2"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -128,7 +133,7 @@ sig = "0582ab165bc24638"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Settings/DataPrivacyView.swift"
-sig = "352c7c276504b335"
+sig = "090f02b4f5e60f5a"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -168,7 +173,7 @@ sig = "2a517815e55321c6"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/DemoModeState.swift"
-sig = "c94f3cbadb0c705a"
+sig = "5a41962993379984"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -328,17 +333,22 @@ sig = "031e2feac19430b8"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/LogDosePickerSheet.swift"
-sig = "ab26f36b07ee0574"
+sig = "2a57205292e73b84"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/MedicationRowComponent.swift"
-sig = "ec88d22ebf29043a"
+sig = "ec2da8c1f4f246bc"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/PrescribedDoseSectionComponent.swift"
+sig = "8d807c50dea43b4c"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/QuickLogToastView.swift"
-sig = "0f3d81dafef0c454"
+sig = "33637b427a7cf09e"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -388,7 +398,7 @@ sig = "fc73b29fc227b2f3"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/DemoModeStateTests.swift"
-sig = "756e757348a70240"
+sig = "73eabeef71732ddb"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -468,7 +478,7 @@ sig = "20c27d3394ae4e24"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/LocalizationResourceTests.swift"
-sig = "06127082e5a2bda5"
+sig = "f5c8d8cf0d4476bf"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -489,6 +499,11 @@ sig = "6cf9ec2841ff000e"
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/MedicationAvailabilityNotificationPlannerTests.swift"
 sig = "facdab8a10ae0c13"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationDetailViewModelTests.swift"
+sig = "70acab71d9643a57"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"

@@ -11,6 +11,8 @@
 
 AsNeeded is a free, open source iOS and watchOS app for tracking as-needed medications. Record doses, review History and Trends, and keep track of stock and reminders. Records stay in local storage, with optional export and backup. Tips and subscriptions support development.
 
+**New in 1.3.** Demo Mode hides medication names and units when showing the app. Quantities appear with localized labels such as “1 dose” and “2 doses.” See [Demo Mode privacy](PRIVACY.md#demo-mode).
+
 **[Download As Needed on the App Store](https://apps.apple.com/us/app/as-needed/id6714469235)**
 
 <a href="https://apps.apple.com/us/app/as-needed/id6714469235"><img src="Design/AppStoreConnect/1.2.0/product-screenshots/iphone/01-medication.png" width="300" alt="As Needed medication list showing three fictional medications with distinct icons, colors, stock quantities, and Log buttons."></a>

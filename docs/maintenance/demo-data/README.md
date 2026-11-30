@@ -6,7 +6,7 @@
 
 1. Use a disposable simulator or a dedicated test installation with no personal records or sync to a personal account. Import replaces the installation's medication list and History.
 2. Make the JSON available to the test installation's Files picker. In AsNeeded, open **Settings → Data & Privacy → Data Management → Import Data** and select **asneeded-synthetic-demo-data.json**. Expect 15 medications and 233 events. The fixture omits app settings.
-3. For the dates below, use the **America/Chicago** timezone and an inclusive custom range from **August 31 through November 22, 2026**. Use custom dates if the History and Trends presets have moved past the scenario. The in-app **Demo Mode** toggle controls display redaction. Leave it off when checking names and turn it on when testing redaction.
+3. For the dates below, use the **America/Chicago** timezone and an inclusive custom range from **August 31 through November 22, 2026**. Use custom dates if the History and Trends presets have moved past the scenario. Under **Settings → Data & Privacy**, enable **Demo Mode** to check name and unit masking. A displayed quantity of one should read “1 dose” in English, while a quantity of two should read “2 doses.” Check History, Trends, and Log Dose, then turn off Demo Mode and confirm the original names and units are visible again.
 4. Use the fixture as a starting point for one task at a time, such as finding an overnight entry, understanding a warning, investigating a logging mistake, or checking that a chart matches History. Record the medication, date range, expected result, and what you observed. Re-import in the disposable installation to restore the baseline after edits.
 
 ## Scenarios to check
