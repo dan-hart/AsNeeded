@@ -32,7 +32,11 @@ You choose whether to export records, create a clinician report, share technical
 
 Automatic backups are optional and save to a folder you select. If you choose iCloud Drive or another cloud-backed folder, its provider may upload those backup files under your account. This is separate from app-managed medication sync, which AsNeeded does not provide. Device backups may also include app data according to your Apple backup settings.
 
-Export redaction options remove the selected information from the exported copy. Redaction does not encrypt a file or make every remaining field anonymous. Notes can contain identifying information; redact them separately when appropriate. Demo Mode only changes on-screen presentation and does not redact exports, saved data, notifications or widgets.
+Export redaction options remove the selected information from the exported copy. Redaction does not encrypt a file or make every remaining field anonymous. Notes can contain identifying information; redact them separately when appropriate.
+
+## Demo Mode
+
+Enable **Settings → Data & Privacy → Demo Mode** to hide medication names and display generic dose units in the iPhone and iPad app. The labels follow the app’s language and quantity rules. Demo Mode applies to in-app presentation for the current session. Saved records, exports, backups, notifications, widgets, and the Watch app continue to use their own privacy settings and data.
 
 ## Retention and deletion
 

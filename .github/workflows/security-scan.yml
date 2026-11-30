@@ -4,7 +4,8 @@ on:
   push:
     branches: ['**']  # All branches - catches secrets pushed to feature branches
   pull_request:
-    branches: [main]
+    branches: [main, develop, task/v1.2.0, task/v1.3.0, task/1.3.0]
+  workflow_dispatch: # Full-history scan
 
 permissions:
   contents: read
@@ -18,12 +19,49 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 0  # Full history for comprehensive scanning
+          fetch-depth: 0  # Resolve scan ranges against the integration branches.
+
+      - name: Find the scan base for a new branch
+        id: new-branch-range
+        if: github.event_name == 'push' && github.event.created
+        shell: bash
+        env:
+          PUSHED_BRANCH: ${{ github.ref_name }}
+          PUSHED_COMMIT: ${{ github.sha }}
+        run: |
+          base=""
+          shortest_range=""
+          for branch in main develop task/v1.2.0 task/v1.3.0 task/1.3.0; do
+            if [[ "$branch" == "$PUSHED_BRANCH" ]]; then
+              continue
+            fi
+            ref="refs/remotes/origin/$branch"
+            if ! git show-ref --verify --quiet "$ref"; then
+              continue
+            fi
+            if ! candidate=$(git merge-base "$ref" "$PUSHED_COMMIT"); then
+              continue
+            fi
+            if [[ "$candidate" == "$PUSHED_COMMIT" ]]; then
+              continue
+            fi
+            range=$(git rev-list --count "$candidate..$PUSHED_COMMIT")
+            if [[ -z "$shortest_range" || "$range" -lt "$shortest_range" ]]; then
+              base="$candidate"
+              shortest_range="$range"
+            fi
+          done
+          if [[ -n "$base" ]]; then
+            printf 'base=%s\nhead=%s\n' "$base" "$PUSHED_COMMIT" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: TruffleHog Scan
         uses: trufflesecurity/trufflehog@f8221ca52ac51bf66228d6ec3691f3ea0782ae15 # main, 2026-11-05
         with:
           path: ./
+          # Blank inputs preserve the action's default event range, including a full scan for an orphan branch.
+          base: ${{ steps.new-branch-range.outputs.base }}
+          head: ${{ steps.new-branch-range.outputs.head }}
           # --fail is now default in trufflehog action
 
   gitleaks:
