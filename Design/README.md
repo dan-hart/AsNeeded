@@ -1,5 +1,7 @@
 # Design sources and release assets
 
+For in-app typography, colors, and SwiftUI patterns, see the [app design guide](../DESIGN.md).
+
 Keep editable originals, app icons, licensed frames, approved captures, synthetic fixtures, and generation/upload provenance. A release folder is a historical record; do not label it as a new app build without recapturing and verifying it.
 
 - App icon and shipped image sources: `AsNeeded/AppIcon.icon/` and `AsNeeded/Assets.xcassets/` in the application tree. `IC AsNeeded Exports/` contains exported design assets; retain the editable `.xcf` templates in `AppStoreConnect/`.

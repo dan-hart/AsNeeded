@@ -16,6 +16,7 @@ Start here for current guidance. Dated records in the archive describe earlier w
 | Storage, migration, and recovery invariants | [Storage guidelines](DATA_STORAGE_GUIDELINES.md) |
 | Why storage preservation matters | [Data-loss lessons](DATA_LOSS_INCIDENT_2025.md) |
 | Widgets and navigation | [Widget integration](WIDGETS_INTEGRATION.md) |
+| In-app design language and shared UI patterns | [App design guide](../DESIGN.md) |
 | Native materials and toolbar behavior | [Liquid Glass](LIQUID_GLASS.md) |
 | Documentation/code freshness | [Drift workflow](drift.md) |
 | Repository maintenance findings | [November 2026 audit](maintenance/repository-hygiene-audit-2026-11-05.md) |

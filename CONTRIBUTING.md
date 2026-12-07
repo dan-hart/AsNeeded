@@ -21,7 +21,7 @@ A clean clone works without purchase credentials. Optional local RevenueCat conf
 
 ## Implement and review
 
-- Follow [AGENTS.md](AGENTS.md) and load only relevant [rule modules](ai-rules/rule-loading.md).
+- Follow [AGENTS.md](AGENTS.md) and load only relevant [rule modules](ai-rules/rule-loading.md). For UI work, start with the [app design guide](DESIGN.md) and its shared component examples.
 - Use tabs, meaningful names, and `// MARK:` sections with no blank line immediately after the marker.
 - Use `.accent` for interactive treatment, `.customFont()` with `fontFamily`, and `.customNavigationTitle(...)` for titles. Preserve critical medication names and units at large text sizes.
 - Use SFSafeSymbols in iOS targets; watchOS is the exception.

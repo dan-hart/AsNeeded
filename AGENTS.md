@@ -12,7 +12,7 @@ Always load:
 - `ai-rules/general.md`
 - `ai-rules/rule-loading.md`
 
-Then load only the additional rule files triggered by the current task.
+Then load only the additional guidance triggered by the current task. For UI work, start with [DESIGN.md](DESIGN.md) and follow the [rule-loading index](ai-rules/rule-loading.md).
 
 Current source ownership and behavior are indexed in [docs/README.md](docs/README.md). The canonical business rules and stable IDs live in [BUSINESS_RULES.md](BUSINESS_RULES.md). Past release evidence lives in [the archive](docs/archive/README.md). Keep temporary prompts, plans, and draft specs in the ignored `docs/superpowers/` directory or outside the checkout. Record durable decisions in the relevant maintained docs.
 
