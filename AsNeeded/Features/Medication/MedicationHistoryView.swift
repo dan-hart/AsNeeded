@@ -59,7 +59,8 @@ struct MedicationHistoryView: View {
 	@State private var selectedDate = Date()
 	@State private var editingEvent: ANEventConcept?
 	@State private var pendingNoteEdit: ANEventConcept?
-	@State private var showNotePrivacyConfirmation = false
+	@State private var showDemoModeDisableConfirmation = false
+	@State private var showNoteEditorDemoModeDisableConfirmation = false
 	@State private var editingNoteText: String = ""
 	@FocusState private var isNoteFieldFocused: Bool
 	@State private var editingEntryEvent: ANEventConcept?
@@ -144,12 +145,6 @@ struct MedicationHistoryView: View {
 
 		ScrollViewReader { proxy in
 			List {
-				if demoMode.isEnabled {
-					DemoModeBanner()
-						.listRowInsets(EdgeInsets())
-						.listRowBackground(Color.clear)
-						.listRowSeparator(.hidden)
-				}
 				ForEach(groups, id: \.day) { group in
 					Section(header: sectionHeader(for: group, offersDailyTotals: group.day == showButtonDay)) {
 						ForEach(group.entries, id: \.id) { event in
@@ -599,7 +594,7 @@ struct MedicationHistoryView: View {
 	private func requestNoteEdit(for event: ANEventConcept) {
 		if demoMode.isEnabled {
 			pendingNoteEdit = event
-			showNotePrivacyConfirmation = true
+			showDemoModeDisableConfirmation = true
 		} else {
 			openNoteEditor(for: event)
 		}
@@ -808,6 +803,29 @@ struct MedicationHistoryView: View {
 		.accessibilityValue(viewModel.dateFilterTitle)
 	}
 
+	@ViewBuilder
+	private var historyHeader: some View {
+		let message = feedback.flatMap { $0.target == nil ? $0.message : nil }
+		if demoMode.isEnabled || message != nil {
+			VStack(alignment: .leading, spacing: entrySpacing) {
+				if demoMode.isEnabled {
+					DemoModeBanner(onDisableRequest: {
+						pendingNoteEdit = nil
+						showDemoModeDisableConfirmation = true
+					})
+				}
+
+				if let message {
+					feedbackLabel(message, icon: .infoCircle)
+						.padding(.vertical, entrySpacing)
+				}
+			}
+			.padding(.horizontal)
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.background(.regularMaterial, ignoresSafeAreaEdges: [])
+		}
+	}
+
 	private var filteredHistoryEmptyView: some View {
 		VStack(spacing: emptySectionSpacing) {
 			Text("No dose history in this date range.")
@@ -837,7 +855,6 @@ struct MedicationHistoryView: View {
 			historyListView(groups)
 		} else {
 			VStack(alignment: .leading, spacing: 0) {
-				if demoMode.isEnabled { DemoModeBanner().padding(.horizontal) }
 				if viewModel.dateFilter != .allTime {
 					filteredHistoryEmptyView
 				} else if viewModel.isShowingAllMedications {
@@ -894,7 +911,9 @@ struct MedicationHistoryView: View {
 							Text(demoMode.noteHiddenText)
 								.font(.customFont(fontFamily, style: .body))
 								.foregroundStyle(.secondary)
-							DemoModeBanner()
+							DemoModeBanner(onDisableRequest: {
+								showNoteEditorDemoModeDisableConfirmation = true
+							})
 						} else {
 							let highlights = reflectionHighlights(for: DoseReflectionCodec.reflection(from: event.note))
 							if !highlights.isEmpty {
@@ -991,6 +1010,7 @@ struct MedicationHistoryView: View {
 				}
 			}
 			.tint(.accent)
+			.confirmDemoModeDisable(isPresented: $showNoteEditorDemoModeDisableConfirmation)
 			.confirmationDialog("Discard note changes?", isPresented: $showDiscardNoteChanges, titleVisibility: .visible) {
 				Button("Discard Changes", role: .destructive) {
 					editingEvent = nil
@@ -1023,16 +1043,7 @@ struct MedicationHistoryView: View {
 			NavigationStack {
 				ZStack(alignment: .bottomTrailing) {
 					historyContent
-					.confirmDemoModeDisable(isPresented: $showNotePrivacyConfirmation, onConfirm: openPendingNoteEditor)
-					.safeAreaInset(edge: .top, spacing: 0) {
-						if let feedback, feedback.target == nil, let message = feedback.message {
-							feedbackLabel(message, icon: .infoCircle)
-								.padding(.horizontal)
-								.padding(.vertical, entrySpacing)
-								.frame(maxWidth: .infinity, alignment: .leading)
-								.background(.regularMaterial)
-						}
-					}
+					.safeAreaInset(edge: .top, spacing: 0) { historyHeader }
 					.safeAreaInset(edge: .bottom, spacing: 0) {
 						if !viewModel.logDosePickerMedications.isEmpty {
 							Color.clear.frame(height: floatingButtonClearance)
@@ -1051,12 +1062,14 @@ struct MedicationHistoryView: View {
 					ToolbarItemGroup(placement: .topBarTrailing) {
 						historyMedicationMenu
 						historyRangeMenu
-						if !demoMode.isEnabled, viewModel.groupedHistory.contains(where: \.hasConversion) {
+						if !demoMode.isEnabled && viewModel.hasDoseDisplayOptions {
 							DoseDisplayModeMenu(selection: $doseDisplayMode)
 						}
 					}
 				}
 				.tint(.accent)
+				.confirmDemoModeDisable(isPresented: $showDemoModeDisableConfirmation,
+					onCancel: { pendingNoteEdit = nil }, onConfirm: openPendingNoteEditor)
 				.alert("Couldn’t Log Dose", isPresented: $quickLogError) { Button("OK", role: .cancel) {} } message: { Text("We couldn’t save this change. Please try again.") }
 				.overlay(alignment: .top) {
 					if quickLogCoordinator.showQuickLogToast {

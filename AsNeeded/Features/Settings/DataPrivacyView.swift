@@ -17,7 +17,7 @@ struct DataPrivacyView: View {
 	var body: some View {
 		VerticalOnlyScrollView {
 			VStack(alignment: .leading, spacing: sectionSpacing) {
-				if demoMode.isEnabled { DemoModeBanner() }
+				if demoMode.isEnabled { DemoModeBanner(onDisableRequest: { showDisableConfirmation = true }) }
 				privacySummarySection
 
 
@@ -66,7 +66,6 @@ struct DataPrivacyView: View {
 					))
 						.font(.customFont(fontFamily, style: .body, weight: .semibold))
 						.tint(.accent)
-						.confirmDemoModeDisable(isPresented: $showDisableConfirmation)
 					Text("Temporarily hide medication names and notes, show generic units, and simplify dose warnings. Turns off when the app relaunches.")
 						.font(.customFont(fontFamily, style: .subheadline))
 						.foregroundStyle(.secondary)
@@ -82,6 +81,7 @@ struct DataPrivacyView: View {
 		}
 		.background(Color(.systemGroupedBackground))
 		.customNavigationTitle("Data & Privacy")
+		.confirmDemoModeDisable(isPresented: $showDisableConfirmation)
 	}
 
 	private var privacySummarySection: some View {

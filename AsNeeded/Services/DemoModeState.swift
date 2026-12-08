@@ -67,35 +67,44 @@ struct DemoModeBanner: View {
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@Environment(\.fontFamily) private var fontFamily
 	@State private var showDisableConfirmation = false
+	var onDisableRequest: (() -> Void)? = nil
 
 	var body: some View {
-		if demoMode.isEnabled {
-			Button { showDisableConfirmation = true } label: {
-				Label("Demo Mode is on · Tap to turn off", systemSymbol: .exclamationmarkTriangleFill)
-					.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
-					.fixedSize(horizontal: false, vertical: true)
-					.foregroundStyle(.black)
-					.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-					.padding(12)
-					.background(.yellow, in: RoundedRectangle(cornerRadius: 12))
-			}
-			.buttonStyle(.plain)
-			.accessibilityLabel("Demo Mode is on. Turn off Demo Mode")
-			.accessibilityHint("Asks for confirmation before showing private details")
-			.confirmDemoModeDisable(isPresented: $showDisableConfirmation)
-			.padding(.vertical, 8)
+		Group {
+			if demoMode.isEnabled { banner }
 		}
+		.confirmDemoModeDisable(isPresented: $showDisableConfirmation)
+	}
+
+	private var banner: some View {
+		Button {
+			if let onDisableRequest { onDisableRequest() }
+			else { showDisableConfirmation = true }
+		} label: {
+			Label("Demo Mode is on · Tap to turn off", systemSymbol: .exclamationmarkTriangleFill)
+				.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+				.fixedSize(horizontal: false, vertical: true)
+				.foregroundStyle(.black)
+				.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+				.padding(12)
+				.background(.yellow, in: RoundedRectangle(cornerRadius: 12))
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel("Demo Mode is on. Turn off Demo Mode")
+		.accessibilityHint("Asks for confirmation before showing private details")
+		.padding(.vertical, 8)
 	}
 }
 
 private struct DemoModeDisableConfirmation: ViewModifier {
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@Binding var isPresented: Bool
+	let onCancel: () -> Void
 	let onConfirm: () -> Void
 
 	func body(content: Content) -> some View {
 		content.alert("Are you sure you want to turn off demo mode?", isPresented: $isPresented) {
-			Button("No", role: .cancel) {}
+			Button("No", role: .cancel, action: onCancel)
 				.keyboardShortcut(.defaultAction)
 			Button("Yes") {
 				demoMode.confirmDisable(true)
@@ -129,8 +138,9 @@ private struct DemoMedicationSearch: ViewModifier {
 }
 
 extension View {
-	func confirmDemoModeDisable(isPresented: Binding<Bool>, onConfirm: @escaping () -> Void = {}) -> some View {
-		modifier(DemoModeDisableConfirmation(isPresented: isPresented, onConfirm: onConfirm))
+	func confirmDemoModeDisable(isPresented: Binding<Bool>, onCancel: @escaping () -> Void = {},
+		onConfirm: @escaping () -> Void = {}) -> some View {
+		modifier(DemoModeDisableConfirmation(isPresented: isPresented, onCancel: onCancel, onConfirm: onConfirm))
 	}
 
 	func demoNameRedacted() -> some View { modifier(DemoNameRedaction()) }

@@ -61,6 +61,7 @@ struct LogDoseView: View {
 			if let unit = conversionStoredUnit {
 				if selectedUnit != unit { amount = 0 }
 				selectedUnit = unit
+				displayMode = displayMode ?? .friendly
 			} else {
 				displayMode = nil
 			}
@@ -90,11 +91,35 @@ struct LogDoseView: View {
 			selectedQuickOption != "Now" && selectedDate < date
 		}
 
-		func previewText(at now: Date, calendar: Calendar = .current, locale: Locale = .current, displayUnit: ANUnitConcept? = nil) -> String? {
+		func steppedAmount(by step: Double, usesFriendlyUnit: Bool) -> Double? {
+			if usesFriendlyUnit, let conversion {
+				// Both presentations use the same physical increment in the stored unit.
+				let dose = ANDoseConcept(amount: amount, unit: selectedUnit)
+				let friendlyAmount = amount == 0
+					? 0 : FriendlyDoseConversionService.amount(for: dose, mode: .friendly, using: conversion)
+				guard let friendlyAmount,
+					let stepped = FriendlyDoseConversionService.dose(friendlyAmount + step, mode: .friendly,
+						using: conversion, storedUnit: selectedUnit), stepped.amount != amount else { return nil }
+				return stepped.amount
+			}
+
+			// Preserve the original limits for the manual unit selector.
+			guard step < 0 ? amount > -step : amount < 100 else { return nil }
+			return amount + step
+		}
+
+		func previewText(at now: Date, calendar: Calendar = .current, locale: Locale = .current,
+			displayUnit: ANUnitConcept? = nil, showsConversion: Bool = false) -> String? {
 			guard amount.isFinite, amount > 0 else { return nil }
 			let unit = displayUnit ?? selectedUnit
 			let quantity: String
-			if amount < 0.005 {
+			let dose = ANDoseConcept(amount: amount, unit: selectedUnit)
+			if showsConversion, let conversion,
+				let friendly = FriendlyDoseConversionService.text(for: dose, mode: .friendly, using: conversion, locale: locale),
+				let measured = FriendlyDoseConversionService.text(for: dose, mode: .measured, using: conversion, locale: locale) {
+				quantity = String(localized: "\(friendly) (\(measured))", locale: locale,
+					comment: "The friendly dose amount followed by its measured equivalent in the log dose summary.")
+			} else if amount < 0.005 {
 				quantity = String(localized: "<\(unit.localizedCompactAmount(for: 0.01, locale: locale))", locale: locale,
 					comment: "A positive dose below the smallest amount shown in the compact unit format.")
 			} else {
@@ -255,36 +280,41 @@ struct LogDoseView: View {
     }
 
 	private var presentedConversion: ANFriendlyDoseConversion? {
-		demoMode.isEnabled ? nil : draft.conversion
+		guard !demoMode.isEnabled, draft.conversionStoredUnit != nil else { return nil }
+		return draft.conversion
 	}
 
-	private var friendlyInputAmount: Double? {
-		guard let conversion = presentedConversion, let mode = draft.displayMode else { return nil }
+	private var presentedDisplayMode: DoseDisplayMode? {
+		presentedConversion == nil ? nil : draft.displayMode
+	}
+
+	private var presentedDoseAmount: Double? {
+		guard let conversion = presentedConversion, let mode = presentedDisplayMode else { return nil }
 		return FriendlyDoseConversionService.amount(for: proposedDose, mode: mode, using: conversion)
 	}
 
 	private var amountText: Binding<String> {
 		let demoModeEnabled = demoMode.isEnabled
+		let conversion = presentedConversion
+		let mode = presentedDisplayMode
 		return Binding(
 			get: {
 				if let amountInput, amountInput.demoModeEnabled == demoMode.isEnabled { return amountInput.text }
-				if demoMode.isEnabled { return DoseAmountInput.text(for: draft.amount, locale: locale) }
-				if presentedConversion != nil, draft.displayMode != nil {
-					return friendlyInputAmount.map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
+				if presentedDisplayMode != nil {
+					return presentedDoseAmount.map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
 				}
-				return DoseAmountInput.text(for: draft.amount)
+				return DoseAmountInput.text(for: draft.amount, locale: demoMode.isEnabled ? locale : .current)
 			},
 			set: { text in
-				guard demoModeEnabled == demoMode.isEnabled else { return }
+				guard demoModeEnabled == demoMode.isEnabled, mode == presentedDisplayMode,
+					conversion == presentedConversion else { return }
 				amountInput = (text, demoModeEnabled)
-				if demoModeEnabled {
-					draft.amount = DoseAmountInput.parse(text, locale: locale)
-				} else if let conversion = presentedConversion, let mode = draft.displayMode {
+				if let conversion, let mode {
 					let entered = DoseAmountInput.parse(text, locale: locale)
 					draft.amount = FriendlyDoseConversionService.dose(entered, mode: mode, using: conversion,
 						storedUnit: draft.selectedUnit)?.amount ?? 0
 				} else {
-					draft.amount = DoseAmountInput.parse(text)
+					draft.amount = DoseAmountInput.parse(text, locale: demoModeEnabled ? locale : .current)
 				}
 			}
 		)
@@ -490,40 +520,65 @@ struct LogDoseView: View {
 
 	private var dosePreview: some View {
 		TimelineView(.everyMinute) { _ in
-			DoseLogPreview(summary: draft.previewText(at: .now, locale: locale, displayUnit: displayedUnit))
-			if let conversion = presentedConversion,
-				let friendly = FriendlyDoseConversionService.text(for: proposedDose, mode: .friendly, using: conversion, locale: locale),
-				let measured = FriendlyDoseConversionService.text(for: proposedDose, mode: .measured, using: conversion, locale: locale) {
-				Text("\(friendly) (\(measured))")
-					.font(.customFont(fontFamily, style: .subheadline))
-					.fixedSize(horizontal: false, vertical: true)
-			}
+			DoseLogPreview(summary: draft.previewText(at: .now, locale: locale, displayUnit: displayedUnit,
+				showsConversion: presentedConversion != nil))
 		}
 	}
 
-	private func doseDisplayPicker(_ conversion: ANFriendlyDoseConversion) -> some View {
-		Picker("Dose units", selection: Binding<DoseDisplayMode?>(
-			get: { draft.displayMode },
+	private var doseDisplayPicker: some View {
+		Picker("Dose units", selection: Binding(
+			get: { draft.displayMode ?? .friendly },
 			set: { mode in
+				guard presentedConversion != nil, draft.displayMode != mode else { return }
+				amountIsFocused = false
 				amountInput = nil
-				if mode != nil,
-					let canonical = draft.conversionStoredUnit,
-					draft.selectedUnit != canonical {
-					let equivalent = FriendlyDoseConversionService.amount(for: proposedDose, mode: .measured, using: conversion)
-					draft.amount = equivalent.flatMap { amount in
-						FriendlyDoseConversionService.dose(amount, mode: .measured, using: conversion, storedUnit: canonical)?.amount
-					} ?? 0
-					draft.selectedUnit = canonical
-				}
 				draft.displayMode = mode
 			}
 		)) {
 			ForEach(DoseDisplayMode.allCases, id: \.self) { mode in
-				Text(mode.title).tag(Optional(mode))
+				Text(mode.title).tag(mode)
 			}
-			Text("Other Unit").tag(nil as DoseDisplayMode?)
 		}
 		.pickerStyle(.segmented)
+	}
+
+	private var doseEntryUnitName: String {
+		guard let conversion = presentedConversion, let mode = presentedDisplayMode else {
+			return displayedUnit.localizedDisplayName
+		}
+		if mode == .measured { return conversion.measuredUnit.symbol }
+		return FriendlyDoseConversionService.friendlyName(for: conversion, amount: presentedDoseAmount ?? 1, locale: locale)
+	}
+
+	private var doseStepperValue: String {
+		guard let conversion = presentedConversion, let mode = presentedDisplayMode else {
+			return displayedUnit.localizedCompactAmount(for: draft.amount)
+		}
+		return FriendlyDoseConversionService.text(for: proposedDose, mode: mode, using: conversion, locale: locale)
+			?? FriendlyDoseConversionService.text(0, mode: mode, using: conversion, locale: locale)
+	}
+
+	private func amountStepButton(symbol: SFSymbol, label: LocalizedStringKey, step: Double) -> some View {
+		let canStep = draft.steppedAmount(by: step, usesFriendlyUnit: presentedDisplayMode != nil) != nil
+		return Button {
+			guard let nextAmount = draft.steppedAmount(by: step, usesFriendlyUnit: presentedDisplayMode != nil) else { return }
+			amountIsFocused = false
+			amountInput = nil
+			draft.amount = nextAmount
+			hapticsManager.lightImpact()
+		} label: {
+			Image(systemSymbol: symbol)
+				.font(.customFont(fontFamily, style: .caption, weight: .bold))
+				.foregroundStyle(medication.displayColor.dynamicFilledButtonForeground)
+				.frame(width: stepperIconSize, height: stepperIconSize)
+				.background(medication.displayColor.dynamicFilledButtonBackground, in: Circle())
+				.opacity(canStep ? 1 : 0.5)
+				.scaleEffect(canStep ? 1.0 : 0.9)
+		}
+		.disabled(!canStep)
+		.frame(minWidth: 44, minHeight: 44)
+		.accessibilityLabel(label)
+		.accessibilityValue(doseStepperValue)
 	}
 
     private var doseSection: some View {
@@ -533,92 +588,43 @@ struct LogDoseView: View {
                 .foregroundStyle(.primary)
 
             VStack(spacing: doseSpacing) {
-				if let conversion = presentedConversion {
-					doseDisplayPicker(conversion)
+				if presentedDisplayMode != nil {
+					doseDisplayPicker
 				}
-				if let conversion = presentedConversion, let mode = draft.displayMode {
-					HStack {
-						TextField("Amount", text: amountText)
-							.keyboardType(.decimalPad)
-							.focused($amountIsFocused)
-						Text(mode == .friendly ? FriendlyDoseConversionService.friendlyName(for: conversion) : conversion.measuredUnit.symbol)
-							.foregroundStyle(.secondary)
-					}
-					.font(.customFont(fontFamily, style: .title3))
-					.accessibilityElement(children: .contain)
-				} else {
-                // Amount Stepper with Visual Feedback
+
 				let amountLayout = dynamicTypeSize.isAccessibilitySize
 					? AnyLayout(VStackLayout(spacing: stepperSpacing))
 					: AnyLayout(HStackLayout(spacing: stepperSpacing))
 				amountLayout {
-                    Button(action: {
-                        amountIsFocused = false
-                        amountInput = nil
-                        if draft.amount > 0.5 {
-                            draft.amount -= 0.5
-                            hapticsManager.lightImpact()
-                        }
-                    }) {
-                        Image(systemSymbol: .minus)
-							.font(.customFont(fontFamily, style: .caption, weight: .bold))
-							.foregroundStyle(medication.displayColor.dynamicFilledButtonForeground)
-							.frame(width: stepperIconSize, height: stepperIconSize)
-							.background(medication.displayColor.dynamicFilledButtonBackground, in: Circle())
-							.opacity(draft.amount > 0.5 ? 1 : 0.5)
-                            .scaleEffect(draft.amount > 0.5 ? 1.0 : 0.9)
-                    }
-                    .disabled(draft.amount <= 0.5)
-					.frame(minWidth: 44, minHeight: 44)
-                    .accessibilityLabel("Decrease dose amount")
-                    .accessibilityValue(displayedUnit.localizedCompactAmount(for: draft.amount))
+					amountStepButton(symbol: .minus, label: "Decrease dose amount", step: -0.5)
 
-                    VStack(spacing: smallSpacing) {
+					VStack(spacing: smallSpacing) {
 						TextField("Amount", text: amountText)
-                            .font(.customFont(fontFamily, style: .title, weight: .semibold))
+							.font(.customFont(fontFamily, style: .title, weight: .semibold))
 							.keyboardType(.decimalPad)
 							.multilineTextAlignment(.center)
 							.focused($amountIsFocused)
 							.accessibilityLabel("Dose amount")
-							.accessibilityHint("Enter the amount in \(displayedUnit.localizedDisplayName)")
+							.accessibilityHint("Enter the amount in \(doseEntryUnitName)")
 
-                        Text(displayedUnit.localizedDisplayName)
-                            .font(.customFont(fontFamily, style: .subheadline))
-                            .foregroundStyle(.secondary)
-                            .textCase(.uppercase)
-                    }
-                    .frame(minWidth: amountMinWidth)
-                    .padding(.vertical, amountVerticalPadding)
-                    .padding(.horizontal, amountHorizontalPadding)
-                    .background(
-                        RoundedRectangle(cornerRadius: amountCornerRadius, style: .continuous)
-                            .fill(medication.displayColor.opacity(0.1))
-                    )
+						Text(doseEntryUnitName)
+							.font(.customFont(fontFamily, style: .subheadline))
+							.foregroundStyle(.secondary)
+							.textCase(presentedDisplayMode == .measured ? nil : .uppercase)
+					}
+					.frame(minWidth: amountMinWidth)
+					.padding(.vertical, amountVerticalPadding)
+					.padding(.horizontal, amountHorizontalPadding)
+					.background(
+						RoundedRectangle(cornerRadius: amountCornerRadius, style: .continuous)
+							.fill(medication.displayColor.opacity(0.1))
+					)
 
-                    Button(action: {
-                        amountIsFocused = false
-                        amountInput = nil
-                        if draft.amount < 100 {
-                            draft.amount += 0.5
-                            hapticsManager.lightImpact()
-                        }
-                    }) {
-                        Image(systemSymbol: .plus)
-							.font(.customFont(fontFamily, style: .caption, weight: .bold))
-							.foregroundStyle(medication.displayColor.dynamicFilledButtonForeground)
-							.frame(width: stepperIconSize, height: stepperIconSize)
-							.background(medication.displayColor.dynamicFilledButtonBackground, in: Circle())
-							.opacity(draft.amount < 100 ? 1 : 0.5)
-                            .scaleEffect(draft.amount < 100 ? 1.0 : 0.9)
-                    }
-                    .disabled(draft.amount >= 100)
-					.frame(minWidth: 44, minHeight: 44)
-                    .accessibilityLabel("Increase dose amount")
-                    .accessibilityValue(displayedUnit.localizedCompactAmount(for: draft.amount))
-                }
-                .accessibilityElement(children: .contain)
+					amountStepButton(symbol: .plus, label: "Increase dose amount", step: 0.5)
+				}
+				.accessibilityElement(children: .contain)
 
-				if !demoMode.isEnabled {
+				if !demoMode.isEnabled, presentedDisplayMode == nil {
 					// Unit Selector
 					ScrollView(.horizontal, showsIndicators: false) {
 						HStack(spacing: unitScrollSpacing) {
@@ -650,7 +656,6 @@ struct LogDoseView: View {
 						}
 						.padding(.horizontal, unitScrollPadding)
 					}
-				}
 				}
             }
         }

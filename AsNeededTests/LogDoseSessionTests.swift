@@ -51,6 +51,45 @@ struct LogDoseSessionTests {
 		#expect(draft.previewText(at: now, locale: locale) == nil)
 	}
 
+	@Test("The summary shows both amounts in either entry mode")
+	func convertedDosePreview() throws {
+		let conversion = try #require(ANFriendlyDoseConversion(
+			friendlyUnit: .pill, measuredAmount: 500, measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let medication = ANMedicationConcept(clinicalName: "Example", prescribedUnit: .tablet, prescribedDoseAmount: 1,
+			friendlyDoseConversion: conversion)
+		let now = Date(timeIntervalSince1970: 1_700_582_400)
+		let locale = Locale(identifier: "en_US")
+		let draft = LogDoseView.Draft(medication: medication, at: now)
+
+		#expect(draft.displayMode == .friendly)
+		#expect(draft.previewText(at: now, locale: locale, showsConversion: true) == "1 pill (500 mg) · now")
+
+		draft.displayMode = .measured
+		#expect(draft.previewText(at: now, locale: locale, showsConversion: true) == "1 pill (500 mg) · now")
+		#expect(draft.amount == 1)
+		#expect(draft.selectedUnit == .tablet)
+		#expect(draft.previewText(at: now, locale: locale, displayUnit: .unit) == "1 unit · now")
+	}
+
+	@Test("Converted dose steppers work above the legacy amount ceiling")
+	func convertedDoseStepping() throws {
+		let conversion = try #require(ANFriendlyDoseConversion(
+			friendlyUnit: .pill, measuredAmount: 500, measuredUnit: .milligram))
+		let medication = ANMedicationConcept(clinicalName: "Example", prescribedUnit: .milligram, prescribedDoseAmount: 500,
+			friendlyDoseConversion: conversion)
+		let draft = LogDoseView.Draft(medication: medication)
+
+		#expect(draft.steppedAmount(by: 0.5, usesFriendlyUnit: true) == 750)
+		draft.displayMode = .measured
+		#expect(draft.steppedAmount(by: -0.5, usesFriendlyUnit: true) == 250)
+		#expect(draft.steppedAmount(by: 0.5, usesFriendlyUnit: false) == nil)
+
+		draft.amount = 250
+		#expect(draft.steppedAmount(by: -0.5, usesFriendlyUnit: true) == nil)
+		draft.amount = 0
+		#expect(draft.steppedAmount(by: 0.5, usesFriendlyUnit: true) == 250)
+	}
+
 	@Test("A rehosted dose form retains inputs and its in-flight save guard")
 	func retainedDoseDraft() {
 		let medication = ANMedicationConcept(clinicalName: "Example", prescribedUnit: .tablet, prescribedDoseAmount: 0.5)

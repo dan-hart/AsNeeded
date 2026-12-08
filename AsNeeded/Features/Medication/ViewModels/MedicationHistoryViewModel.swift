@@ -108,7 +108,6 @@ final class MedicationHistoryViewModel: ObservableObject {
 		let day: Date
 		let entries: [ANEventConcept]
 		let medicationTotals: [MedicationTotal]
-		let hasConversion: Bool
 
 		init(day: Date, entries: [ANEventConcept]) {
 			self.day = day
@@ -128,8 +127,7 @@ final class MedicationHistoryViewModel: ObservableObject {
 				mappings[entry.id] = mapping
 				if let id = entry.medication?.id { medicationsWithConversions.insert(id) }
 			}
-			hasConversion = !mappings.isEmpty
-			if hasConversion {
+			if !mappings.isEmpty {
 				for entry in entries {
 					guard let id = entry.medication?.id, medicationsWithConversions.contains(id),
 						let dose = entry.dose else { continue }
@@ -358,6 +356,20 @@ final class MedicationHistoryViewModel: ObservableObject {
 		guard let selection = selectedMedicationID, selection != "all",
 		      let uuid = UUID(uuidString: selection) else { return nil }
 		return medicationsByID[uuid]
+	}
+
+	/// Eligibility follows the medication scope. The date filter only limits the displayed entries.
+	var hasDoseDisplayOptions: Bool {
+		let selected = selectedMedication
+		let showsAll = isShowingAllMedications
+		guard showsAll || selected != nil else { return false }
+		if showsAll ? medications.contains(where: { $0.friendlyDoseConversion != nil }) : selected?.friendlyDoseConversion != nil {
+			return true
+		}
+		return events.contains { event in
+			event.eventType == .doseTaken && (showsAll || event.medication?.id == selected?.id)
+				&& RecordedDoseGroup.usableMapping(for: event) != nil
+		}
 	}
 
 	func currentMedication(for snapshot: ANMedicationConcept) -> ANMedicationConcept {

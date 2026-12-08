@@ -62,6 +62,46 @@ struct HistoryDateFilterTests {
 		#expect(model.groupedHistory.flatMap(\.entries).count == 4)
 	}
 
+	@Test("Dose display options respect medication scope and remain visible across date filters")
+	func doseDisplayAvailability() throws {
+		let defaults = try IsolatedTestPreferences()
+		let store = DataStore(testIdentifier: "History-Dose-Display-\(UUID())")
+		let now = try date(2026, 11, 4, hour: 12)
+		let earlier = try date(2026, 9, 2, hour: 12)
+		let cal = calendar
+		let mapping = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 500,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		var configured = ANMedicationConcept(clinicalName: "Configured", prescribedUnit: .tablet)
+		configured.friendlyDoseConversion = mapping
+		let hasSnapshot = ANMedicationConcept(clinicalName: "Historical")
+		let legacy = ANMedicationConcept(clinicalName: "Legacy")
+		let model = MedicationHistoryViewModel(dataStore: store, selectedMedicationID: "all",
+			defaults: defaults.defaults, calendar: { cal }, now: { now })
+		model.medications = [configured, hasSnapshot, legacy]
+		model.events = [
+			ANEventConcept(eventType: .doseTaken, medication: hasSnapshot, dose: .init(amount: 1, unit: .tablet),
+				date: earlier, friendlyDoseConversion: mapping),
+			ANEventConcept(eventType: .doseTaken, medication: legacy, dose: .init(amount: 1, unit: .tablet), date: now),
+			ANEventConcept(eventType: .doseTaken, medication: legacy, dose: .init(amount: 1, unit: .milliliter),
+				date: now, friendlyDoseConversion: mapping)
+		]
+		model.dateFilter = .period(.fourteenDays)
+
+		#expect(model.hasDoseDisplayOptions)
+		model.selectedMedicationID = configured.id.uuidString
+		#expect(model.groupedHistory.isEmpty)
+		#expect(model.hasDoseDisplayOptions)
+
+		model.selectedMedicationID = hasSnapshot.id.uuidString
+		#expect(model.groupedHistory.isEmpty)
+		#expect(model.hasDoseDisplayOptions)
+		model.clearDateFilter()
+		#expect(model.hasDoseDisplayOptions)
+
+		model.selectedMedicationID = legacy.id.uuidString
+		#expect(!model.hasDoseDisplayOptions)
+	}
+
 	@Test("Jump outside date filter clears only that filter and selects a real group")
 	func jumpOutsideRange() throws {
 		let defaults = try IsolatedTestPreferences()

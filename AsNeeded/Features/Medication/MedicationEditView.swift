@@ -72,6 +72,9 @@ struct MedicationEditView: View {
         case initialQuantity
         case quantity
         case dose
+		case friendlyMeasuredAmount
+		case friendlySingular
+		case friendlyPlural
         case minimumHoursBetweenDoses
         case cautionHoursBetweenDoses
 		case maxDoseAmount
@@ -249,58 +252,144 @@ struct MedicationEditView: View {
 
 	// MARK: - Friendly Unit
 	private var friendlyUnitSection: some View {
-		VStack(alignment: .leading, spacing: cardSpacing) {
-			progressiveSectionHeader(title: String(localized: "Friendly Unit"),
-				subtitle: String(localized: "Describe what one pill, cup, or other unit equals for this medication."),
-				systemSymbol: .pills)
-			Picker("Friendly unit", selection: $viewModel.friendlyUnit) {
-				Text("Off").tag(nil as ANFriendlyDoseConversion.FriendlyUnit?)
-				ForEach(ANFriendlyDoseConversion.FriendlyUnit.allCases, id: \.self) { unit in
-					Text(unit.pickerTitle).tag(Optional(unit))
+		VStack(alignment: .leading, spacing: sectionSpacing) {
+			HStack(alignment: .top, spacing: iconSpacing) {
+				if !dynamicTypeSize.isAccessibilitySize {
+					Image(systemSymbol: .equalCircle)
+						.font(.customFont(fontFamily, style: .title2))
+						.foregroundStyle(.accent)
+						.accessibilityHidden(true)
+				}
+				VStack(alignment: .leading, spacing: smallPadding) {
+					Text("Friendly Unit (optional)")
+						.font(.customFont(fontFamily, style: .headline, weight: .semibold))
+						.accessibilityAddTraits(.isHeader)
+					Text("Log in pills, cups, or another unit you use.")
+						.font(.customFont(fontFamily, style: .caption))
+						.foregroundStyle(.secondary)
 				}
 			}
-			if viewModel.friendlyUnit != nil {
-				if viewModel.friendlyUnit == .custom {
-					TextField("Unit name", text: $viewModel.friendlySingular)
-					TextField("Plural name (optional)", text: $viewModel.friendlyPlural)
+			friendlyUnitPicker
+			if let friendlyUnit = viewModel.friendlyUnit {
+				if friendlyUnit == .custom {
+					VStack(alignment: .leading, spacing: cardSpacing) {
+						friendlyNameField("Unit name", text: $viewModel.friendlySingular, field: .friendlySingular)
+						friendlyNameField("Plural name (optional)", text: $viewModel.friendlyPlural, field: .friendlyPlural)
+					}
 				}
-				ViewThatFits(in: .horizontal) {
-					HStack { friendlyMeasuredAmountField; friendlyMeasuredUnitPicker }
-					VStack(alignment: .leading) { friendlyMeasuredAmountField; friendlyMeasuredUnitPicker }
-				}
+				friendlyMeasurementFields
 				if let unit = viewModel.friendlyTrackedUnit, FriendlyDoseConversionService.canLink(unit) {
-					Toggle(String(localized: "One friendly unit equals one tracked \(unit.localizedAbbreviation)"), isOn: Binding(
+					Toggle(isOn: Binding(
 						get: { viewModel.friendlyLinkedUnit == unit },
 						set: { viewModel.friendlyLinkedUnit = $0 ? unit : nil }
-					))
-				}
-				if let mapping = viewModel.friendlyConversion {
-					Text(FriendlyDoseConversionService.equation(mapping))
+					)) {
+						Text("One friendly unit equals one tracked \(unit.localizedAbbreviation)")
+							.font(.customFont(fontFamily, style: .subheadline))
+							.fixedSize(horizontal: false, vertical: true)
+					}
 				}
 				if let message = viewModel.friendlyValidationMessage {
-					Text(message).foregroundStyle(.secondary)
+					if !viewModel.friendlyMeasuredAmount.isEmpty {
+						Text(message).font(.customFont(fontFamily, style: .caption))
+							.foregroundStyle(.secondary)
+					}
+				} else if let mapping = viewModel.friendlyConversion {
+					Label(FriendlyDoseConversionService.equation(mapping), systemSymbol: .equal)
+						.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+						.foregroundStyle(.accent)
+						.fixedSize(horizontal: false, vertical: true)
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.padding(standardPadding)
+						.background(.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
 				}
 			}
 			if let original = medication?.friendlyDoseConversion, viewModel.friendlyConversion != original {
 				Text("This change applies to future logs. Earlier logs keep their recorded conversion.")
+					.font(.customFont(fontFamily, style: .caption))
 					.foregroundStyle(.secondary)
 			}
 		}
-		.font(.customFont(fontFamily, style: .subheadline))
-		.padding(standardPadding)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.glassCard()
+		.padding(.horizontal)
 	}
 
-	private var friendlyMeasuredAmountField: some View {
-		TextField("Measured amount per unit", text: $viewModel.friendlyMeasuredAmount)
-			.keyboardType(.decimalPad)
-	}
-
-	private var friendlyMeasuredUnitPicker: some View {
-		Picker("Measured unit", selection: $viewModel.friendlyMeasuredUnit) {
-			ForEach(ANFriendlyDoseConversion.MeasuredUnit.allCases, id: \.self) { unit in
-				Text(unit.symbol).tag(unit)
+	private var friendlyUnitPicker: some View {
+		Menu {
+			Picker("Friendly unit", selection: $viewModel.friendlyUnit) {
+				Text("Not set").tag(nil as ANFriendlyDoseConversion.FriendlyUnit?)
+				ForEach(ANFriendlyDoseConversion.FriendlyUnit.allCases, id: \.self) { unit in
+					Text(unit.pickerTitle).tag(Optional(unit))
+				}
 			}
+		} label: {
+			friendlyPickerLabel(viewModel.friendlyUnit?.pickerTitle ?? String(localized: "Choose a unit"),
+				isPlaceholder: viewModel.friendlyUnit == nil)
 		}
+		.accessibilityLabel("Friendly unit")
+		.accessibilityValue(viewModel.friendlyUnit?.pickerTitle ?? String(localized: "Not set"))
+	}
+
+	private var friendlyMeasurementFields: some View {
+		let layout = dynamicTypeSize.isAccessibilitySize
+			? AnyLayout(VStackLayout(alignment: .leading, spacing: cardSpacing))
+			: AnyLayout(HStackLayout(alignment: .top, spacing: iconSpacing))
+		return layout {
+			VStack(alignment: .leading, spacing: labelSpacing) {
+				Text("Amount per unit")
+					.font(.customFont(fontFamily, style: .subheadline, weight: .medium))
+				TextField("0", text: $viewModel.friendlyMeasuredAmount)
+					.font(.customFont(fontFamily, style: .body))
+					.textFieldStyle(.roundedBorder)
+					.keyboardType(.decimalPad)
+					.focused($focusedField, equals: .friendlyMeasuredAmount)
+					.frame(minHeight: 44)
+					.accessibilityLabel("Measured amount per friendly unit")
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			VStack(alignment: .leading, spacing: labelSpacing) {
+				Text("Measured unit")
+					.font(.customFont(fontFamily, style: .subheadline, weight: .medium))
+				Menu {
+					Picker("Measured unit", selection: $viewModel.friendlyMeasuredUnit) {
+						ForEach(ANFriendlyDoseConversion.MeasuredUnit.allCases, id: \.self) { unit in
+							Text(unit.symbol).tag(unit)
+						}
+					}
+				} label: {
+					friendlyPickerLabel(viewModel.friendlyMeasuredUnit.symbol)
+				}
+				.accessibilityLabel("Measured unit")
+				.accessibilityValue(viewModel.friendlyMeasuredUnit.symbol)
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+		}
+	}
+
+	private func friendlyNameField(_ title: LocalizedStringKey, text: Binding<String>, field: Field) -> some View {
+		TextField(title, text: text)
+			.font(.customFont(fontFamily, style: .body))
+			.textFieldStyle(.roundedBorder)
+			.focused($focusedField, equals: field)
+			.frame(minHeight: 44)
+	}
+
+	private func friendlyPickerLabel(_ title: String, isPlaceholder: Bool = false) -> some View {
+		HStack {
+			Text(title)
+				.font(.customFont(fontFamily, style: .body))
+				.foregroundStyle(isPlaceholder ? .secondary : .primary)
+				.noTruncate()
+			Spacer(minLength: smallPadding)
+			Image(systemSymbol: .chevronUpChevronDown)
+				.font(.customFont(fontFamily, style: .caption))
+				.foregroundStyle(.secondary)
+				.accessibilityHidden(true)
+		}
+		.padding(.horizontal, standardPadding)
+		.padding(.vertical, mediumPadding)
+		.frame(minHeight: 44)
+		.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
 	}
 
     // MARK: - Refill Info Section
