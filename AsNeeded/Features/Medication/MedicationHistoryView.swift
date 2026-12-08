@@ -408,8 +408,7 @@ struct MedicationHistoryView: View {
 		let amounts = mode == .friendly ? total.friendlyAmounts.filter { $0.key.isFriendly } : total.measuredAmounts
 		let includesStrength = mode == .friendly && amounts.count > 1
 		return amounts.map { group, amount in
-			let text = group.text(for: amount, includesStrength: includesStrength)
-			return total.currentEquivalentGroups.contains(group) ? RecordedDoseGroup.currentEquivalentText(text) : text
+			group.historySubtotal(for: amount, includesStrength: includesStrength)
 		}
 		.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
 		.joined(separator: "\n")

@@ -162,6 +162,50 @@ enum FriendlyDoseConversionService {
 		}
 	}
 
+	static func historyFriendlyText(_ amount: Double, using mapping: Mapping, locale: Locale = .current) -> String {
+		guard amount.isFinite, amount > 0, amount != amount.rounded(.towardZero) else {
+			return text(amount, mode: .friendly, using: mapping, locale: locale)
+		}
+		guard let fraction = commonFraction(amount, locale: locale) else {
+			if amount < 0.005 {
+				let minimum = text(0.01, mode: .friendly, using: mapping, locale: locale)
+				return String(localized: "<\(minimum)", locale: locale,
+					comment: "A positive dose below the smallest amount shown in the compact unit format.")
+			}
+			let rounded = (amount * 100).rounded() / 100
+			return text(rounded, mode: .friendly, using: mapping, locale: locale)
+		}
+
+		if mapping.friendlyUnit == .custom {
+			return String(localized: "\(fraction) \(customName(for: mapping, amount: amount, locale: locale))", locale: locale)
+		}
+
+		// Keep the catalog’s plural and word order when replacing its displayed number.
+		var phrase = text(amount, mode: .friendly, using: mapping, locale: locale)
+		let renderedAmount = String(format: "%.15g", locale: locale, amount)
+		if let range = phrase.range(of: renderedAmount, options: .literal) {
+			phrase.replaceSubrange(range, with: fraction)
+		}
+		return phrase
+	}
+
+	private static func commonFraction(_ amount: Double, locale: Locale) -> String? {
+		let whole = amount.rounded(.down)
+		let remainder = amount - whole
+		// Allow floating-point noise around common fractions while preserving deliberately rounded inputs.
+		for denominator in [2, 3, 4, 6, 8, 12, 16] {
+			let numerator = Int((remainder * Double(denominator)).rounded())
+			guard numerator > 0, numerator < denominator,
+				abs(remainder - Double(numerator) / Double(denominator)) <= 1e-9 else { continue }
+			let fraction = String(localized: "\(numerator.formatted(.number.locale(locale)))/\(denominator.formatted(.number.locale(locale)))",
+				locale: locale, comment: "A numerator and denominator in a fractional dose amount.")
+			if whole == 0 { return fraction }
+			return String(localized: "\(whole.formatted(.number.locale(locale))) \(fraction)", locale: locale,
+				comment: "A whole dose amount followed by its remaining fraction.")
+		}
+		return nil
+	}
+
 	static func friendlyName(for mapping: Mapping, amount: Double, locale: Locale = .current) -> String {
 		if mapping.friendlyUnit == .custom {
 			return customName(for: mapping, amount: amount, locale: locale)

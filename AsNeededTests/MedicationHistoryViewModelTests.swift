@@ -89,7 +89,7 @@ struct MedicationHistoryViewModelTests {
 		model.medications = [medication]
 		model.events = [measured, count, recorded, differentDimension]
 
-		#expect(model.presentedDose(for: measured, mode: .friendly) == "≈ 1 pill")
+		#expect(model.presentedDose(for: measured, mode: .friendly) == "1 pill")
 		#expect(model.presentedDose(for: measured, mode: .measured) == "250 mg")
 		#expect(model.presentedDose(for: count, mode: .friendly) == "2 tablets")
 		#expect(model.presentedDose(for: count, mode: .measured) == "2 tablets")
@@ -99,13 +99,36 @@ struct MedicationHistoryViewModelTests {
 
 		let totals = try #require(model.groupedHistory.first?.medicationTotals.first)
 		#expect(totals.friendlyAmounts.filter { $0.key.isFriendly }.values.sorted() == [1, 1])
-		#expect(totals.currentEquivalentGroups.count == 1)
 		#expect(totals.measuredAmounts == [.measured(.milligram): 750, .measured(.milliliter): 10, .original(.tablet): 2])
 
 		medication.friendlyDoseConversion = nil
 		model.medications = [medication]
 		#expect(model.presentedDose(for: measured, mode: .friendly) == "250 mg")
-		#expect(model.groupedHistory.first?.medicationTotals.first?.currentEquivalentGroups.isEmpty == true)
+		#expect(model.groupedHistory.first?.medicationTotals.first?.friendlyAmounts.filter { $0.key.isFriendly }.values.sorted() == [1])
+	}
+
+	@Test func historyEntriesAndDailyTotalsShowFriendlyFractions() throws {
+		var medication = createTestMedication()
+		let cup = try #require(ANFriendlyDoseConversion(friendlyUnit: .cup, measuredAmount: 30, measuredUnit: .milliliter))
+		medication.friendlyDoseConversion = cup
+		let store = DataStore(testIdentifier: "History-Fractions-\(UUID())")
+		let model = MedicationHistoryViewModel(dataStore: store, selectedMedicationID: "all", defaults: defaults)
+		let day = Date(timeIntervalSince1970: 1_800_000_000)
+		let legacy = ANEventConcept(eventType: .doseTaken, medication: medication,
+			dose: .init(amount: 20, unit: .milliliter), date: day)
+		let recorded = ANEventConcept(eventType: .doseTaken, medication: medication,
+			dose: .init(amount: 20, unit: .milliliter), date: day, friendlyDoseConversion: cup)
+		model.medications = [medication]
+		model.events = [legacy, recorded]
+
+		for event in [legacy, recorded] {
+			#expect(model.presentedDose(for: event, mode: .friendly) == "2/3 cups")
+			#expect(model.presentedDose(for: event, mode: .measured) == "20 mL")
+		}
+		let total = try #require(model.groupedHistory.first?.medicationTotals.first)
+		let friendly = total.friendlyAmounts.map { $0.key.historySubtotal(for: $0.value, includesStrength: false) }
+		#expect(friendly == ["1 1/3 cups"])
+		#expect(total.measuredAmounts == [.measured(.milliliter): 40])
 	}
 
 	@Test func editsPreserveTheRecordedStrength() async throws {

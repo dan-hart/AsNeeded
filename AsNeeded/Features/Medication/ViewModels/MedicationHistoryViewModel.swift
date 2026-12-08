@@ -30,10 +30,6 @@ enum RecordedDoseGroup: Hashable {
 		return current
 	}
 
-	static func currentEquivalentText(_ text: String) -> String {
-		String(localized: "≈ \(text)", comment: "An older recorded amount expressed using today’s friendly dose conversion.")
-	}
-
 	static func project(_ dose: ANDoseConcept, mapping: ANFriendlyDoseConversion?, mode: DoseDisplayMode) -> (group: Self, amount: Double)? {
 		guard dose.amount.isFinite, dose.amount > 0 else { return nil }
 		if mode == .friendly, let mapping,
@@ -74,14 +70,19 @@ enum RecordedDoseGroup: Hashable {
 		}
 	}
 
-	func text(for amount: Double, includesStrength: Bool = false) -> String {
+	func historySubtotal(for amount: Double, includesStrength: Bool) -> String {
+		guard case let .friendly(mapping) = self else { return text(for: amount) }
+		let quantity = FriendlyDoseConversionService.historyFriendlyText(amount, using: mapping)
+		guard includesStrength else { return quantity }
+		let strength = FriendlyDoseConversionService.text(NSDecimalNumber(decimal: mapping.measuredAmount).doubleValue,
+			mode: .measured, using: mapping)
+		return String(localized: "\(quantity) · \(strength) each")
+	}
+
+	func text(for amount: Double) -> String {
 		switch self {
 		case let .friendly(mapping):
-			let quantity = FriendlyDoseConversionService.text(amount, mode: .friendly, using: mapping)
-			guard includesStrength else { return quantity }
-			let strength = FriendlyDoseConversionService.text(NSDecimalNumber(decimal: mapping.measuredAmount).doubleValue,
-				mode: .measured, using: mapping)
-			return String(localized: "\(quantity) · \(strength) each")
+			return FriendlyDoseConversionService.text(amount, mode: .friendly, using: mapping)
 		case let .measured(unit):
 			let quantity = FriendlyDoseConversionService.number(amount)
 			return String(localized: "\(quantity) \(unit.localizedAbbreviation)")
@@ -110,7 +111,6 @@ final class MedicationHistoryViewModel: ObservableObject {
 			var recordedAmounts: [RecordedDoseGroup: Double] = [:]
 			var friendlyAmounts: [RecordedDoseGroup: Double] = [:]
 			var measuredAmounts: [RecordedDoseGroup: Double] = [:]
-			var currentEquivalentGroups: Set<RecordedDoseGroup> = []
 
 			var hasConversion: Bool { friendlyAmounts.keys.contains { $0.isFriendly } }
 
@@ -148,9 +148,6 @@ final class MedicationHistoryViewModel: ObservableObject {
 					let mapping = mappings[entry.id]
 					if let friendly = RecordedDoseGroup.project(dose, mapping: mapping, mode: .friendly) {
 						totals[id]?.friendlyAmounts[friendly.group, default: 0] += friendly.amount
-						if mapping != nil, entry.friendlyDoseConversion == nil {
-							totals[id]?.currentEquivalentGroups.insert(friendly.group)
-						}
 					}
 					if let measured = RecordedDoseGroup.project(dose, mapping: mapping, mode: .measured) {
 						totals[id]?.measuredAmounts[measured.group, default: 0] += measured.amount
@@ -392,13 +389,14 @@ final class MedicationHistoryViewModel: ObservableObject {
 
 	func presentedDose(for event: ANEventConcept, mode: DoseDisplayMode) -> String? {
 		guard let dose = event.dose else { return nil }
-		if let recorded = FriendlyDoseConversionService.text(for: dose, mode: mode, using: event.friendlyDoseConversion) {
-			return recorded
-		}
-		if mode == .friendly, let medicationID = event.medication?.id,
-			let mapping = RecordedDoseGroup.currentEquivalentMapping(for: event, using: medicationsByID[medicationID]?.friendlyDoseConversion),
-			let equivalent = FriendlyDoseConversionService.text(for: dose, mode: .friendly, using: mapping) {
-			return RecordedDoseGroup.currentEquivalentText(equivalent)
+		if mode == .friendly {
+			let current = event.medication.flatMap { medicationsByID[$0.id]?.friendlyDoseConversion }
+			if let mapping = event.friendlyDoseConversion ?? RecordedDoseGroup.currentEquivalentMapping(for: event, using: current),
+				let amount = FriendlyDoseConversionService.amount(for: dose, mode: .friendly, using: mapping) {
+				return FriendlyDoseConversionService.historyFriendlyText(amount, using: mapping)
+			}
+		} else if let measured = FriendlyDoseConversionService.text(for: dose, mode: .measured, using: event.friendlyDoseConversion) {
+			return measured
 		}
 		return dose.unit.localizedCompactAmount(for: dose.amount)
 	}
