@@ -6,22 +6,22 @@ import Testing
 @MainActor
 @Suite("Session-only Demo Mode")
 struct DemoModeStateTests {
-	@Test("Demo Mode presents every medication unit as Dose until confirmed off")
+	@Test("Demo Mode presents every medication unit as Unit until confirmed off")
 	func unitPrivacy() {
-		let state = DemoModeState(medicationNames: { [] })
+		let state = DemoModeState()
 		let units = ANUnitConcept.allCases
 		#expect(units.map { state.displayUnit($0) } == units)
 		state.enable()
-		#expect(units.allSatisfy { state.displayUnit($0) == .dose })
+		#expect(units.allSatisfy { state.displayUnit($0) == .unit })
 		state.confirmDisable(false)
-		#expect(state.displayUnit(.milligram) == .dose)
+		#expect(state.displayUnit(.milligram) == .unit)
 		state.confirmDisable(true)
 		#expect(units.map { state.displayUnit($0) } == units)
 	}
 
 	@Test("Dose preview masks the unit while retaining the draft's recorded amount and unit")
 	func dosePreviewPrivacy() {
-		let state = DemoModeState(medicationNames: { [] })
+		let state = DemoModeState()
 		let medication = ANMedicationConcept(clinicalName: "Example", prescribedUnit: .milligram, prescribedDoseAmount: 2)
 		let now = Date(timeIntervalSince1970: 1_700_582_400)
 		let draft = LogDoseView.Draft(medication: medication, at: now)
@@ -29,25 +29,56 @@ struct DemoModeStateTests {
 		state.enable()
 
 		let preview = draft.previewText(at: now, locale: locale, displayUnit: state.displayUnit(draft.selectedUnit))
-		#expect(preview == "2 doses · now")
+		#expect(preview == "2 units · now")
 		#expect(draft.amount == 2)
 		#expect(draft.selectedUnit == .milligram)
 	}
 
+	@Test("Automatic icons do not reveal the recorded medication unit in Demo Mode")
+	func defaultSymbolPrivacy() {
+		let state = DemoModeState()
+		let medication = ANMedicationConcept(clinicalName: "Fixture", prescribedUnit: .patch)
+		#expect(state.defaultMedicationSymbol(medication.defaultSymbol) == "bandage.fill")
+		state.enable()
+		#expect(state.defaultMedicationSymbol(medication.defaultSymbol) == "pills.fill")
+		#expect(medication.prescribedUnit == .patch)
+	}
+
+	@Test("Warnings use the same wording and notes use a fixed placeholder in Demo Mode")
+	func warningAndNotePrivacy() {
+		let state = DemoModeState()
+		let warnings = ["Logged too close together", "Exceeded a saved amount", "Possible duplicate"]
+		let notes = ["Rash", "Woke at 2 AM with a persistent headache"]
+		#expect(warnings.map(state.warningText) == warnings)
+		#expect(notes.map(state.noteText) == notes.map(Optional.some))
+
+		state.enable()
+		#expect(warnings.allSatisfy { state.warningText($0) == state.warningTitle })
+		#expect(notes.allSatisfy { state.noteText($0) == state.noteHiddenText })
+		#expect(state.noteText(nil) == nil)
+		#expect(state.noteText(" ") == nil)
+		#expect(state.displayUnit(.patch).localizedAmount(for: 1, locale: Locale(identifier: "en_US")) == "1 unit")
+		#expect(state.displayUnit(.milligram).localizedAmount(for: 0.5, locale: Locale(identifier: "en_US")) == "0.5 units")
+
+		state.confirmDisable(true)
+		#expect(warnings.map(state.warningText) == warnings)
+		#expect(notes.map(state.noteText) == notes.map(Optional.some))
+	}
+
 	@Test("Names remain unchanged until enabled, and a new session always starts off")
 	func sessionLifetime() {
-		let state = DemoModeState(medicationNames: { ["Synthetic clinical"] })
+		let state = DemoModeState()
 		#expect(!state.isEnabled)
 		#expect(state.name("Synthetic clinical") == "Synthetic clinical")
 		state.enable()
 		#expect(state.name("Synthetic clinical") == "Hidden medication")
 		#expect(state.name("").isEmpty)
-		#expect(!DemoModeState(medicationNames: { [] }).isEnabled)
+		#expect(!DemoModeState().isEnabled)
 	}
 
 	@Test("Declining exit keeps names hidden; only confirmation reveals them")
 	func explicitExit() {
-		let state = DemoModeState(medicationNames: { [] })
+		let state = DemoModeState()
 		state.enable()
 		state.confirmDisable(false)
 		#expect(state.isEnabled)
@@ -55,40 +86,4 @@ struct DemoModeStateTests {
 		#expect(!state.isEnabled)
 		#expect(state.name("Synthetic") == "Synthetic")
 	}
-
-	@Test("Free text redacts both names case-insensitively without modifying the medication")
-	func textPrivacy() {
-		let medication = ANMedicationConcept(clinicalName: "Synthetic clinical", nickname: "Example relief")
-		let state = DemoModeState(medicationNames: { [medication.clinicalName, medication.nickname ?? ""] })
-		let text = "Logged SYNTHETIC CLINICAL (example relief) at 18:00."
-		#expect(state.text(text) == text)
-		state.enable()
-		#expect(state.text(text) == "Logged Hidden medication (Hidden medication) at 18:00.")
-		#expect(medication.clinicalName == "Synthetic clinical")
-		#expect(medication.nickname == "Example relief")
-	}
-
-	@Test("History redacts names saved before a medication was renamed")
-	func historicalMedicationNames() {
-		let state = DemoModeState(medicationNames: { ["Current nickname"] })
-		let medication = ANMedicationConcept(clinicalName: "Original clinical", nickname: "Original nickname")
-		let note = "Original clinical, Original nickname and Current nickname"
-		#expect(state.text(note, historicalMedication: medication) == note)
-		state.enable()
-		#expect(state.text(note, historicalMedication: medication) == "Hidden medication, Hidden medication and Hidden medication")
-	}
-
-	@Test("Overlapping names redact original text once, including names in the placeholder")
-	func overlappingNames() {
-		let state = DemoModeState(medicationNames: { ["med", "medication", "", "Synthetic"] })
-		state.enable()
-		#expect(state.text("Synthetic medication and med") == "Hidden medication Hidden medication and Hidden medication")
-	}
-	@Test("Canonical Unicode names and regex punctuation cannot reveal names")
-	func unicodeAndLiteralNames() {
-		let state = DemoModeState(medicationNames: { ["Café", "Example (A)+"] })
-		state.enable()
-		#expect(state.text("Cafe\u{0301} / Example (A)+") == "Hidden medication / Hidden medication")
-	}
-
 }

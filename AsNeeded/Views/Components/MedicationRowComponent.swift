@@ -151,7 +151,7 @@ struct MedicationRowComponent: View {
                     )
                     .frame(width: medicationIconSize, height: medicationIconSize)
 
-                Image(systemName: medication.effectiveDisplaySymbol)
+                Image(systemName: medication.demoDisplaySymbol)
                     .font(.title3.weight(.semibold))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(medication.displayColor)
@@ -215,7 +215,12 @@ struct MedicationRowComponent: View {
 				.accessibilityLabel(quantityText(for: quantity))
 			}
 
-			if let nextWindowText = statusSummary?.nextWindowText {
+			if let statusSummary, demoMode.isEnabled, statusSummary.nextWindowText != nil || statusSummary.severity != .clear {
+				Label(demoMode.warningTitle, systemSymbol: demoMode.warningSymbol)
+					.font(.customFont(fontFamily, style: .caption2))
+					.foregroundStyle(demoMode.warningColor)
+					.fixedSize(horizontal: false, vertical: true)
+			} else if !demoMode.isEnabled, let nextWindowText = statusSummary?.nextWindowText {
 				Text(nextWindowText)
 					.font(.customFont(fontFamily, style: .caption2))
 					.foregroundStyle(.secondary)
@@ -281,7 +286,11 @@ struct MedicationRowComponent: View {
 		let unitForStock = medication.prescribedUnit ?? .unit
 		let friendly = demoMode.isEnabled ? nil : FriendlyDoseConversionService.text(
 			for: .init(amount: quantity, unit: unitForStock), mode: .friendly, using: medication.friendlyDoseConversion)
-		let value = friendly ?? medication.prescribedUnit.map { demoMode.displayUnit($0).localizedCompactAmount(for: quantity) } ?? quantity.formattedAmount
+		let value = if demoMode.isEnabled {
+			ANUnitConcept.unit.localizedCompactAmount(for: quantity)
+		} else {
+			friendly ?? medication.prescribedUnit.map { $0.localizedCompactAmount(for: quantity) } ?? quantity.formattedAmount
+		}
 		return String(localized: "\(String(localized: "Remaining")): \(value)", comment: "Stock quantity label. The second interpolation is the complete localized quantity and unit. Use a count-neutral category label, not a verb agreeing with the hidden quantity.")
     }
 

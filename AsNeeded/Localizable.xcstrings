@@ -62336,6 +62336,16 @@
         }
       }
     },
+    "A dose may need review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A dose may need review"
+          }
+        }
+      }
+    },
     "A general dosage unit when no specific type applies.": {
       "localizations": {
         "es": {
@@ -168354,6 +168364,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "用藥日期與時間"
+          }
+        }
+      }
+    },
+    "Dose details hidden in Demo Mode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dose details hidden in Demo Mode"
           }
         }
       }
@@ -282111,6 +282131,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Примітка для %@"
+          }
+        }
+      }
+    },
+    "Note hidden in Demo Mode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note hidden in Demo Mode"
           }
         }
       }
@@ -432817,6 +432847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Попередження"
+          }
+        }
+      }
+    },
+    "Warning details are hidden in Demo Mode.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warning details are hidden in Demo Mode."
           }
         }
       }

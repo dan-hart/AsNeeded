@@ -12,6 +12,7 @@ enum RecordedDoseGroup: Hashable {
 	case friendly(ANFriendlyDoseConversion)
 	case measured(ANUnitConcept)
 	case original(ANUnitConcept)
+	case recordedCount(ANFriendlyDoseConversion)
 
 	static func usableMapping(for event: ANEventConcept) -> ANFriendlyDoseConversion? {
 		guard let dose = event.dose, let mapping = event.friendlyDoseConversion,
@@ -36,10 +37,22 @@ enum RecordedDoseGroup: Hashable {
 		return (.original(dose.unit), dose.amount)
 	}
 
+	/// Keep the saved number and unit. Counted doses at different strengths still need separate totals.
+	static func recordedGroup(for dose: ANDoseConcept, mapping: ANFriendlyDoseConversion?) -> Self {
+		guard let mapping, dose.unit == mapping.linkedCountUnit,
+			let strength = FriendlyDoseConversionService.baseStrength(of: mapping),
+			let normalized = ANFriendlyDoseConversion(friendlyUnit: mapping.friendlyUnit,
+				customSingular: mapping.customSingular, customPlural: mapping.customPlural,
+				measuredAmount: strength.amount, measuredUnit: strength.unit == .milligram ? .milligram : .milliliter,
+				linkedCountUnit: dose.unit) else { return .original(dose.unit) }
+		return .recordedCount(normalized)
+	}
+
 	var title: String {
 		switch self {
 		case let .friendly(mapping): return FriendlyDoseConversionService.equation(mapping)
 		case let .measured(unit), let .original(unit): return unit.localizedDisplayName
+		case .recordedCount: return ANUnitConcept.unit.localizedDisplayName
 		}
 	}
 
@@ -54,6 +67,8 @@ enum RecordedDoseGroup: Hashable {
 		case let .measured(unit):
 			let quantity = FriendlyDoseConversionService.number(amount)
 			return String(localized: "\(quantity) \(unit.localizedAbbreviation)")
+		case .recordedCount:
+			return Self.original(.unit).text(for: amount)
 		case let .original(unit):
 			if amount > 0, amount < 0.005 {
 				return String(localized: "<\(unit.localizedCompactAmount(for: 0.01))",
@@ -74,6 +89,7 @@ final class MedicationHistoryViewModel: ObservableObject {
 		struct MedicationTotal: Identifiable {
 			let medication: ANMedicationConcept
 			var amounts: [ANUnitConcept: Double] = [:]
+			var recordedAmounts: [RecordedDoseGroup: Double] = [:]
 			var friendlyAmounts: [RecordedDoseGroup: Double] = [:]
 			var measuredAmounts: [RecordedDoseGroup: Double] = [:]
 
@@ -101,7 +117,9 @@ final class MedicationHistoryViewModel: ObservableObject {
 			for entry in entries {
 				guard let medication = entry.medication, let dose = entry.dose,
 					dose.amount.isFinite, dose.amount > 0 else { continue }
+				let group = RecordedDoseGroup.recordedGroup(for: dose, mapping: entry.friendlyDoseConversion)
 				totals[medication.id, default: MedicationTotal(medication: medication)].amounts[dose.unit, default: 0] += dose.amount
+				totals[medication.id]?.recordedAmounts[group, default: 0] += dose.amount
 			}
 			var mappings: [UUID: ANFriendlyDoseConversion] = [:]
 			var medicationsWithConversions: Set<UUID> = []
@@ -127,6 +145,7 @@ final class MedicationHistoryViewModel: ObservableObject {
 			medicationTotals = totals.values.compactMap { total in
 				var total = total
 				total.amounts = total.amounts.filter { $0.value.isFinite }
+				total.recordedAmounts = total.recordedAmounts.filter { $0.value.isFinite }
 				total.friendlyAmounts = total.friendlyAmounts.filter { $0.value.isFinite }
 				total.measuredAmounts = total.measuredAmounts.filter { $0.value.isFinite }
 				return total.amounts.isEmpty && !total.hasConversion ? nil : total

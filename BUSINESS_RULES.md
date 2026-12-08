@@ -60,7 +60,7 @@ History compares adjacent dose records for the same medication and shows both en
 
 History filters affect which rows are visible. Earlier or hidden entries still count toward a visible warning. When quantities are incomplete, a known compatible subtotal above the maximum still warrants review. Otherwise History reports that the amount couldn’t be checked. The warning is advisory and updates after a committed history or limit change. If a History edit conflicts with a more recent write, the review reflects the latest committed entry. The separate per-dose setting applies to this History review.
 
-Each flagged dose has one yellow warning card in History. A single warning appears as a title. Multiple warnings appear as a count and a bulleted list. Tapping the card opens Review Dose, where each warning explains how the recorded timing or amount compares with the saved limit. [Demo Mode](#privacy-001) masks the displayed units on this sheet while the warning still uses the recorded units.
+Each flagged dose has one yellow warning card in History. A single warning appears as a title. Multiple warnings appear as a count and a bulleted list. Tapping the card opens Review Dose, where each warning explains how the recorded timing or amount compares with the saved limit. [Demo Mode](#privacy-001) shows a generic review message on this sheet while the warning still uses the recorded units.
 
 Implementation: [History evaluator](AsNeeded/Services/MedicationHistoryDoseWarningService.swift), [History view](AsNeeded/Features/Medication/MedicationHistoryView.swift), [warning card and review sheet](AsNeeded/Features/Medication/HistoryDoseWarningView.swift). Tests: [History warning tests](AsNeededTests/MedicationHistoryDoseWarningServiceTests.swift), [History view model tests](AsNeededTests/MedicationHistoryViewModelTests.swift).
 
@@ -146,7 +146,7 @@ An acknowledged Watch event ID stays consumed after its dose is deleted, includi
 
 <a id="privacy-001"></a>
 
-**PRIVACY-001 — Session-only Demo Mode.** Demo Mode hides medication names and replaces medication-specific unit labels with the localized “Dose” label. Displayed amounts use the locale’s quantity forms, such as “1 dose” and “2 doses” in English. Changing units in the dose and medication editors requires turning off Demo Mode. Saved names, quantities, units, and calculations retain their original values. This display setting applies to the iPhone and iPad app. It starts off on a new launch and requires confirmation to turn off.
+**PRIVACY-001 — Session-only Demo Mode.** Demo Mode hides medication names and log notes and replaces medication-specific unit labels with the localized “Unit” label. Displayed amounts use the locale’s quantity forms, such as “1 unit” and “2 units” in English. Dose warnings keep a generic review affordance and use the same wording across reasons. Saved notes and reflection details stay private across screens and accessibility output. Changing units in the dose and medication editors requires turning off Demo Mode. Saved names, quantities, units, and calculations retain their original values. This display setting applies to the iPhone and iPad app. It starts off on a new launch and requires confirmation to turn off.
 
 <a id="support-001"></a>
 

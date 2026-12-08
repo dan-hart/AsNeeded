@@ -81,6 +81,42 @@ struct MedicationTrendsViewModelTests {
 		#expect(measured.first { $0.group == .original(.capsule) }?.totals.map(\.total) == [0, 1])
 	}
 
+	@Test func recordedSeriesKeepOriginalNumbersAndSeparateIncompatibleTotals() async throws {
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = .gmt
+		let today = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000))
+		let yesterday = today.addingTimeInterval(-86_400)
+		let range = try #require(TrendsDateRange(start: yesterday, end: yesterday, calendar: calendar, now: today))
+		let original = try #require(ANFriendlyDoseConversion(friendlyUnit: .custom,
+			customSingular: "Synthetic measure", customPlural: "Synthetic measures", measuredAmount: 500,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let updated = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 250,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let medication = createTestMedication()
+		let store = DataStore(testIdentifier: "Trends-Recorded-Series-\(UUID())")
+		try await store.addMedication(medication)
+		let entries = [
+			ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 0.5, unit: .tablet),
+				date: yesterday, friendlyDoseConversion: original),
+			ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 1, unit: .tablet),
+				date: yesterday, friendlyDoseConversion: updated),
+			ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 0.25, unit: .gram),
+				date: yesterday, friendlyDoseConversion: updated),
+			createTestEvent(medication: medication, date: yesterday, amount: 2, unit: .capsule),
+		]
+		for event in entries { try await store.addEvent(event) }
+		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, selectedMedicationID: medication.id,
+			calendar: { calendar }, now: { today })
+
+		for mode in DoseDisplayMode.allCases {
+			let series = model.doseSeries(in: range, mode: mode, recordedOnly: true)
+			#expect(series.compactMap { $0.totals.first?.total }.sorted() == [0.25, 0.5, 1, 2])
+			#expect(series.map(\.entryCount) == [1, 1, 1, 1])
+		}
+		#expect(model.doseSeries(in: range, mode: .measured)
+			.first { $0.group == .measured(.milligram) }?.totals.first?.total == 750)
+	}
+
 	private let preferences: IsolatedTestPreferences
 	private var defaults: UserDefaults { preferences.defaults }
 

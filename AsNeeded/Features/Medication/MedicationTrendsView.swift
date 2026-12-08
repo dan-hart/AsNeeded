@@ -45,6 +45,7 @@ struct MedicationTrendsView: View {
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
 	@AppStorage(UserDefaultsKeys.trendsDoseDisplayMode) private var doseDisplayMode: DoseDisplayMode = .friendly
 	@State private var selectedDoseGroup: RecordedDoseGroup?
+	@State private var selectedRecordedDoseGroup: RecordedDoseGroup?
 	@State private var reviewedDay: ReviewedDay?
 	@AppStorage(UserDefaultsKeys.trendsDaysWindow) private var savedDaysWindow: Int = 14
 	@State private var temporaryDaysWindow: Int?
@@ -61,11 +62,13 @@ struct MedicationTrendsView: View {
 	private var daysWindow: Int { selectedRange?.dayCount(calendar: .current) ?? 14 }
 	private var rangeTitle: String { customRange == nil ? selectedPeriod.displayName : selectedRange?.displayName ?? selectedPeriod.displayName }
 	private var doseSeries: [MedicationTrendsViewModel.DoseSeries] {
-		guard !demoMode.isEnabled, let selectedRange else { return [] }
-		return viewModel.doseSeries(in: selectedRange, mode: doseDisplayMode)
+		guard let selectedRange else { return [] }
+		return viewModel.doseSeries(in: selectedRange, mode: doseDisplayMode, recordedOnly: demoMode.isEnabled)
 	}
 	private var visibleDoseSeries: MedicationTrendsViewModel.DoseSeries? {
-		doseSeries.first { $0.group == selectedDoseGroup } ?? doseSeries.first
+		let group = demoMode.isEnabled ? selectedRecordedDoseGroup : selectedDoseGroup
+		let series = doseSeries
+		return series.first { $0.group == group } ?? series.first
 	}
 	private var canSwitchDoseMode: Bool {
 		guard !demoMode.isEnabled, let medication = viewModel.selectedMedication else { return false }
@@ -342,24 +345,37 @@ struct MedicationTrendsView: View {
 	@ViewBuilder
 	private var doseSeriesControl: some View {
 		if let selected = visibleDoseSeries {
-			if doseSeries.count > 1 {
-				Picker("Dose series", selection: Binding(get: { selected.group }, set: { selectedDoseGroup = $0 })) {
-					ForEach(doseSeries, id: \.group) { series in
-						Text(series.group.title).tag(series.group)
+			let series = doseSeries
+			if series.count > 1 {
+				Picker("Dose series", selection: Binding(get: { selected.group }, set: { group in
+					if demoMode.isEnabled { selectedRecordedDoseGroup = group }
+					else { selectedDoseGroup = group }
+				})) {
+					ForEach(Array(series.enumerated()), id: \.element.group) { index, entry in
+						if demoMode.isEnabled {
+							Text("Series \(index + 1)").tag(entry.group)
+						} else {
+							Text(entry.group.title).tag(entry.group)
+						}
 					}
 				}
 				.pickerStyle(.menu)
 				.tint(.accent)
-				let extra = doseSeries.reduce(0) { $0 + $1.entryCount } - selected.entryCount
+				let extra = series.reduce(0) { $0 + $1.entryCount } - selected.entryCount
 				Text("Entries in other series: \(extra). View all entries in History.")
 					.font(.customFont(fontFamily, style: .footnote))
 					.foregroundStyle(.secondary)
-			} else {
+			} else if !demoMode.isEnabled {
 				Text(selected.group.title)
 					.font(.customFont(fontFamily, style: .subheadline))
 					.foregroundStyle(.secondary)
 			}
 		}
+	}
+
+	private func seriesAmount(_ amount: Double, in series: MedicationTrendsViewModel.DoseSeries) -> String {
+		let group = demoMode.isEnabled ? RecordedDoseGroup.original(.unit) : series.group
+		return group.text(for: amount)
 	}
 
 	private func stockText(_ amount: Double, for medication: ANMedicationConcept, fallbackUnit: ANUnitConcept) -> String {
@@ -394,7 +410,11 @@ struct MedicationTrendsView: View {
 
 				TimelineView(.periodic(from: .now, by: 1)) { context in
 					let availability = viewModel.doseAvailability(at: context.date)
-					if let nextDate = availability.eligibleDate {
+					if demoMode.isEnabled {
+						if needsReview(availability, at: context.date) {
+							insightBadge(text: demoMode.warningTitle, tint: demoMode.warningColor, symbol: demoMode.warningSymbol)
+						}
+					} else if let nextDate = availability.eligibleDate {
 						if nextDate > context.date {
 							insightBadge(text: String(localized: "Next saved window \(nextDate.formatted(date: .abbreviated, time: .shortened))"), tint: .orange)
 						} else {
@@ -449,7 +469,7 @@ struct MedicationTrendsView: View {
 		let average = visibleDoseSeries?.average ?? selectedRange.map { viewModel.averagePerDay(in: $0) } ?? 0
 		let avgText: String = {
 			guard average > 0 else { return "—" }
-			let amount = visibleDoseSeries?.group.text(for: average)
+			let amount = visibleDoseSeries.map { seriesAmount(average, in: $0) }
 				?? preferredUnit?.localizedCompactAmount(for: average) ?? average.formatted(.number)
 			return String(localized: "\(amount)/day", comment: "Daily average rate. The interpolation is a full quantity with a plural-aware unit.")
 		}()
@@ -517,17 +537,30 @@ struct MedicationTrendsView: View {
 			.accessibilityLabel("\(title): \(value)")
 	}
 
-	private func insightBadge(text: String, tint: Color) -> some View {
-		Text(text)
-			.font(.customFont(fontFamily, style: .caption, weight: .medium))
-			.foregroundStyle(tint)
-			.noTruncate()
-			.padding(.horizontal, insightBadgePaddingH)
-			.padding(.vertical, insightBadgePaddingV)
-			.background(
-				RoundedRectangle(cornerRadius: metricCardCornerRadius, style: .continuous)
-					.fill(tint.opacity(0.12))
-			)
+	private func needsReview(_ availability: MedicationDoseGuidanceService.Availability, at date: Date) -> Bool {
+		switch availability {
+		case let .eligible(window): return window > date
+		case .unavailable: return true
+		case .notConfigured, .noDoseHistory: return false
+		}
+	}
+
+	private func insightBadge(text: String, tint: Color, symbol: SFSymbol? = nil) -> some View {
+		HStack(spacing: metricLabelSpacing) {
+			if let symbol {
+				Image(systemSymbol: symbol).accessibilityHidden(true)
+			}
+			Text(text)
+				.noTruncate()
+		}
+		.font(.customFont(fontFamily, style: .caption, weight: .medium))
+		.foregroundStyle(tint)
+		.padding(.horizontal, insightBadgePaddingH)
+		.padding(.vertical, insightBadgePaddingV)
+		.background(
+			RoundedRectangle(cornerRadius: metricCardCornerRadius, style: .continuous)
+				.fill(tint.opacity(0.12))
+		)
 	}
 
 	private var chartAxisLabelCount: Int {
@@ -646,11 +679,19 @@ struct MedicationTrendsView: View {
 					}
 				}
 				.chartYAxis {
-					AxisMarks(position: .leading) { _ in
+					AxisMarks(position: .leading) { value in
 						AxisGridLine()
 							.foregroundStyle(.secondary.opacity(0.2))
-						AxisValueLabel()
-							.foregroundStyle(.secondary)
+						if demoMode.isEnabled, let amount = value.as(Double.self) {
+							AxisValueLabel {
+								Text(RecordedDoseGroup.original(.unit).text(for: amount))
+									.font(.customFont(fontFamily, style: .caption))
+									.foregroundStyle(.secondary)
+							}
+						} else {
+							AxisValueLabel()
+								.foregroundStyle(.secondary)
+						}
 					}
 				}
 				.chartBackground { _ in
@@ -721,7 +762,7 @@ struct MedicationTrendsView: View {
 	private func chartReadoutText(for point: (day: Date, total: Double)?) -> String {
 		guard let point else { return String(localized: "Drag across the chart to see daily usage.") }
 		let date = point.day.formatted(date: .abbreviated, time: .omitted)
-		let amount = visibleDoseSeries?.group.text(for: point.total)
+		let amount = visibleDoseSeries.map { seriesAmount(point.total, in: $0) }
 			?? viewModel.preferredUnit.map { demoMode.displayUnit($0).localizedCompactAmount(for: point.total) }
 			?? point.total.formatted(.number)
 		return String(localized: "\(date) · \(amount)")
@@ -747,7 +788,7 @@ struct MedicationTrendsView: View {
 					daysWindow: daysWindow,
 					medicationColor: med.displayColor,
 					medicationName: med.demoDisplayName,
-					amountText: series.map { selected in { selected.group.text(for: $0) } },
+					amountText: series.map { selected in { seriesAmount($0, in: selected) } },
 					onDateTapped: { date in
 						if series != nil {
 							reviewedDay = ReviewedDay(date: date)
@@ -799,9 +840,11 @@ private struct TrendDayDoseReview: View {
 
 	private func entryRow(_ event: ANEventConcept) -> some View {
 		let mapping = demoMode.isEnabled ? nil : RecordedDoseGroup.usableMapping(for: event)
-		let primary = event.dose.flatMap { dose in
-			FriendlyDoseConversionService.text(for: dose, mode: mode, using: mapping)
-				?? demoMode.displayUnit(dose.unit).localizedCompactAmount(for: dose.amount)
+		let primary = event.dose.map { dose in
+			if !demoMode.isEnabled, let text = FriendlyDoseConversionService.text(for: dose, mode: mode, using: mapping) {
+				return text
+			}
+			return demoMode.displayUnit(dose.unit).localizedCompactAmount(for: dose.amount)
 		}
 		let equivalent = event.dose.flatMap {
 			FriendlyDoseConversionService.text(for: $0, mode: mode == .friendly ? .measured : .friendly, using: mapping)
@@ -814,6 +857,11 @@ private struct TrendDayDoseReview: View {
 				.font(.customFont(fontFamily, style: .body))
 			if let equivalent {
 				Text("Equivalent dose: \(equivalent)")
+					.font(.customFont(fontFamily, style: .footnote))
+					.foregroundStyle(.secondary)
+			}
+			if demoMode.isEnabled, let reflection = DoseReflectionCodec.reflection(from: event.note) {
+				Text(demoMode.noteText(reflection.note) ?? demoMode.reflectionHiddenText)
 					.font(.customFont(fontFamily, style: .footnote))
 					.foregroundStyle(.secondary)
 			}

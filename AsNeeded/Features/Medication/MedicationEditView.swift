@@ -142,9 +142,9 @@ struct MedicationEditView: View {
 		if let nextRefill = viewModel.nextRefillDate, nextRefill < Calendar.current.startOfDay(for: Date()) {
 			return String(localized: "Update or clear the past next-refill date in Supply & Refills.")
 		}
-		if let message = viewModel.doseLimitValidationMessage { return message }
-		if let message = viewModel.friendlyValidationMessage { return message }
-		if viewModel.requiresQuantityLimitReview { return quantityLimitReviewMessage }
+		if let message = viewModel.doseLimitValidationMessage { return demoMode.warningText(message) }
+		if let message = viewModel.friendlyValidationMessage { return demoMode.warningText(message) }
+		if viewModel.requiresQuantityLimitReview { return demoMode.warningText(quantityLimitReviewMessage) }
 		return String(localized: "Add a positive dose amount and a unit, or leave both blank.")
 	}
 
@@ -220,7 +220,10 @@ struct MedicationEditView: View {
 	private var prescribedDoseSection: some View {
 		let unit = Binding<ANUnitConcept?>(
 			get: { viewModel.prescribedUnit },
-			set: { viewModel.selectPrescribedUnit($0) }
+			set: { unit in
+				guard !demoMode.isEnabled else { return }
+				viewModel.selectPrescribedUnit(unit)
+			}
 		)
 		let restore: (() -> Void)? = viewModel.canRestorePreviousUnit ? { restorePreviousUnit() } : nil
 		return PrescribedDoseSectionComponent<Field>(
@@ -233,6 +236,7 @@ struct MedicationEditView: View {
 	}
 
 	private func restorePreviousUnit() {
+		guard !demoMode.isEnabled else { return }
 		viewModel.restorePreviousUnit()
 		guard UIAccessibility.isVoiceOverRunning else { return }
 		let announcement = if let unit = viewModel.prescribedUnit {
@@ -704,7 +708,7 @@ struct MedicationEditView: View {
                             )
                             .frame(width: iconCircleSize, height: iconCircleSize)
 
-                        Image(systemName: viewModel.displaySymbol ?? (medication?.effectiveDisplaySymbol ?? "pills.fill"))
+                        Image(systemName: viewModel.displaySymbol ?? (medication?.demoDisplaySymbol ?? "pills.fill"))
                             .font(.customFont(fontFamily, style: .title2, weight: .semibold))
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(viewModel.displayColor)
@@ -1032,8 +1036,14 @@ struct MedicationEditView: View {
 						.padding(.horizontal)
                     medicationInfoSection
                     prescribedDoseSection
-					if !demoMode.isEnabled { friendlyUnitSection }
-					clinicalGuidanceSection
+					if demoMode.isEnabled {
+						Text("Dose guidance settings are hidden in Demo Mode.")
+							.font(.customFont(fontFamily, style: .subheadline))
+							.foregroundStyle(.secondary)
+					} else {
+						friendlyUnitSection
+						clinicalGuidanceSection
+					}
 					refillInfoSection
 					appearanceSection
 					archivedStatusSection

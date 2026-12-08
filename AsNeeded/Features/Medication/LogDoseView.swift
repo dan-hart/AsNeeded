@@ -161,7 +161,7 @@ struct LogDoseView: View {
 	}
 
 	@StateObject private var draft: Draft
-	@State private var amountInput: String?
+	@State private var amountInput: (text: String, demoModeEnabled: Bool)?
 	@FocusState private var amountIsFocused: Bool
     let medication: ANMedicationConcept
     let source: String
@@ -264,17 +264,22 @@ struct LogDoseView: View {
 	}
 
 	private var amountText: Binding<String> {
-		Binding(
+		let demoModeEnabled = demoMode.isEnabled
+		return Binding(
 			get: {
-				if let amountInput { return amountInput }
+				if let amountInput, amountInput.demoModeEnabled == demoMode.isEnabled { return amountInput.text }
+				if demoMode.isEnabled { return DoseAmountInput.text(for: draft.amount, locale: locale) }
 				if presentedConversion != nil, draft.displayMode != nil {
 					return friendlyInputAmount.map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
 				}
 				return DoseAmountInput.text(for: draft.amount)
 			},
 			set: { text in
-				amountInput = text
-				if let conversion = presentedConversion, let mode = draft.displayMode {
+				guard demoModeEnabled == demoMode.isEnabled else { return }
+				amountInput = (text, demoModeEnabled)
+				if demoModeEnabled {
+					draft.amount = DoseAmountInput.parse(text, locale: locale)
+				} else if let conversion = presentedConversion, let mode = draft.displayMode {
 					let entered = DoseAmountInput.parse(text, locale: locale)
 					draft.amount = FriendlyDoseConversionService.dose(entered, mode: mode, using: conversion,
 						storedUnit: draft.selectedUnit)?.amount ?? 0
@@ -287,6 +292,7 @@ struct LogDoseView: View {
 
 	private var doseDate: Date { draft.doseDate(at: .now) }
 	private var isBackdated: Bool { draft.isBackdated(at: .now) }
+	private var showsGuidanceWarning: Bool { !isBackdated && assessment.severity != .clear }
 	private var customDateSelection: Binding<Date> {
 		Binding(get: { draft.selectedDate }, set: { draft.selectDate($0) })
 	}
@@ -452,7 +458,7 @@ struct LogDoseView: View {
 
 	private var medicationIdentity: some View {
 		HStack(alignment: .center, spacing: quickButtonSpacing) {
-			Image(systemName: medication.effectiveDisplaySymbol)
+			Image(systemName: medication.demoDisplaySymbol)
 				.resizable()
 				.scaledToFit()
 				.symbolRenderingMode(.monochrome)
@@ -890,6 +896,21 @@ struct LogDoseView: View {
 		.accessibilityHint("Scroll to the dose check warning")
 	}
 
+	private var demoGuidanceWarning: some View {
+		Label {
+			Text(demoMode.warningTitle)
+				.noTruncate()
+		} icon: {
+			Image(systemSymbol: demoMode.warningSymbol)
+				.foregroundStyle(demoMode.warningColor)
+				.accessibilityHidden(true)
+		}
+		.font(.customFont(fontFamily, style: .headline, weight: .semibold))
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.glassCard()
+		.padding(.horizontal)
+	}
+
     private var reflectionSection: some View {
         VStack(alignment: .leading, spacing: sectionSpacing) {
             sectionHeaderLayout {
@@ -1120,7 +1141,7 @@ struct LogDoseView: View {
 		.disabled(!draft.amount.isFinite || draft.amount <= 0 || draft.isLogging)
 		.opacity(draft.amount <= 0 || draft.isLogging ? 0.6 : 1.0)
 		.accessibilityLabel(draft.isLogging ? String(localized: "Logging dose") : String(localized: "Log dose"))
-		.accessibilityHint(isBackdated || assessment.severity == .clear ? String(localized: "Saves this dose entry") : String(localized: "Saves this dose entry with the shown guidance warning"))
+		.accessibilityHint(showsGuidanceWarning && !demoMode.isEnabled ? String(localized: "Saves this dose entry with the shown guidance warning") : String(localized: "Saves this dose entry"))
 	}
 
     var body: some View {
@@ -1129,14 +1150,18 @@ struct LogDoseView: View {
 				ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: contentSpacing) {
-						if !isBackdated && assessment.severity != .clear {
-							reviewGuidanceButton(proxy: proxy)
+						if showsGuidanceWarning {
+							if demoMode.isEnabled {
+								demoGuidanceWarning
+							} else {
+								reviewGuidanceButton(proxy: proxy)
+							}
 						}
                         doseSection
 
                         dateTimeSection
 
-						if !isBackdated && (assessment.severity != .clear ||
+						if !demoMode.isEnabled && !isBackdated && (assessment.severity != .clear ||
 							medication.minimumHoursBetweenDoses != nil ||
 							safetyProfile.minimumHoursBetweenDoses != nil ||
 							assessment.maxDailyAmount != nil) {
@@ -1144,7 +1169,17 @@ struct LogDoseView: View {
 								.id(ScrollTarget.guidance)
 						}
 
-                        reflectionSection
+						if demoMode.isEnabled {
+							Text(demoMode.reflectionHiddenText)
+								.font(.customFont(fontFamily, style: .body))
+								.foregroundStyle(.secondary)
+								.noTruncate()
+								.frame(maxWidth: .infinity, alignment: .leading)
+								.glassCard()
+								.padding(.horizontal)
+						} else {
+							reflectionSection
+						}
 
                         noteSection
                     }
@@ -1196,12 +1231,19 @@ struct LogDoseView: View {
 				}
             }
             .tint(medication.displayColor)
+			.onChange(of: demoMode.isEnabled) { _, isEnabled in
+				amountInput = nil
+				if isEnabled {
+					amountIsFocused = false
+					UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+				}
+			}
 			.alert("Check Dose History", isPresented: $draft.showingLogError) {
 				Button("Keep Editing", role: .cancel) {}
 			} message: {
 				Text("Some changes may already be saved. Your entry is still here. Check History before logging again.")
 			}
-			.alert("Dose Conversion Changed", isPresented: $draft.showingConversionChanged) {
+			.alert(demoMode.isEnabled ? String(localized: "Review Dose") : String(localized: "Dose Conversion Changed"), isPresented: $draft.showingConversionChanged) {
 				Button("Review Dose", role: .cancel) {}
 			} message: {
 				Text("Check the updated amount and unit before you save.")

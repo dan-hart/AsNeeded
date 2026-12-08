@@ -108,20 +108,22 @@ struct PrescribedDoseSectionComponent<Field: Hashable>: View {
 					}
 
 					Menu {
-						Button("None") {
-							withAnimation(reduceMotion ? nil : .spring(response: 0.3)) {
-								prescribedUnit = nil
-							}
-						}
-						Divider()
-						ForEach(ANUnitConcept.allCases, id: \.self) { unit in
-							Button {
+						if !demoMode.isEnabled {
+							Button("None") {
 								withAnimation(reduceMotion ? nil : .spring(response: 0.3)) {
-									prescribedUnit = unit
+									prescribedUnit = nil
 								}
-							} label: {
-								Text(unit.localizedDisplayName)
-									.font(.customFont(fontFamily, style: .body))
+							}
+							Divider()
+							ForEach(ANUnitConcept.allCases, id: \.self) { unit in
+								Button {
+									withAnimation(reduceMotion ? nil : .spring(response: 0.3)) {
+										prescribedUnit = unit
+									}
+								} label: {
+									Text(unit.localizedDisplayName)
+										.font(.customFont(fontFamily, style: .body))
+								}
 							}
 						}
 					} label: {
@@ -151,7 +153,7 @@ struct PrescribedDoseSectionComponent<Field: Hashable>: View {
 				.frame(maxWidth: .infinity)
 			}
 
-			if let onRestorePreviousUnit {
+			if !demoMode.isEnabled, let onRestorePreviousUnit {
 				Button(action: onRestorePreviousUnit) {
 					Text("Restore Previous Unit")
 						.font(.customFont(fontFamily, style: .subheadline, weight: .medium))

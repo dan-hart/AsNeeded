@@ -30,6 +30,7 @@ struct QuickLogToastView: View {
 
 	@Environment(\.fontFamily) private var fontFamily
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@Environment(\.locale) private var locale
 	private let toastPadding: CGFloat = 16
 	private let contentSpacing: CGFloat = 12
 	@ScaledMetric private var iconSize: CGFloat = 24
@@ -121,8 +122,8 @@ struct QuickLogToastView: View {
 			.zIndex(1000)
 			.accessibilityElement(children: .contain)
 			.onChange(of: feedback?.undoEventID) { previousID, eventID in
-				if previousID != nil, eventID == nil, let feedback {
-					AccessibilityNotification.Announcement(feedback.title).post()
+				if previousID != nil, eventID == nil, feedback != nil {
+					AccessibilityNotification.Announcement(titleText).post()
 				}
 			}
 		}
@@ -134,17 +135,22 @@ struct QuickLogToastView: View {
 			Text(titleText)
 				.font(.customFont(fontFamily, style: .caption, weight: .semibold))
 				.foregroundStyle(toneColor)
+			if showsDemoWarning {
+				Text("Dose logged")
+					.font(.customFont(fontFamily, style: .caption, weight: .medium))
+					.foregroundStyle(.secondary)
+			}
 			Text(messageText)
 				.font(.customFont(fontFamily, style: .subheadline, weight: .bold))
 				.foregroundStyle(.primary)
 				.noTruncate()
-			if let detail = feedback?.detail, !detail.isEmpty {
-				Text(demoMode.text(detail))
+			if !demoMode.isEnabled, let detail = feedback?.detail, !detail.isEmpty {
+				Text(detail)
 					.font(.customFont(fontFamily, style: .caption, weight: .medium))
 					.foregroundStyle(.secondary)
 					.noTruncate()
 			}
-			if let nextWindowText = feedback?.nextWindowText {
+			if !demoMode.isEnabled, let nextWindowText = feedback?.nextWindowText {
 				Text(nextWindowText)
 					.font(.customFont(fontFamily, style: .caption, weight: .semibold))
 					.foregroundStyle(toneColor)
@@ -156,11 +162,16 @@ struct QuickLogToastView: View {
 	}
 
 	private var formattedDose: String {
-		demoMode.displayUnit(doseUnit).localizedCompactAmount(for: doseAmount)
+		demoMode.displayUnit(doseUnit).localizedCompactAmount(for: doseAmount, locale: locale)
+	}
+
+	private var showsDemoWarning: Bool {
+		demoMode.isEnabled && (feedback?.tone == .caution || feedback?.tone == .warning)
 	}
 
 	private var titleText: String {
-		feedback?.title ?? String(localized: "Logged")
+		if showsDemoWarning { return demoMode.warningTitle }
+		return feedback?.title ?? String(localized: "Logged")
 	}
 
 	private var messageText: String {
@@ -168,10 +179,11 @@ struct QuickLogToastView: View {
 			return feedback.message
 		}
 		if feedback?.isRemoval == true { return demoMode.name(medicationName) }
-		return String(localized: "\(formattedDose) · \(demoMode.name(medicationName))")
+		return String(localized: "\(formattedDose) · \(demoMode.name(medicationName))", locale: locale)
 	}
 
 	private var toneColor: Color {
+		if showsDemoWarning { return demoMode.warningColor }
 		guard let feedback else { return accentColor }
 
 		switch feedback.tone {
@@ -185,6 +197,7 @@ struct QuickLogToastView: View {
 	}
 
 	private var toneIcon: SFSymbol {
+		if showsDemoWarning { return demoMode.warningSymbol }
 		guard let feedback else { return .checkmarkCircleFill }
 
 		switch feedback.tone {

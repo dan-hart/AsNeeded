@@ -65,6 +65,8 @@ struct MedicationHistoryViewModelTests {
 		#expect(friendly.values.sorted() == [0.1, 1, 1.5, 2])
 		let measured = try #require(group.medicationTotals.first?.measuredAmounts)
 		#expect(measured == [.measured(.milligram): 1100, .original(.tablet): 2])
+		let recorded = try #require(group.medicationTotals.first?.recordedAmounts)
+		#expect(recorded.values.sorted() == [0.1, 1, 1.5, 2])
 		#expect(group.entries.map(\.id) == entries.map(\.id))
 	}
 

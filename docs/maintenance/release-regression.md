@@ -17,11 +17,12 @@ Use the `1.2.0` tag at `4b2c3b6488568a350330e6eceb4e322817bd98c4` (build 324) as
 
 The initial 1.2-to-1.3 rehearsal exposed a saved-order mismatch between native preference arrays written by backups and the JSON string written by the medication list. The compatibility fix uses the existing key and accepts both representations. [The order regression](../../AsNeededTests/MedicationOrderCompatibilityTests.swift) exercises both encodings.
 
-The known product differences already in the 1.3 beta are year and custom ranges in History and Trends, and normal confirmation for explicit past doses. Recent backdated entries still count at the recorded time when they fall within the applicable window. These differences have explicit tests. The Demo Mode unit masking described below is also expected in 1.3. Review any other observed difference against the current business rules.
+The known product differences already in the 1.3 beta are year and custom ranges in History and Trends, and normal confirmation for explicit past doses. Recent backdated entries still count at the recorded time when they fall within the applicable window. These differences have explicit tests. The Demo Mode privacy behavior described below is also expected in 1.3. Review any other observed difference against the current business rules.
 
 ## New in 1.3 Demo Mode
 
-- **Unit masking.** Turn on Demo Mode in **Settings → Data & Privacy**. In Log Dose, History, Trends, and refill feedback, check that the original unit is replaced by localized dose wording. In English, check “1 dose” and “2 doses.” Check a VoiceOver value as well.
+- **Unit masking.** Turn on Demo Mode in **Settings → Data & Privacy**. In Log Dose, History, Trends, and refill feedback, check that the original unit is replaced by localized unit wording. In English, check “1 unit” and “2 units.” Include a medication with a custom friendly unit and check a VoiceOver value.
+- **Warnings and notes.** Compare a close-together warning and an amount warning in History, Log Dose, and feedback. Verify the generic review message and check that note text and reflection scores stay hidden in rows and sheets, including with VoiceOver and when an editor is already open.
 - **Session and logging.** In the disposable installation, record a synthetic dose while Demo Mode is on. Decline the exit confirmation and check that the unit stays hidden. Confirm exit and verify that the entry shows the original quantity and unit. Relaunch and check that Demo Mode starts off.
 
 See the [synthetic demo data guide](demo-data/README.md) for a test fixture and [PRIVACY-001](../../BUSINESS_RULES.md#privacy-001) for the feature boundary.

@@ -81,7 +81,7 @@ private struct LogDosePickerRow: View {
 		let palette = medication.displayColor.filledButtonColors(for: colorScheme, contrast: contrast)
 		Button(action: onSelect) {
 			HStack(spacing: 12) {
-				Image(systemName: medication.effectiveDisplaySymbol)
+				Image(systemName: medication.demoDisplaySymbol)
 					.font(.customFont(fontFamily, style: .title3))
 					.accessibilityHidden(true)
 				VStack(alignment: .leading, spacing: 4) {
@@ -90,7 +90,7 @@ private struct LogDosePickerRow: View {
 						.font(.customFont(fontFamily, style: .headline))
 						.noTruncate()
 					Text(QuickLogHintPolicy.canQuickLog(medication)
-						? QuickLogHintPolicy.hintText(for: medication, displayUnit: demoMode.isEnabled ? .dose : nil)
+						? QuickLogHintPolicy.hintText(for: medication, displayUnit: demoMode.isEnabled ? .unit : nil)
 						: String(localized: "Enter dose amount"))
 						.font(.customFont(fontFamily, style: .caption))
 						.noTruncate()

@@ -23,6 +23,7 @@ final class MedicationTrendsViewModel: ObservableObject {
 	private struct SeriesCache {
 		let range: TrendsDateRange
 		let mode: DoseDisplayMode
+		let recordedOnly: Bool
 		let series: [DoseSeries]
 	}
 
@@ -313,15 +314,16 @@ final class MedicationTrendsViewModel: ObservableObject {
 		return dailyBuckets(in: range, totals: totalsByDay)
 	}
 
-	func doseSeries(in requestedRange: TrendsDateRange, mode: DoseDisplayMode) -> [DoseSeries] {
+	func doseSeries(in requestedRange: TrendsDateRange, mode: DoseDisplayMode, recordedOnly: Bool = false) -> [DoseSeries] {
 		validateDerivedCache()
 		guard let range = requestedRange.resolved(calendar: calendar, now: now()) else { return [] }
-		if let cachedSeries, cachedSeries.range == range, cachedSeries.mode == mode { return cachedSeries.series }
+		if let cachedSeries, cachedSeries.range == range, cachedSeries.recordedOnly == recordedOnly,
+			recordedOnly || cachedSeries.mode == mode { return cachedSeries.series }
 		let calendar = calendar
 		guard let end = calendar.dateInterval(of: .day, for: range.end)?.end else { return [] }
 		let inRange = events.filter { $0.date >= range.start && $0.date < end }
-		guard inRange.contains(where: { RecordedDoseGroup.usableMapping(for: $0) != nil }) else {
-			cachedSeries = SeriesCache(range: range, mode: mode, series: [])
+		guard recordedOnly || inRange.contains(where: { RecordedDoseGroup.usableMapping(for: $0) != nil }) else {
+			cachedSeries = SeriesCache(range: range, mode: mode, recordedOnly: recordedOnly, series: [])
 			return []
 		}
 		var totals: [RecordedDoseGroup: [Date: Double]] = [:]
@@ -329,12 +331,21 @@ final class MedicationTrendsViewModel: ObservableObject {
 		var converted: [RecordedDoseGroup] = []
 		var original: [RecordedDoseGroup] = []
 		for event in inRange.reversed() {
-			guard let dose = event.dose, let projected = RecordedDoseGroup.project(dose,
-				mapping: RecordedDoseGroup.usableMapping(for: event), mode: mode) else { continue }
+			guard let dose = event.dose, dose.amount.isFinite, dose.amount > 0 else { continue }
+			let projected: (group: RecordedDoseGroup, amount: Double)?
+			if recordedOnly {
+				projected = (RecordedDoseGroup.recordedGroup(for: dose, mapping: event.friendlyDoseConversion), dose.amount)
+			} else {
+				projected = RecordedDoseGroup.project(dose, mapping: RecordedDoseGroup.usableMapping(for: event), mode: mode)
+			}
+			guard let projected else { continue }
 			let day = calendar.startOfDay(for: event.date)
 			if counts[projected.group] == nil {
-				if case .original = projected.group { original.append(projected.group) }
-				else { converted.append(projected.group) }
+				if !recordedOnly, case .original = projected.group {
+					original.append(projected.group)
+				} else {
+					converted.append(projected.group)
+				}
 			}
 			counts[projected.group, default: 0] += 1
 			totals[projected.group, default: [:]][day, default: 0] += projected.amount
@@ -343,7 +354,7 @@ final class MedicationTrendsViewModel: ObservableObject {
 			DoseSeries(group: group, totals: dailyBuckets(in: range, totals: totals[group] ?? [:]),
 				entryCount: counts[group] ?? 0)
 		}
-		cachedSeries = SeriesCache(range: range, mode: mode, series: series)
+		cachedSeries = SeriesCache(range: range, mode: mode, recordedOnly: recordedOnly, series: series)
 		return series
 	}
 

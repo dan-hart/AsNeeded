@@ -47,7 +47,9 @@ struct HistoryDoseWarningView: View {
 	var body: some View {
 		NavigationStack {
 			Group {
-				if let review {
+				if demoMode.isEnabled {
+					privateReview
+				} else if let review {
 					reviewList(review)
 				} else {
 					ContentUnavailableView {
@@ -67,6 +69,26 @@ struct HistoryDoseWarningView: View {
 			}
 		}
 		.tint(.accent)
+	}
+
+	private var privateReview: some View {
+		List {
+			VStack(alignment: .leading, spacing: 8) {
+				Label(demoMode.warningTitle, systemSymbol: demoMode.warningSymbol)
+					.font(.customFont(fontFamily, style: .headline))
+					.foregroundStyle(demoMode.warningColor)
+					.accessibilityAddTraits(.isHeader)
+				Text(demoMode.warningPrivacyDetail)
+					.font(.customFont(fontFamily, style: .body))
+			}
+			if let review {
+				Button { onEdit(review.dose.id) } label: {
+					Label("Edit entry", systemSymbol: .pencil)
+						.font(.customFont(fontFamily, style: .body))
+				}
+			}
+		}
+		.listStyle(.insetGrouped)
 	}
 
 	private func reviewList(_ review: Review) -> some View {
@@ -163,7 +185,7 @@ struct HistoryDoseWarningView: View {
 
 	private func entryButton(_ entry: MedicationHistoryDoseWarningService.Dose, review: Review, showOffset: Bool) -> some View {
 		let dose = entry.amount.flatMap { amount in entry.unit.map { ANDoseConcept(amount: amount, unit: $0) } }
-		let mapping = demoMode.isEnabled ? nil : review.recordedMappings[entry.id]
+		let mapping = review.recordedMappings[entry.id]
 		let quantity = dose.flatMap { FriendlyDoseConversionService.text(for: $0, mode: mode, using: mapping) }
 			?? entry.amount.flatMap { displayAmount($0, unit: entry.unit) }
 		let equivalent = dose.flatMap {
@@ -251,7 +273,7 @@ struct HistoryDoseWarningView: View {
 		if let limit {
 			comparison("Saved limit", value: limit)
 		}
-		if let maximum, let unit, !demoMode.isEnabled,
+		if let maximum, let unit,
 			let equivalent = measuredComparison(maximum: maximum, unit: unit, review: review, rolling: rolling) {
 			comparison(rolling ? "Measured equivalent of logged total" : "Measured equivalent of logged dose", value: equivalent.logged)
 			comparison("Measured equivalent of current saved limit", value: equivalent.limit)
@@ -304,12 +326,11 @@ struct HistoryDoseWarningView: View {
 
 	private func displayAmount(_ amount: Double, unit: ANUnitConcept?) -> String? {
 		guard let unit else { return nil }
-		let displayUnit = demoMode.displayUnit(unit)
 		// Reuse the localized full unit where the ordinary display preserves the evidence.
 		if amount >= 0.01, amount < 1e12, (amount * 100).rounded() / 100 == amount {
-			return displayUnit.localizedAmount(for: amount)
+			return unit.localizedAmount(for: amount)
 		}
-		return String(localized: "\(number(amount)) \(displayUnit.localizedAbbreviation)")
+		return String(localized: "\(number(amount)) \(unit.localizedAbbreviation)")
 	}
 
 	private func number(_ value: Double) -> String {
@@ -322,30 +343,35 @@ struct HistoryDoseWarningView: View {
 
 struct HistoryDoseWarningLabel: View {
 	let titles: [LocalizedStringKey]
+	@ObservedObject private var demoMode = DemoModeState.shared
 	@Environment(\.fontFamily) private var fontFamily
 
 	var body: some View {
 		HStack(alignment: .firstTextBaseline, spacing: 8) {
-			Image(systemSymbol: .exclamationmarkTriangleFill)
-				.foregroundStyle(.yellow)
+			Image(systemSymbol: demoMode.isEnabled ? demoMode.warningSymbol : .exclamationmarkTriangleFill)
+				.foregroundStyle(demoMode.isEnabled ? demoMode.warningColor : .yellow)
 				.accessibilityHidden(true)
 
 			VStack(alignment: .leading, spacing: 4) {
-				if titles.count > 1 {
-					Text("\(titles.count) dose warnings")
-						.fontWeight(.semibold)
-				}
-				ForEach(titles.indices, id: \.self) { index in
-					HStack(alignment: .firstTextBaseline, spacing: 6) {
-						if titles.count > 1 {
-							Text(verbatim: "•")
-								.accessibilityHidden(true)
+				if demoMode.isEnabled {
+					Text(demoMode.warningTitle)
+				} else {
+					if titles.count > 1 {
+						Text("\(titles.count) dose warnings")
+							.fontWeight(.semibold)
+					}
+					ForEach(titles.indices, id: \.self) { index in
+						HStack(alignment: .firstTextBaseline, spacing: 6) {
+							if titles.count > 1 {
+								Text(verbatim: "•")
+									.accessibilityHidden(true)
+							}
+							Text(titles[index])
 						}
-						Text(titles[index])
 					}
 				}
 			}
-			.font(.customFont(fontFamily, style: .subheadline, weight: titles.count == 1 ? .semibold : .regular))
+			.font(.customFont(fontFamily, style: .subheadline, weight: demoMode.isEnabled || titles.count == 1 ? .semibold : .regular))
 			.foregroundStyle(.primary)
 			.frame(maxWidth: .infinity, alignment: .leading)
 
@@ -358,7 +384,7 @@ struct HistoryDoseWarningLabel: View {
 		.padding(.horizontal, 12)
 		.padding(.vertical, 10)
 		.frame(minHeight: 44)
-		.background(.yellow.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+		.background((demoMode.isEnabled ? demoMode.warningColor : Color.yellow).opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
 		.contentShape(Rectangle())
 		.accessibilityElement(children: .combine)
 	}

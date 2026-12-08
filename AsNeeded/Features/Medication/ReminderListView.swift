@@ -174,14 +174,12 @@ struct ReminderRow: View {
         VStack(alignment: .leading, spacing: rowSpacing) {
             HStack {
                 VStack(alignment: .leading, spacing: smallSpacing) {
-                    Text(demoMode.text(reminder.title))
-                        .demoNameRedacted()
+                    Text(demoMode.isEnabled ? String(localized: "Medication reminder") : reminder.title)
                         .font(.customFont(fontFamily, style: .headline))
                         .noTruncate()
 
-                    if !reminder.body.isEmpty {
-                        Text(demoMode.text(reminder.body))
-                            .demoNameRedacted()
+                    if !demoMode.isEnabled, !reminder.body.isEmpty {
+                        Text(reminder.body)
                             .font(.customFont(fontFamily, style: .subheadline))
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -199,7 +197,7 @@ struct ReminderRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-				.accessibilityLabel("Delete reminder: \(reminder.title), \(nextFireText)")
+				.accessibilityLabel(demoMode.isEnabled ? Text("Delete medication reminder") : Text("Delete reminder: \(reminder.title), \(nextFireText)"))
 				.accessibilityHint("Asks for confirmation before deleting")
             }
 

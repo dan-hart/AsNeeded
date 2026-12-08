@@ -28,7 +28,7 @@ struct ExpandableNoteEditorComponent: View {
 	var onSave: (() -> Void)?
 
 	@State private var isExpanded = false
-	@State private var localText: String = ""
+	@State private var localDraft: String?
 	@State private var showingDiscardConfirmation = false
 	@FocusState private var isTextFieldFocused: Bool
 	@Environment(\.fontFamily) private var fontFamily
@@ -56,14 +56,28 @@ struct ExpandableNoteEditorComponent: View {
 	}
 
 	private var hasUnsavedChanges: Bool {
-		localText != noteText
+		localDraft.map { $0 != noteText } ?? false
+	}
+
+	private var draftText: Binding<String> {
+		Binding(
+			get: { demoMode.isEnabled ? "" : localDraft ?? noteText },
+			set: { if !demoMode.isEnabled { localDraft = $0 } }
+		)
+	}
+
+	private var hiddenNote: some View {
+		Text(demoMode.noteHiddenText)
+			.font(.customFont(fontFamily, style: .body))
+			.foregroundStyle(.secondary)
+			.noTruncate()
+			.frame(maxWidth: .infinity, alignment: .leading)
 	}
 
 	// MARK: - Compact View
 
 	private var compactView: some View {
 		Button {
-			localText = noteText
 			isExpanded = true
 			hapticsManager.lightImpact()
 		} label: {
@@ -117,8 +131,10 @@ struct ExpandableNoteEditorComponent: View {
 
 	private var saveButton: some View {
 		Button(action: {
+			guard !demoMode.isEnabled else { return }
 			withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
-				noteText = localText.trimmingCharacters(in: .whitespacesAndNewlines)
+				noteText = (localDraft ?? noteText).trimmingCharacters(in: .whitespacesAndNewlines)
+				localDraft = nil
 				isExpanded = false
 				onSave?()
 				hapticsManager.lightImpact()
@@ -147,6 +163,21 @@ struct ExpandableNoteEditorComponent: View {
 
 	// MARK: - Expanded View
 
+	private var hiddenExpandedView: some View {
+		NavigationStack {
+			ScrollView {
+				hiddenNote.padding(standardPadding)
+			}
+			.customNavigationTitle("Note")
+			.toolbar {
+				ToolbarItem(placement: .topBarTrailing) {
+					Button(role: .close) { isExpanded = false }
+						.accessibilityLabel("Close")
+				}
+			}
+		}
+	}
+
 	private var expandedView: some View {
 		NavigationStack {
 			VStack(spacing: 0) {
@@ -167,7 +198,7 @@ struct ExpandableNoteEditorComponent: View {
 						}
 
 						// Text field with vertical axis for multi-line support
-						TextField(placeholder, text: $localText, axis: .vertical)
+						TextField(placeholder, text: draftText, axis: .vertical)
 							.font(.customFont(fontFamily, style: .body))
 							.lineLimit(8 ... 20)
 							.textFieldStyle(.plain)
@@ -215,15 +246,15 @@ struct ExpandableNoteEditorComponent: View {
 			.tint(accentColor)
 			.confirmationDialog("Discard note changes?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {
 				Button("Discard Changes", role: .destructive) {
-					localText = noteText
+					guard !demoMode.isEnabled else { return }
+					localDraft = nil
 					isExpanded = false
 				}
 				Button("Keep Editing", role: .cancel) {}
 			}
 			.task {
-				// Alternative focus approach using task
-				try? await Task.sleep(nanoseconds: 300_000_000) // 0.3s
-				isTextFieldFocused = true
+				try? await Task.sleep(for: .milliseconds(300))
+				if !Task.isCancelled && !demoMode.isEnabled { isTextFieldFocused = true }
 			}
 		}
 	}
@@ -232,12 +263,28 @@ struct ExpandableNoteEditorComponent: View {
 
 	var body: some View {
 		VStack {
-			compactView
+			if demoMode.isEnabled {
+				hiddenNote.padding(standardPadding)
+			} else {
+				compactView
+			}
 		}
 		.sheet(isPresented: $isExpanded) {
-			expandedView
-				.presentationDetents([.large])
-				.interactiveDismissDisabled(hasUnsavedChanges)
+			Group {
+				if demoMode.isEnabled {
+					hiddenExpandedView
+				} else {
+					expandedView
+				}
+			}
+			.presentationDetents([.large])
+			.interactiveDismissDisabled(!demoMode.isEnabled && hasUnsavedChanges)
+		}
+		.onChange(of: demoMode.isEnabled) { _, isEnabled in
+			if isEnabled {
+				isTextFieldFocused = false
+				showingDiscardConfirmation = false
+			}
 		}
 		.onChange(of: isExpanded) { _, newValue in
 			if !newValue {

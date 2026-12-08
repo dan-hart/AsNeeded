@@ -156,7 +156,7 @@ struct MedicationDetailView: View {
 			if !showEditSheet {
 				medicationEditSession.reset()
 				if let refillStockFeedback, UIAccessibility.isVoiceOverRunning {
-					UIAccessibility.post(notification: .announcement, argument: refillStockFeedback.message(displayUnit: demoMode.isEnabled ? .dose : nil))
+					UIAccessibility.post(notification: .announcement, argument: refillStockMessage(refillStockFeedback))
 				}
 			}
 		}) {
@@ -314,7 +314,11 @@ struct MedicationDetailView: View {
 
 			if doseInterval != nil || dailyDoseLimit != nil {
 				TimelineView(.periodic(from: .now, by: 1)) { context in
-					confidenceCard(at: context.date)
+					if demoMode.isEnabled {
+						demoGuidanceCard(at: context.date)
+					} else {
+						confidenceCard(at: context.date)
+					}
 				}
 			}
 
@@ -327,6 +331,28 @@ struct MedicationDetailView: View {
         .frame(maxWidth: cardMaxWidth)
         .padding(.horizontal, isRegularWidth ? 32 : 20)
     }
+
+	private func demoGuidanceCard(at date: Date) -> some View {
+		let summary = confidenceSummary(at: date)
+		let needsReview = summary.severity != .clear || summary.nextWindowText != nil
+		return VStack(alignment: .leading, spacing: sectionSpacing) {
+			Text("Dose Timing")
+				.font(.customFont(fontFamily, style: .headline))
+				.accessibilityAddTraits(.isHeader)
+			if needsReview {
+				Label(demoMode.warningTitle, systemSymbol: demoMode.warningSymbol)
+					.foregroundStyle(demoMode.warningColor)
+			} else {
+				Text("Dose timing details are hidden in Demo Mode.")
+					.foregroundStyle(.secondary)
+			}
+		}
+		.font(.customFont(fontFamily, style: .subheadline))
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.padding(adaptiveCardPadding)
+		.background(Color(.secondarySystemGroupedBackground))
+		.clipShape(RoundedRectangle(cornerRadius: cardCornerRadius))
+	}
 
 	private var doseInterval: Double? {
 		medication.minimumHoursBetweenDoses ?? safetyProfileStore.profile(for: medicationId).minimumHoursBetweenDoses
@@ -342,7 +368,7 @@ struct MedicationDetailView: View {
 			at: date,
             events: DataStore.shared.events,
             profile: safetyProfileStore.profile(for: medication.id),
-			displayUnit: demoMode.isEnabled ? .dose : nil
+			displayUnit: demoMode.isEnabled ? .unit : nil
         )
     }
 
@@ -465,7 +491,7 @@ struct MedicationDetailView: View {
 				selectedSymbol = medication.symbolInfo?.name
 				showAppearancePicker = true
 			} label: {
-				Image(systemName: medication.effectiveDisplaySymbol)
+				Image(systemName: medication.demoDisplaySymbol)
 					.font(.customFont(fontFamily, style: .title2, weight: .semibold))
 					.foregroundStyle(medication.displayColor)
 					.padding(16)
@@ -538,12 +564,13 @@ struct MedicationDetailView: View {
             }
 
 			if let refillStockFeedback {
-				confidenceRow(icon: .checkmarkCircle, text: refillStockFeedback.message(displayUnit: demoMode.isEnabled ? .dose : nil), color: .primary)
+				confidenceRow(icon: .checkmarkCircle, text: refillStockMessage(refillStockFeedback), color: .primary)
 			}
 
             VStack(spacing: detailSpacing) {
                 if let quantity = medication.quantity {
                     let supplyValue: String = {
+						if demoMode.isEnabled { return ANUnitConcept.unit.localizedCompactAmount(for: quantity) }
                         if let unit = medication.prescribedUnit {
                             return doseText(quantity, unit: unit)
                         } else {
@@ -772,6 +799,13 @@ struct MedicationDetailView: View {
 		}
 		.buttonStyle(.borderedProminent)
 		.tint(isSecondary ? Color(.secondarySystemFill) : medication.displayColor.dynamicFilledButtonBackground)
+	}
+
+	private func refillStockMessage(_ feedback: MedicationDetailViewModel.RefillStockFeedback) -> String {
+		guard demoMode.isEnabled else { return feedback.message() }
+		let units = ANUnitConcept.unit
+		let current = units.localizedAmount(for: feedback.currentQuantity)
+		return String(localized: "Supply updated to \(current).")
 	}
 
 	private func doseText(_ amount: Double, unit: ANUnitConcept) -> String {

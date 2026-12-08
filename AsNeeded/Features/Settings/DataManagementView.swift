@@ -18,6 +18,8 @@ struct ShareSheet: UIViewControllerRepresentable {
 }
 
 struct DataManagementView: View {
+	@ObservedObject private var demoMode = DemoModeState.shared
+	@State private var showDisableDemoConfirmation = false
     @StateObject private var viewModel = DataManagementViewModel()
     @State private var showSupportToast = false
     @State private var showSupportView = false
@@ -56,8 +58,15 @@ struct DataManagementView: View {
                 }
                 .padding()
             }
-            .sheet(isPresented: $viewModel.showingDataShareSheet) {
-                if let url = viewModel.exportedDataURL {
+            .sheet(isPresented: $viewModel.showingDataShareSheet, onDismiss: {
+				if discardHiddenExport(viewModel.exportedDataURL) {
+					viewModel.exportedDataURL = nil
+					viewModel.shouldClearAfterExport = false
+				}
+			}) {
+                if demoMode.isEnabled {
+					demoExportPlaceholder
+                } else if let url = viewModel.exportedDataURL {
                     ShareSheet(items: [url])
                         .onDisappear {
                             logger.info("Data share sheet dismissed")
@@ -69,6 +78,10 @@ struct DataManagementView: View {
                             }
                             viewModel.exportedDataURL = nil
 
+							guard !demoMode.isEnabled else {
+								viewModel.shouldClearAfterExport = false
+								return
+							}
                             // Handle post-export flow (e.g., clear data if requested)
                             viewModel.onShareSheetDismissed()
 
@@ -85,6 +98,10 @@ struct DataManagementView: View {
                         }
                 }
             }
+			.confirmDemoModeDisable(isPresented: $showDisableDemoConfirmation)
+			.onChange(of: demoMode.isEnabled) { _, enabled in
+				if enabled { viewModel.shouldClearAfterExport = false }
+			}
             .fileImporter(
                 isPresented: $viewModel.showingDocumentPicker,
                 allowedContentTypes: [.json],
@@ -101,8 +118,12 @@ struct DataManagementView: View {
                     viewModel.showingAlert = true
                 }
             }
-            .sheet(isPresented: $viewModel.showingLogShareSheet) {
-                if let url = viewModel.exportedLogsURL {
+            .sheet(isPresented: $viewModel.showingLogShareSheet, onDismiss: {
+				if discardHiddenExport(viewModel.exportedLogsURL) { viewModel.exportedLogsURL = nil }
+			}) {
+                if demoMode.isEnabled {
+					demoExportPlaceholder
+                } else if let url = viewModel.exportedLogsURL {
                     ShareSheet(items: [url])
                         .onDisappear {
                             logger.info("Log share sheet dismissed")
@@ -118,8 +139,12 @@ struct DataManagementView: View {
                         }
                 }
             }
-            .sheet(isPresented: $viewModel.showingClinicianReportShareSheet) {
-                if let url = viewModel.exportedClinicianReportURL {
+            .sheet(isPresented: $viewModel.showingClinicianReportShareSheet, onDismiss: {
+				if discardHiddenExport(viewModel.exportedClinicianReportURL) { viewModel.exportedClinicianReportURL = nil }
+			}) {
+                if demoMode.isEnabled {
+					demoExportPlaceholder
+                } else if let url = viewModel.exportedClinicianReportURL {
                     ShareSheet(items: [url])
                         .onDisappear {
                             url.stopAccessingSecurityScopedResource()
@@ -184,6 +209,7 @@ struct DataManagementView: View {
                         }
                         ToolbarItem(placement: .confirmationAction) {
                             Button {
+								guard canPresentExport() else { return }
                                 Task {
                                     await viewModel.exportData(
                                         redactMedicationNames: redactMedicationNames,
@@ -209,6 +235,7 @@ struct DataManagementView: View {
                 titleVisibility: .visible
             ) {
                 Button("Export & Continue") {
+					guard canPresentExport() else { return }
                     viewModel.handlePreClearExportChoice(shouldExport: true)
                 }
                 Button("Clear Without Export", role: .destructive) {
@@ -496,6 +523,28 @@ struct DataManagementView: View {
         }
     }
 
+	private func canPresentExport() -> Bool {
+		guard demoMode.isEnabled else { return true }
+		showDisableDemoConfirmation = true
+		return false
+	}
+
+	private func discardHiddenExport(_ url: URL?) -> Bool {
+		guard demoMode.isEnabled, let url else { return false }
+		url.stopAccessingSecurityScopedResource()
+		try? FileManager.default.removeItem(at: url)
+		return true
+	}
+
+	private var demoExportPlaceholder: some View {
+		VStack(spacing: actionSpacing) {
+			Text("Export previews are hidden in Demo Mode.")
+			DemoModeBanner()
+		}
+		.font(.customFont(fontFamily, style: .body))
+		.padding(cardPadding)
+	}
+
     private var dataActionsSection: some View {
         VStack(alignment: .leading, spacing: contentSpacing) {
             Text("Data Actions")
@@ -509,6 +558,7 @@ struct DataManagementView: View {
                     systemImage: .squareAndArrowUp,
                     isLoading: viewModel.isExporting,
                     action: {
+						guard canPresentExport() else { return }
                         viewModel.requestExport()
                     }
                 )
@@ -529,6 +579,7 @@ struct DataManagementView: View {
                     systemImage: .textDocument,
                     isLoading: viewModel.isExportingClinicianReport,
                     action: {
+						guard canPresentExport() else { return }
                         Task {
                             await viewModel.exportClinicianReport()
                         }
@@ -541,6 +592,7 @@ struct DataManagementView: View {
                     systemImage: .textDocument,
                     isLoading: viewModel.isExportingLogs,
                     action: {
+						guard canPresentExport() else { return }
                         viewModel.requestLogExport()
                     }
                 )

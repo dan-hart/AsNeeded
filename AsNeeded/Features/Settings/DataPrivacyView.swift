@@ -67,10 +67,10 @@ struct DataPrivacyView: View {
 						.font(.customFont(fontFamily, style: .body, weight: .semibold))
 						.tint(.accent)
 						.confirmDemoModeDisable(isPresented: $showDisableConfirmation)
-					Text("Temporarily hide medication names and units while showing the app. Turns off when the app relaunches.")
+					Text("Temporarily hide medication names and notes, show generic units, and simplify dose warnings. Turns off when the app relaunches.")
 						.font(.customFont(fontFamily, style: .subheadline))
 						.foregroundStyle(.secondary)
-					Text("Screen privacy only. Saved data, exports, notifications, and widgets are unchanged.")
+					Text("Demo Mode applies to screens in this app. Notifications, widgets, Siri, and Apple Watch use separate privacy settings.")
 						.font(.customFont(fontFamily, style: .caption))
 						.foregroundStyle(.secondary)
 				}

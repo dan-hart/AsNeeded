@@ -8,14 +8,6 @@ final class DemoModeState: ObservableObject {
 	static let shared = DemoModeState()
 	@Published private(set) var isEnabled = false
 
-	private let medicationNames: () -> [String]
-
-	init(medicationNames: @escaping () -> [String] = {
-		DataStore.shared.medications.flatMap { [$0.clinicalName, $0.nickname ?? ""] }
-	}) {
-		self.medicationNames = medicationNames
-	}
-
 	func enable() { isEnabled = true }
 	func confirmDisable(_ confirmed: Bool) {
 		if confirmed { isEnabled = false }
@@ -26,22 +18,28 @@ final class DemoModeState: ObservableObject {
 	}
 
 	func displayUnit(_ unit: ANUnitConcept) -> ANUnitConcept {
-		isEnabled ? .dose : unit
+		isEnabled ? .unit : unit
 	}
 
-	func text(_ original: String, historicalMedication: ANMedicationConcept? = nil) -> String {
-		guard isEnabled else { return original }
-		let historicalNames = historicalMedication.map { [$0.clinicalName, $0.nickname ?? ""] } ?? []
-		let names = (medicationNames() + historicalNames).map(\.precomposedStringWithCanonicalMapping).filter { !$0.isEmpty }.sorted { $0.count > $1.count }
-		guard !names.isEmpty,
-			let expression = try? NSRegularExpression(
-				pattern: names.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|"),
-				options: .caseInsensitive
-			) else { return original }
-		let normalized = original.precomposedStringWithCanonicalMapping
-		// Match the original once so a short name cannot redact the replacement itself.
-		return expression.stringByReplacingMatches(in: normalized,
-			range: NSRange(normalized.startIndex..., in: normalized), withTemplate: NSRegularExpression.escapedTemplate(for: String(localized: "Hidden medication")))
+	func defaultMedicationSymbol(_ unitBasedSymbol: String) -> String {
+		isEnabled ? "pills.fill" : unitBasedSymbol
+	}
+
+	var warningSymbol: SFSymbol { .exclamationmarkTriangleFill }
+	var warningColor: Color { .orange }
+	var warningTitle: String { String(localized: "A dose may need review") }
+	var warningPrivacyDetail: String { String(localized: "Warning details are hidden in Demo Mode.") }
+	var noteHiddenText: String { String(localized: "Note hidden in Demo Mode") }
+	var reflectionHiddenText: String { String(localized: "Dose details hidden in Demo Mode") }
+
+	func warningText(_ original: String) -> String {
+		isEnabled ? warningTitle : original
+	}
+
+	func noteText(_ note: String?) -> String? {
+		guard isEnabled else { return note }
+		guard let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+		return noteHiddenText
 	}
 }
 
@@ -49,6 +47,7 @@ final class DemoModeState: ObservableObject {
 extension ANMedicationConcept {
 	var demoDisplayName: String { DemoModeState.shared.name(displayName) }
 	var demoClinicalName: String { DemoModeState.shared.name(clinicalName) }
+	var demoDisplaySymbol: String { symbolInfo?.name ?? DemoModeState.shared.defaultMedicationSymbol(defaultSymbol) }
 }
 
 private struct DemoNameRedaction: ViewModifier {
@@ -82,7 +81,7 @@ struct DemoModeBanner: View {
 			}
 			.buttonStyle(.plain)
 			.accessibilityLabel("Demo Mode is on. Turn off Demo Mode")
-			.accessibilityHint("Asks for confirmation before showing medication names")
+			.accessibilityHint("Asks for confirmation before showing private details")
 			.confirmDemoModeDisable(isPresented: $showDisableConfirmation)
 			.padding(.vertical, 8)
 		}
@@ -92,6 +91,7 @@ struct DemoModeBanner: View {
 private struct DemoModeDisableConfirmation: ViewModifier {
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@Binding var isPresented: Bool
+	let onConfirm: () -> Void
 
 	func body(content: Content) -> some View {
 		content.alert("Are you sure you want to turn off demo mode?", isPresented: $isPresented) {
@@ -99,6 +99,7 @@ private struct DemoModeDisableConfirmation: ViewModifier {
 				.keyboardShortcut(.defaultAction)
 			Button("Yes") {
 				demoMode.confirmDisable(true)
+				onConfirm()
 			}
 		}
 		.tint(.accent)
@@ -128,8 +129,8 @@ private struct DemoMedicationSearch: ViewModifier {
 }
 
 extension View {
-	func confirmDemoModeDisable(isPresented: Binding<Bool>) -> some View {
-		modifier(DemoModeDisableConfirmation(isPresented: isPresented))
+	func confirmDemoModeDisable(isPresented: Binding<Bool>, onConfirm: @escaping () -> Void = {}) -> some View {
+		modifier(DemoModeDisableConfirmation(isPresented: isPresented, onConfirm: onConfirm))
 	}
 
 	func demoNameRedacted() -> some View { modifier(DemoNameRedaction()) }
