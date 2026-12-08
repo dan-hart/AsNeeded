@@ -162,7 +162,7 @@ enum FriendlyDoseConversionService {
 		}
 	}
 
-	static func historyFriendlyText(_ amount: Double, using mapping: Mapping, locale: Locale = .current) -> String {
+	static func compactFriendlyText(_ amount: Double, using mapping: Mapping, locale: Locale = .current) -> String {
 		guard amount.isFinite, amount > 0, amount != amount.rounded(.towardZero) else {
 			return text(amount, mode: .friendly, using: mapping, locale: locale)
 		}

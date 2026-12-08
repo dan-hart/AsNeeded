@@ -141,12 +141,12 @@ extension FriendlyDoseConversionTests {
 			(0.666_666_666_67, "2/3 cups"), (1.5, "1 1/2 cups"), (0.66, "0.66 cups"),
 			(0.675_70, "0.68 cups"), (0.999_9, "1 cup"), (0.001, "<0.01 cups"), (2, "2 cups")
 		] {
-			#expect(FriendlyDoseConversionService.historyFriendlyText(amount, using: cup, locale: locale) == expected)
+			#expect(FriendlyDoseConversionService.compactFriendlyText(amount, using: cup, locale: locale) == expected)
 		}
 		let custom = try #require(ANFriendlyDoseConversion(friendlyUnit: .custom, customSingular: "spoonful", customPlural: "spoonfuls",
 			measuredAmount: 30, measuredUnit: .milliliter))
-		#expect(FriendlyDoseConversionService.historyFriendlyText(0.75, using: custom, locale: locale) == "3/4 spoonfuls")
-		#expect(FriendlyDoseConversionService.historyFriendlyText(0.675_70, using: cup, locale: Locale(identifier: "de_DE")) == "0,68 cups")
+		#expect(FriendlyDoseConversionService.compactFriendlyText(0.75, using: custom, locale: locale) == "3/4 spoonfuls")
+		#expect(FriendlyDoseConversionService.compactFriendlyText(0.675_70, using: cup, locale: Locale(identifier: "de_DE")) == "0,68 cups")
 	}
 
 	@Test func differentOunceIdentitiesNeverCrossMassAndVolume() throws {

@@ -71,6 +71,24 @@ struct LogDoseSessionTests {
 		#expect(draft.previewText(at: now, locale: locale, displayUnit: .unit) == "1 unit · now")
 	}
 
+	@Test("The dose summary uses a friendly fraction in either entry mode")
+	func fractionalDosePreview() throws {
+		let conversion = try #require(ANFriendlyDoseConversion(
+			friendlyUnit: .cup, measuredAmount: 30, measuredUnit: .milliliter))
+		let medication = ANMedicationConcept(clinicalName: "Example", prescribedUnit: .milliliter, prescribedDoseAmount: 20,
+			friendlyDoseConversion: conversion)
+		let now = Date(timeIntervalSince1970: 1_700_582_400)
+		let locale = Locale(identifier: "en_US")
+		let draft = LogDoseView.Draft(medication: medication, at: now)
+
+		#expect(draft.displayMode == .friendly)
+		#expect(draft.previewText(at: now, locale: locale, showsConversion: true) == "2/3 cups (20 mL) · now")
+		draft.displayMode = .measured
+		#expect(draft.previewText(at: now, locale: locale, showsConversion: true) == "2/3 cups (20 mL) · now")
+		#expect(draft.amount == 20)
+		#expect(draft.previewText(at: now, locale: locale, displayUnit: .unit) == "20 units · now")
+	}
+
 	@Test("Converted dose steppers work above the legacy amount ceiling")
 	func convertedDoseStepping() throws {
 		let conversion = try #require(ANFriendlyDoseConversion(

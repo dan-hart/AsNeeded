@@ -72,7 +72,7 @@ enum RecordedDoseGroup: Hashable {
 
 	func historySubtotal(for amount: Double, includesStrength: Bool) -> String {
 		guard case let .friendly(mapping) = self else { return text(for: amount) }
-		let quantity = FriendlyDoseConversionService.historyFriendlyText(amount, using: mapping)
+		let quantity = FriendlyDoseConversionService.compactFriendlyText(amount, using: mapping)
 		guard includesStrength else { return quantity }
 		let strength = FriendlyDoseConversionService.text(NSDecimalNumber(decimal: mapping.measuredAmount).doubleValue,
 			mode: .measured, using: mapping)
@@ -393,7 +393,7 @@ final class MedicationHistoryViewModel: ObservableObject {
 			let current = event.medication.flatMap { medicationsByID[$0.id]?.friendlyDoseConversion }
 			if let mapping = event.friendlyDoseConversion ?? RecordedDoseGroup.currentEquivalentMapping(for: event, using: current),
 				let amount = FriendlyDoseConversionService.amount(for: dose, mode: .friendly, using: mapping) {
-				return FriendlyDoseConversionService.historyFriendlyText(amount, using: mapping)
+				return FriendlyDoseConversionService.compactFriendlyText(amount, using: mapping)
 			}
 		} else if let measured = FriendlyDoseConversionService.text(for: dose, mode: .measured, using: event.friendlyDoseConversion) {
 			return measured
