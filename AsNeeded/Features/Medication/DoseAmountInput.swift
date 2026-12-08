@@ -8,6 +8,16 @@ enum DoseAmountInput {
 	}
 
 	static func value(from text: String, locale: Locale = .current) -> Double? {
+		guard let normalized = normalized(text, locale: locale), let value = Double(normalized), value.isFinite else { return nil }
+		return value
+	}
+
+	static func decimalValue(from text: String, locale: Locale = .current) -> Decimal? {
+		guard let normalized = normalized(text, locale: locale), let value = Double(normalized), value.isFinite else { return nil }
+		return Decimal(string: normalized, locale: Locale(identifier: "en_US_POSIX"))
+	}
+
+	private static func normalized(_ text: String, locale: Locale) -> String? {
 		let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 		let decimalSeparator = locale.decimalSeparator ?? "."
 		var normalized = ""
@@ -31,8 +41,11 @@ enum DoseAmountInput {
 				digitCount += 1
 			}
 		}
-		guard digitCount > 0, let value = Double(normalized), value.isFinite else { return nil }
-		return value
+		return digitCount > 0 ? normalized : nil
+	}
+
+	static func text(for value: Decimal, locale: Locale = .current) -> String {
+		NSDecimalNumber(decimal: value).stringValue.replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".")
 	}
 
 	/// Retains enough significant digits to round-trip the stored Double without grouping.

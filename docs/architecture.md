@@ -29,6 +29,8 @@ The Watch app does not open the phone's Boutique databases. It sends identified 
 
 Notification action handling and widget intents are platform-discovered entry points. A lack of direct Swift callers is not grounds for removing their identity. Background Log actions use the recording policy and an idempotent event identity; paths needing review navigate to the medication form instead. Home Screen widgets favor navigation to app review.
 
+Friendly units use optional ANModelKit metadata on the medication and an independent snapshot on the event. The shared conversion service projects quantities for display and translates entry into the existing tracked dose unit. The dose transaction validates an explicitly supplied snapshot against the committed medication before saving a new event. Watch replies can associate a stale conversion result with the event ID.
+
 ## Changes and verification
 
 Read [business rules](../BUSINESS_RULES.md), [storage safety](DATA_STORAGE_GUIDELINES.md), and the relevant [rule module](../ai-rules/rule-loading.md) before changing an ownership or persistence boundary. Prefer small reversible changes with an observed regression or a concrete new requirement. Do not introduce a broad architecture, dependency, storage, or observation migration as routine cleanup.

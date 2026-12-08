@@ -36,7 +36,8 @@ struct QuickLogFeedbackService {
 		let effectiveNextDoseDate = historical ? nil : nextDoseDate
 		let tone: Tone = historical ? .success : tone(for: assessment.severity)
 		let title = title(for: tone)
-		let recordedDose = dose.unit.localizedCompactAmount(for: dose.amount, locale: locale)
+		let recordedDose = FriendlyDoseConversionService.text(for: dose, mode: .friendly,
+			using: loggedEvent.friendlyDoseConversion, locale: locale) ?? dose.unit.localizedCompactAmount(for: dose.amount, locale: locale)
 		let message = String(localized: "\(recordedDose) · \(medication.displayName) · \(timeFormatter.string(from: loggedEvent.date))")
 		let nextWindowText = nextWindowText(from: effectiveNextDoseDate, at: date)
 

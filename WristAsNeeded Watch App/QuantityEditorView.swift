@@ -164,7 +164,7 @@ struct QuantityEditorView: View {
 				dismiss()
 			case .queued:
 				isQueued = true
-			case .failed:
+			case .failed, .conversionChanged:
 				break
 			}
         }

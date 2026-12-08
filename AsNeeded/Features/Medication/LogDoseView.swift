@@ -16,6 +16,11 @@ struct LogDoseView: View {
 	final class Draft: ObservableObject {
 		@Published var amount: Double
 		@Published var selectedUnit: ANUnitConcept
+		@Published var conversion: ANFriendlyDoseConversion?
+		@Published private(set) var conversionStoredUnit: ANUnitConcept?
+		@Published var displayMode: DoseDisplayMode?
+		private(set) var initialUnit: ANUnitConcept = .unit
+		private(set) var initialAmount: Double = 0
 		@Published var selectedDate: Date
 		@Published var reason = ""
 		@Published var symptomSeverityBefore = 0
@@ -25,6 +30,7 @@ struct LogDoseView: View {
 		@Published var note = ""
 		@Published var showingDatePicker = false
 		@Published var showingLogError = false
+		@Published var showingConversionChanged = false
 		@Published var showingDiscardConfirmation = false
 		@Published var selectedQuickOption: String? = "Now"
 		@Published var isLogging = false
@@ -33,6 +39,32 @@ struct LogDoseView: View {
 			selectedDate = date
 			amount = medication.prescribedDoseAmount ?? 1
 			selectedUnit = medication.prescribedUnit ?? .unit
+			conversion = medication.friendlyDoseConversion
+			if let conversion, let unit = storageUnit(for: medication, using: conversion) {
+				conversionStoredUnit = unit
+				selectedUnit = unit
+				amount = medication.prescribedDoseAmount ?? 0
+				displayMode = .friendly
+			}
+			initialUnit = selectedUnit
+			initialAmount = amount
+		}
+
+		func storageUnit(for medication: ANMedicationConcept, using conversion: ANFriendlyDoseConversion) -> ANUnitConcept? {
+			FriendlyDoseConversionService.storageUnit(for: conversion, prescribedUnit: medication.prescribedUnit,
+				tracksUnspecifiedStock: medication.quantity != nil || medication.initialQuantity != nil)
+		}
+
+		func refreshConversion(from medication: ANMedicationConcept) {
+			conversion = medication.friendlyDoseConversion
+			conversionStoredUnit = conversion.flatMap { storageUnit(for: medication, using: $0) }
+			if let unit = conversionStoredUnit {
+				if selectedUnit != unit { amount = 0 }
+				selectedUnit = unit
+			} else {
+				displayMode = nil
+			}
+			showingConversionChanged = true
 		}
 
 		func selectDate(_ date: Date) {
@@ -222,12 +254,33 @@ struct LogDoseView: View {
         ANDoseConcept(amount: draft.amount, unit: draft.selectedUnit)
     }
 
+	private var presentedConversion: ANFriendlyDoseConversion? {
+		demoMode.isEnabled ? nil : draft.conversion
+	}
+
+	private var friendlyInputAmount: Double? {
+		guard let conversion = presentedConversion, let mode = draft.displayMode else { return nil }
+		return FriendlyDoseConversionService.amount(for: proposedDose, mode: mode, using: conversion)
+	}
+
 	private var amountText: Binding<String> {
 		Binding(
-			get: { amountInput ?? DoseAmountInput.text(for: draft.amount) },
+			get: {
+				if let amountInput { return amountInput }
+				if presentedConversion != nil, draft.displayMode != nil {
+					return friendlyInputAmount.map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
+				}
+				return DoseAmountInput.text(for: draft.amount)
+			},
 			set: { text in
 				amountInput = text
-				draft.amount = DoseAmountInput.parse(text)
+				if let conversion = presentedConversion, let mode = draft.displayMode {
+					let entered = DoseAmountInput.parse(text, locale: locale)
+					draft.amount = FriendlyDoseConversionService.dose(entered, mode: mode, using: conversion,
+						storedUnit: draft.selectedUnit)?.amount ?? 0
+				} else {
+					draft.amount = DoseAmountInput.parse(text)
+				}
 			}
 		)
 	}
@@ -256,8 +309,8 @@ struct LogDoseView: View {
     }
 
 	private var hasChanges: Bool {
-		draft.amount != (medication.prescribedDoseAmount ?? 1) ||
-		draft.selectedUnit != (medication.prescribedUnit ?? .unit) ||
+		draft.amount != draft.initialAmount ||
+		draft.selectedUnit != draft.initialUnit ||
 		draft.selectedQuickOption != "Now" || !draft.reason.isEmpty ||
 		draft.symptomSeverityBefore != 0 || draft.symptomSeverityAfter != 0 ||
 		draft.effectiveness != 0 || !draft.sideEffectsText.isEmpty || !draft.note.isEmpty
@@ -280,6 +333,7 @@ struct LogDoseView: View {
 	@MainActor
 	private func performLogDose() async {
 		guard draft.amount.isFinite, draft.amount > 0 else { return }
+		guard !refreshConversionIfNeeded() else { return }
         guard !draft.isLogging else {
             logger.warning("Ignored duplicate dose log tap while request is in flight: source=\(source)")
             return
@@ -298,13 +352,17 @@ struct LogDoseView: View {
         let encodedNote = (try? DoseReflectionCodec.encode(reflection)) ?? draft.note.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         let submittedAt = Date()
 		let historical = draft.isBackdated(at: submittedAt)
-        let event = ANEventConcept(
+        var event = ANEventConcept(
             eventType: .doseTaken,
             medication: medication,
             dose: dose,
             date: draft.doseDate(at: submittedAt),
             note: encodedNote
         )
+		if draft.displayMode != nil, let conversion = draft.conversion,
+			FriendlyDoseConversionService.supports(dose.unit, using: conversion) {
+			event.friendlyDoseConversion = conversion
+		}
 
         draft.isLogging = true
         logger.logDoseOperation(
@@ -325,9 +383,18 @@ struct LogDoseView: View {
         } else {
             logger.error("Dose log failed: source=\(source), operationID=\(operationID.uuidString)")
             draft.isLogging = false
-			draft.showingLogError = true
+			if !refreshConversionIfNeeded() { draft.showingLogError = true }
         }
     }
+
+	private func refreshConversionIfNeeded() -> Bool {
+		guard let latest = dataStore.medications.first(where: { $0.id == medication.id }) else { return false }
+		let latestUnit = latest.friendlyDoseConversion.flatMap { draft.storageUnit(for: latest, using: $0) }
+		guard latest.friendlyDoseConversion != draft.conversion || latestUnit != draft.conversionStoredUnit else { return false }
+		amountInput = nil
+		draft.refreshConversion(from: latest)
+		return true
+	}
 
     private func nilIfZero(_ value: Int) -> Int? {
         value == 0 ? nil : value
@@ -344,6 +411,28 @@ struct LogDoseView: View {
         }
     }
 
+	private func dailyGuidanceText(maximum: Double) -> String {
+		let total = assessment.projectedDailyTotal
+		if let unit = medication.prescribedUnit, let conversion = presentedConversion, let mode = draft.displayMode,
+			proposedDose.unit == unit {
+			let windowStart = SavedDoseLimits.windowStart(endingAt: doseDate)
+			let hasDifferentStrength = unit == conversion.linkedCountUnit && dataStore.events.contains { event in
+				event.eventType == .doseTaken && event.medication?.id == medication.id &&
+					event.date > windowStart && event.date <= doseDate && event.dose?.unit == unit &&
+					event.friendlyDoseConversion != conversion
+			}
+			if !hasDifferentStrength,
+				let totalText = FriendlyDoseConversionService.text(for: .init(amount: total, unit: unit),
+					mode: mode, using: conversion, locale: locale),
+				let maximumText = FriendlyDoseConversionService.text(for: .init(amount: maximum, unit: unit),
+					mode: mode, using: conversion, locale: locale) {
+				return String(localized: "Daily total would be \(totalText) out of \(maximumText).")
+			}
+		}
+		let limitUnit = presentedConversion.flatMap { _ in medication.prescribedUnit } ?? displayedUnit
+		return String(localized: "Daily total would be \(total.formattedAmount) out of \(limitUnit.localizedCompactAmount(for: maximum)).")
+	}
+
     private var guidanceAccessibilityLabel: String {
         var parts = [assessment.headline, assessment.detail]
 
@@ -352,7 +441,7 @@ struct LogDoseView: View {
         }
 
         if let maxDailyAmount = assessment.maxDailyAmount {
-            parts.append(String(localized: "Daily total would be \(assessment.projectedDailyTotal.formattedAmount) out of \(displayedUnit.localizedCompactAmount(for: maxDailyAmount))."))
+            parts.append(dailyGuidanceText(maximum: maxDailyAmount))
         }
 
         parts.append(contentsOf: assessment.reasons)
@@ -396,7 +485,39 @@ struct LogDoseView: View {
 	private var dosePreview: some View {
 		TimelineView(.everyMinute) { _ in
 			DoseLogPreview(summary: draft.previewText(at: .now, locale: locale, displayUnit: displayedUnit))
+			if let conversion = presentedConversion,
+				let friendly = FriendlyDoseConversionService.text(for: proposedDose, mode: .friendly, using: conversion, locale: locale),
+				let measured = FriendlyDoseConversionService.text(for: proposedDose, mode: .measured, using: conversion, locale: locale) {
+				Text("\(friendly) (\(measured))")
+					.font(.customFont(fontFamily, style: .subheadline))
+					.fixedSize(horizontal: false, vertical: true)
+			}
 		}
+	}
+
+	private func doseDisplayPicker(_ conversion: ANFriendlyDoseConversion) -> some View {
+		Picker("Dose units", selection: Binding<DoseDisplayMode?>(
+			get: { draft.displayMode },
+			set: { mode in
+				amountInput = nil
+				if mode != nil,
+					let canonical = draft.conversionStoredUnit,
+					draft.selectedUnit != canonical {
+					let equivalent = FriendlyDoseConversionService.amount(for: proposedDose, mode: .measured, using: conversion)
+					draft.amount = equivalent.flatMap { amount in
+						FriendlyDoseConversionService.dose(amount, mode: .measured, using: conversion, storedUnit: canonical)?.amount
+					} ?? 0
+					draft.selectedUnit = canonical
+				}
+				draft.displayMode = mode
+			}
+		)) {
+			ForEach(DoseDisplayMode.allCases, id: \.self) { mode in
+				Text(mode.title).tag(Optional(mode))
+			}
+			Text("Other Unit").tag(nil as DoseDisplayMode?)
+		}
+		.pickerStyle(.segmented)
 	}
 
     private var doseSection: some View {
@@ -406,6 +527,20 @@ struct LogDoseView: View {
                 .foregroundStyle(.primary)
 
             VStack(spacing: doseSpacing) {
+				if let conversion = presentedConversion {
+					doseDisplayPicker(conversion)
+				}
+				if let conversion = presentedConversion, let mode = draft.displayMode {
+					HStack {
+						TextField("Amount", text: amountText)
+							.keyboardType(.decimalPad)
+							.focused($amountIsFocused)
+						Text(mode == .friendly ? FriendlyDoseConversionService.friendlyName(for: conversion) : conversion.measuredUnit.symbol)
+							.foregroundStyle(.secondary)
+					}
+					.font(.customFont(fontFamily, style: .title3))
+					.accessibilityElement(children: .contain)
+				} else {
                 // Amount Stepper with Visual Feedback
 				let amountLayout = dynamicTypeSize.isAccessibilitySize
 					? AnyLayout(VStackLayout(spacing: stepperSpacing))
@@ -509,6 +644,7 @@ struct LogDoseView: View {
 						}
 						.padding(.horizontal, unitScrollPadding)
 					}
+				}
 				}
             }
         }
@@ -686,7 +822,7 @@ struct LogDoseView: View {
                         .foregroundStyle(tint)
                         .padding(.top, smallSpacing)
 
-                    Text("Daily total would be \(assessment.projectedDailyTotal.formattedAmount) out of \(displayedUnit.localizedCompactAmount(for: maxDailyAmount)).")
+                    Text(dailyGuidanceText(maximum: maxDailyAmount))
                         .font(.customFont(fontFamily, style: .caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1064,6 +1200,11 @@ struct LogDoseView: View {
 				Button("Keep Editing", role: .cancel) {}
 			} message: {
 				Text("Some changes may already be saved. Your entry is still here. Check History before logging again.")
+			}
+			.alert("Dose Conversion Changed", isPresented: $draft.showingConversionChanged) {
+				Button("Review Dose", role: .cancel) {}
+			} message: {
+				Text("Check the updated amount and unit before you save.")
 			}
 			.confirmationDialog("Discard this dose entry?", isPresented: $draft.showingDiscardConfirmation, titleVisibility: .visible) {
 				Button("Discard Entry", role: .destructive) { dismiss() }

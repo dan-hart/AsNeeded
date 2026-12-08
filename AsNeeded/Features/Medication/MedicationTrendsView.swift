@@ -24,6 +24,11 @@ enum VisualizationType: String, CaseIterable {
 }
 
 struct MedicationTrendsView: View {
+	private struct ReviewedDay: Identifiable {
+		let date: Date
+		var id: Date { date }
+	}
+
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@State private var showSupportPage = false
 	@StateObject private var viewModel = MedicationTrendsViewModel()
@@ -38,6 +43,9 @@ struct MedicationTrendsView: View {
 	@EnvironmentObject private var navigationManager: NavigationManager
 	@Environment(\.fontFamily) private var fontFamily
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
+	@AppStorage(UserDefaultsKeys.trendsDoseDisplayMode) private var doseDisplayMode: DoseDisplayMode = .friendly
+	@State private var selectedDoseGroup: RecordedDoseGroup?
+	@State private var reviewedDay: ReviewedDay?
 	@AppStorage(UserDefaultsKeys.trendsDaysWindow) private var savedDaysWindow: Int = 14
 	@State private var temporaryDaysWindow: Int?
 	private let widgetScope: NavigationManager.WidgetTrendsScope?
@@ -52,8 +60,21 @@ struct MedicationTrendsView: View {
 	}
 	private var daysWindow: Int { selectedRange?.dayCount(calendar: .current) ?? 14 }
 	private var rangeTitle: String { customRange == nil ? selectedPeriod.displayName : selectedRange?.displayName ?? selectedPeriod.displayName }
+	private var doseSeries: [MedicationTrendsViewModel.DoseSeries] {
+		guard !demoMode.isEnabled, let selectedRange else { return [] }
+		return viewModel.doseSeries(in: selectedRange, mode: doseDisplayMode)
+	}
+	private var visibleDoseSeries: MedicationTrendsViewModel.DoseSeries? {
+		doseSeries.first { $0.group == selectedDoseGroup } ?? doseSeries.first
+	}
+	private var canSwitchDoseMode: Bool {
+		guard !demoMode.isEnabled, let medication = viewModel.selectedMedication else { return false }
+		if !doseSeries.isEmpty { return true }
+		guard let mapping = medication.friendlyDoseConversion, medication.quantity != nil else { return false }
+		return FriendlyDoseConversionService.supports(medication.prescribedUnit ?? .unit, using: mapping)
+	}
 	private var selectedTotals: [(day: Date, total: Double)] {
-		selectedRange.map { viewModel.dailyTotals(in: $0) } ?? []
+		visibleDoseSeries?.totals ?? selectedRange.map { viewModel.dailyTotals(in: $0) } ?? []
 	}
 	private var daysWindowSelection: Binding<Int> {
 		Binding(get: { customRange == nil ? selectedPeriod.rawValue : 0 }, set: { value in
@@ -145,6 +166,9 @@ struct MedicationTrendsView: View {
 				ToolbarItemGroup(placement: .topBarTrailing) {
 					medicationMenu
 					timeRangeMenu
+					if canSwitchDoseMode {
+						DoseDisplayModeMenu(selection: $doseDisplayMode)
+					}
 				}
 			}
 			.tint(.accent)
@@ -165,6 +189,11 @@ struct MedicationTrendsView: View {
 						onUndo: { eventID in Task { if !(await quickLogCoordinator.undoLastQuickLog(eventID: eventID)) { quickLogError = true } } })
 				}
 
+			}
+			.sheet(item: $reviewedDay) { day in
+				TrendDayDoseReview(date: day.date, mode: doseDisplayMode, entries: viewModel.events.filter {
+					Calendar.current.isDate($0.date, inSameDayAs: day.date)
+				})
 			}
 			.sheet(isPresented: $showCustomRange) {
 				MedicationDateRangeSheet(initialRange: selectedRange, earliestEvent: viewModel.events.first?.date) { range in
@@ -223,7 +252,7 @@ struct MedicationTrendsView: View {
 	}
 
 	private var primaryLogDoseButton: some View {
-		let medication = floatingQuickLogMedication
+		let medication = floatingQuickLogMedication.flatMap { QuickLogHintPolicy.canQuickLog($0) ? $0 : nil }
 		return FloatingLogDoseButton(quickLogMedication: medication, tint: viewModel.selectedMedication?.displayColor ?? .accent, scrollState: floatingLogDoseScroll, onChoose: {
 			pendingPickerMedication = nil
 			pickerQuery = ""
@@ -232,8 +261,9 @@ struct MedicationTrendsView: View {
 	}
 
 	private func quickLog(_ medication: ANMedicationConcept) async -> Bool {
-		guard floatingQuickLogMedication?.id == medication.id else { return false }
-		let saved = await quickLogCoordinator.quickLog(medication: medication)
+		guard let current = floatingQuickLogMedication, current.id == medication.id,
+			QuickLogHintPolicy.canQuickLog(current) else { return false }
+		let saved = await quickLogCoordinator.quickLog(medication: current)
 		if !saved { quickLogError = true }
 		return saved
 	}
@@ -310,6 +340,41 @@ struct MedicationTrendsView: View {
 	}
 
 	@ViewBuilder
+	private var doseSeriesControl: some View {
+		if let selected = visibleDoseSeries {
+			if doseSeries.count > 1 {
+				Picker("Dose series", selection: Binding(get: { selected.group }, set: { selectedDoseGroup = $0 })) {
+					ForEach(doseSeries, id: \.group) { series in
+						Text(series.group.title).tag(series.group)
+					}
+				}
+				.pickerStyle(.menu)
+				.tint(.accent)
+				let extra = doseSeries.reduce(0) { $0 + $1.entryCount } - selected.entryCount
+				Text("Entries in other series: \(extra). View all entries in History.")
+					.font(.customFont(fontFamily, style: .footnote))
+					.foregroundStyle(.secondary)
+			} else {
+				Text(selected.group.title)
+					.font(.customFont(fontFamily, style: .subheadline))
+					.foregroundStyle(.secondary)
+			}
+		}
+	}
+
+	private func stockText(_ amount: Double, for medication: ANMedicationConcept, fallbackUnit: ANUnitConcept) -> String {
+		if !demoMode.isEnabled, let mapping = medication.friendlyDoseConversion {
+			let unit = medication.prescribedUnit ?? .unit
+			if amount == 0, FriendlyDoseConversionService.supports(unit, using: mapping) {
+				return FriendlyDoseConversionService.text(0, mode: doseDisplayMode, using: mapping)
+			}
+			if let text = FriendlyDoseConversionService.text(for: .init(amount: amount, unit: unit),
+				mode: doseDisplayMode, using: mapping) { return text }
+		}
+		return fallbackUnit.localizedCompactAmount(for: amount)
+	}
+
+	@ViewBuilder
 	private func summaryCard(for med: ANMedicationConcept) -> some View {
 		VStack(alignment: .leading, spacing: controlsSpacing) {
 			VStack(alignment: .leading, spacing: controlsSpacing) {
@@ -374,17 +439,19 @@ struct MedicationTrendsView: View {
 		let preferredUnit = viewModel.preferredUnit.map { demoMode.displayUnit($0) }
 		let qtyText: String = {
 			guard let qty = med.quantity, let unit = preferredUnit else { return "—" }
-			return unit.localizedCompactAmount(for: qty)
+			return stockText(qty, for: med, fallbackUnit: unit)
 		}()
 		let refillText: String = {
 			guard let days = viewModel.daysUntilRefill else { return "—" }
 			if days == 0 { return String(localized: "Refill today") }
 			return days > 0 ? String(localized: "Refill in \(days) days") : String(localized: "Refill \(-days) days ago")
 		}()
-		let average = selectedRange.map { viewModel.averagePerDay(in: $0) } ?? 0
+		let average = visibleDoseSeries?.average ?? selectedRange.map { viewModel.averagePerDay(in: $0) } ?? 0
 		let avgText: String = {
-			guard average > 0, let unit = preferredUnit else { return "—" }
-			return String(localized: "\(unit.localizedCompactAmount(for: average))/day", comment: "Daily average rate. The interpolation is a full quantity with a plural-aware unit.")
+			guard average > 0 else { return "—" }
+			let amount = visibleDoseSeries?.group.text(for: average)
+				?? preferredUnit?.localizedCompactAmount(for: average) ?? average.formatted(.number)
+			return String(localized: "\(amount)/day", comment: "Daily average rate. The interpolation is a full quantity with a plural-aware unit.")
 		}()
 		let etaText: String = {
 			guard let days = viewModel.estimatedDaysRemaining else { return "—" }
@@ -392,7 +459,9 @@ struct MedicationTrendsView: View {
 		}()
 
 		// Usage progress text (optional - only if initialQuantity is available)
-		let usageText: String = viewModel.usageProgressText(displayUnit: preferredUnit) ?? "—"
+		let usageText: String = viewModel.usageProgressText(displayUnit: preferredUnit) { amount, unit in
+			stockText(amount, for: med, fallbackUnit: unit)
+		} ?? "—"
 
 		// Refill cycle status (optional)
 		let cycleStatusText: String = viewModel.refillCycleStatusText
@@ -496,6 +565,7 @@ struct MedicationTrendsView: View {
 			let selectedPoint = MedicationTrendsViewModel.chartPoint(at: chartSelection, in: data, calendar: .current)
 			VStack(alignment: .leading, spacing: controlsSpacing) {
 				visualizationHeader(String(localized: "Daily Usage"), medication: med)
+				doseSeriesControl
 				chartReadout(for: selectedPoint)
 
 				Chart {
@@ -603,14 +673,25 @@ struct MedicationTrendsView: View {
 					chartSelection = data[index].day
 				}
 				.onTapGesture {
-					// Navigate to history with the selected medication
-					if let medicationID = viewModel.selectedMedicationID {
+					if visibleDoseSeries != nil, let date = selectedPoint?.day {
+						reviewedDay = ReviewedDay(date: date)
+					} else if let medicationID = viewModel.selectedMedicationID {
 						navigationManager.navigateToHistory(medicationID: medicationID.uuidString, range: selectedRange)
+					}
+				}
+				if visibleDoseSeries != nil, let date = selectedPoint?.day {
+					Button {
+						reviewedDay = ReviewedDay(date: date)
+					} label: {
+						Label("View doses for this day", systemSymbol: .listBullet)
+							.font(.customFont(fontFamily, style: .body))
+							.frame(minHeight: 44)
 					}
 				}
 				Button {
 					if let medicationID = viewModel.selectedMedicationID {
-						navigationManager.navigateToHistory(medicationID: medicationID.uuidString, range: selectedRange)
+						navigationManager.navigateToHistory(date: visibleDoseSeries == nil ? nil : chartSelection,
+							medicationID: medicationID.uuidString, range: selectedRange)
 					}
 				} label: {
 					Label("View History", systemSymbol: .clock)
@@ -640,13 +721,17 @@ struct MedicationTrendsView: View {
 	private func chartReadoutText(for point: (day: Date, total: Double)?) -> String {
 		guard let point else { return String(localized: "Drag across the chart to see daily usage.") }
 		let date = point.day.formatted(date: .abbreviated, time: .omitted)
-		let amount = viewModel.preferredUnit.map { demoMode.displayUnit($0).localizedCompactAmount(for: point.total) } ?? point.total.formatted(.number)
+		let amount = visibleDoseSeries?.group.text(for: point.total)
+			?? viewModel.preferredUnit.map { demoMode.displayUnit($0).localizedCompactAmount(for: point.total) }
+			?? point.total.formatted(.number)
 		return String(localized: "\(date) · \(amount)")
 	}
 
 	@ViewBuilder
 	private func calendarHeatmap(for med: ANMedicationConcept) -> some View {
-		let data = selectedRange.map { viewModel.calendarHeatmapData(in: $0) } ?? []
+		let series = visibleDoseSeries
+		let data = series.map { viewModel.calendarHeatmapData(for: $0) }
+			?? selectedRange.map { viewModel.calendarHeatmapData(in: $0) } ?? []
 		if data.isEmpty {
 			Text("No doses recorded in this range. Choose another range or open History to review your entries.")
 				.font(.customFont(fontFamily, style: .body))
@@ -655,15 +740,18 @@ struct MedicationTrendsView: View {
 		} else {
 			VStack(alignment: .leading, spacing: controlsSpacing) {
 				visualizationHeader(String(localized: "Usage Calendar"), medication: med)
+				doseSeriesControl
 
 				CalendarHeatmapGrid(
 					data: data,
 					daysWindow: daysWindow,
 					medicationColor: med.displayColor,
 					medicationName: med.demoDisplayName,
+					amountText: series.map { selected in { selected.group.text(for: $0) } },
 					onDateTapped: { date in
-						// Navigate to history with selected date and medication
-						if let medicationID = viewModel.selectedMedicationID {
+						if series != nil {
+							reviewedDay = ReviewedDay(date: date)
+						} else if let medicationID = viewModel.selectedMedicationID {
 							navigationManager.navigateToHistory(date: date, medicationID: medicationID.uuidString, range: selectedRange)
 						}
 					}
@@ -675,6 +763,65 @@ struct MedicationTrendsView: View {
 	}
 }
 
+private struct TrendDayDoseReview: View {
+	let date: Date
+	let mode: DoseDisplayMode
+	let entries: [ANEventConcept]
+
+	@Environment(\.dismiss) private var dismiss
+	@Environment(\.fontFamily) private var fontFamily
+	@ObservedObject private var demoMode = DemoModeState.shared
+
+	var body: some View {
+		NavigationStack {
+			Group {
+				if entries.isEmpty {
+					ContentUnavailableView {
+						Label("No doses logged", systemSymbol: .calendar)
+							.font(.customFont(fontFamily, style: .headline))
+					}
+				} else {
+					List(entries) { event in
+						entryRow(event)
+					}
+				}
+			}
+			.customNavigationTitle(verbatim: date.formatted(date: .abbreviated, time: .omitted), displayMode: .inline)
+			.toolbar {
+				ToolbarItem(placement: .topBarTrailing) {
+					Button { dismiss() } label: { Label("Close", systemSymbol: .xmark) }
+						.keyboardShortcut(.cancelAction)
+				}
+			}
+		}
+		.tint(.accent)
+	}
+
+	private func entryRow(_ event: ANEventConcept) -> some View {
+		let mapping = demoMode.isEnabled ? nil : RecordedDoseGroup.usableMapping(for: event)
+		let primary = event.dose.flatMap { dose in
+			FriendlyDoseConversionService.text(for: dose, mode: mode, using: mapping)
+				?? demoMode.displayUnit(dose.unit).localizedCompactAmount(for: dose.amount)
+		}
+		let equivalent = event.dose.flatMap {
+			FriendlyDoseConversionService.text(for: $0, mode: mode == .friendly ? .measured : .friendly, using: mapping)
+		}
+		return VStack(alignment: .leading, spacing: 4) {
+			Text(event.date.formatted(date: .omitted, time: .shortened))
+				.font(.customFont(fontFamily, style: .subheadline))
+				.foregroundStyle(.secondary)
+			Text(primary ?? String(localized: "No usable amount recorded"))
+				.font(.customFont(fontFamily, style: .body))
+			if let equivalent {
+				Text("Equivalent dose: \(equivalent)")
+					.font(.customFont(fontFamily, style: .footnote))
+					.foregroundStyle(.secondary)
+			}
+		}
+		.accessibilityElement(children: .combine)
+	}
+}
+
 struct CalendarHeatmapGrid: View {
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@Environment(\.fontFamily) private var fontFamily
@@ -683,6 +830,7 @@ struct CalendarHeatmapGrid: View {
 	let daysWindow: Int
 	let medicationColor: Color
 	let medicationName: String
+	var amountText: ((Double) -> String)?
 	let onDateTapped: (Date) -> Void
 	private let calendar = Calendar.current
 
@@ -712,7 +860,7 @@ struct CalendarHeatmapGrid: View {
 							VStack(alignment: .leading, spacing: heatmapCellSpacing) {
 								Text(day.date.formatted(date: .abbreviated, time: .omitted))
 									.font(.customFont(fontFamily, style: .body, weight: .medium))
-								Text(day.total > 0 ? String(localized: "\(day.total.formattedAmount) logged") : String(localized: "No doses logged"))
+								Text(day.total > 0 ? String(localized: "\(displayAmount(day.total)) logged") : emptyDayText)
 									.font(.customFont(fontFamily, style: .subheadline))
 									.foregroundStyle(.secondary)
 							}
@@ -722,7 +870,7 @@ struct CalendarHeatmapGrid: View {
 						}
 						.buttonStyle(.plain)
 						.accessibilityLabel(accessibilityLabel(for: day))
-						.accessibilityHint("Open history for this date")
+						.accessibilityHint(amountText == nil ? Text("Open history for this date") : Text("View all doses for this date"))
 					}
 				}
 			} else {
@@ -754,7 +902,7 @@ struct CalendarHeatmapGrid: View {
 									}
 									.buttonStyle(.plain)
 									.accessibilityLabel(accessibilityLabel(for: day))
-									.accessibilityHint("Open history for this date")
+									.accessibilityHint(amountText == nil ? Text("Open history for this date") : Text("View all doses for this date"))
 								} else {
 									Color.clear.frame(height: 44)
 										.accessibilityHidden(true)
@@ -828,6 +976,14 @@ struct CalendarHeatmapGrid: View {
 		}
 	}
 
+	private func displayAmount(_ amount: Double) -> String {
+		amountText?(amount) ?? amount.formattedAmount
+	}
+
+	private var emptyDayText: String {
+		amountText == nil ? String(localized: "No doses logged") : String(localized: "No doses in this series")
+	}
+
 	private func accessibilityLabel(for day: CalendarDay) -> String {
 		let dateText = day.date.formatted(date: .abbreviated, time: .omitted)
 		guard day.intensity >= 0 else {
@@ -835,9 +991,12 @@ struct CalendarHeatmapGrid: View {
 		}
 
 		if day.total > 0 {
-			return String(localized: "\(dateText), \(medicationName), \(day.total.formattedAmount) logged")
+			return String(localized: "\(dateText), \(medicationName), \(displayAmount(day.total)) logged")
 		}
 
+		if amountText != nil {
+			return String(localized: "\(dateText), \(medicationName), no doses in this series")
+		}
 		return String(localized: "\(dateText), \(medicationName), no doses logged")
 	}
 }

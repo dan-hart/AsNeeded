@@ -9,6 +9,8 @@ struct HistoryDoseWarningView: View {
 		let dose: MedicationHistoryDoseWarningService.Dose
 		let medicationName: String?
 		let rollingEntries: [MedicationHistoryDoseWarningService.Dose]
+		let recordedMappings: [UUID: ANFriendlyDoseConversion]
+		let limitMapping: ANFriendlyDoseConversion?
 
 		var relatedEntries: [MedicationHistoryDoseWarningService.Dose] {
 			var entries = rollingEntries
@@ -21,6 +23,7 @@ struct HistoryDoseWarningView: View {
 	}
 
 	let review: Review?
+	let mode: DoseDisplayMode
 	let onEdit: (UUID) -> Void
 
 	@Environment(\.dismiss) private var dismiss
@@ -103,7 +106,7 @@ struct HistoryDoseWarningView: View {
 
 			if let single = review.warning.singleDose {
 				Section {
-					quantityFinding(single, maximum: review.warning.singleMaximum, unit: review.warning.unit, rolling: false)
+					quantityFinding(single, maximum: review.warning.singleMaximum, review: review, rolling: false)
 				} header: {
 					heading(single == .unavailable ? "Amount per dose" : "Per-dose limit exceeded")
 				}
@@ -111,7 +114,7 @@ struct HistoryDoseWarningView: View {
 
 			if let rolling = review.warning.rolling {
 				Section {
-					quantityFinding(rolling, maximum: review.warning.rollingMaximum, unit: review.warning.unit, rolling: true)
+					quantityFinding(rolling, maximum: review.warning.rollingMaximum, review: review, rolling: true)
 				} header: {
 					heading(rolling == .unavailable ? "Amount in 24 hours" : "24-hour limit exceeded")
 				} footer: {
@@ -159,7 +162,13 @@ struct HistoryDoseWarningView: View {
 	}
 
 	private func entryButton(_ entry: MedicationHistoryDoseWarningService.Dose, review: Review, showOffset: Bool) -> some View {
-		let quantity = entry.amount.flatMap { displayAmount($0, unit: entry.unit) }
+		let dose = entry.amount.flatMap { amount in entry.unit.map { ANDoseConcept(amount: amount, unit: $0) } }
+		let mapping = demoMode.isEnabled ? nil : review.recordedMappings[entry.id]
+		let quantity = dose.flatMap { FriendlyDoseConversionService.text(for: $0, mode: mode, using: mapping) }
+			?? entry.amount.flatMap { displayAmount($0, unit: entry.unit) }
+		let equivalent = dose.flatMap {
+			FriendlyDoseConversionService.text(for: $0, mode: mode == .friendly ? .measured : .friendly, using: mapping)
+		}
 		// The preceding dose can be outside the rolling window when the saved interval exceeds 24 hours.
 		let inWindow = entry.date > SavedDoseLimits.windowStart(endingAt: review.dose.date)
 		let checksUnit = entry.id == review.dose.id && review.warning.singleDose != nil ||
@@ -181,6 +190,11 @@ struct HistoryDoseWarningView: View {
 					Text(quantity ?? String(localized: "No usable amount recorded"))
 						.font(.customFont(fontFamily, style: .subheadline))
 						.foregroundStyle(Color.secondary)
+					if let equivalent {
+						Text("Equivalent dose: \(equivalent)")
+							.font(.customFont(fontFamily, style: .footnote))
+							.foregroundStyle(Color.secondary)
+					}
 					if checksUnit, let expectedUnit = review.warning.unit, let unit = entry.unit, unit != expectedUnit {
 						Text("Different unit from saved limit")
 							.font(.customFont(fontFamily, style: .footnote))
@@ -202,7 +216,9 @@ struct HistoryDoseWarningView: View {
 	}
 
 	@ViewBuilder
-	private func quantityFinding(_ finding: MedicationHistoryDoseWarningService.QuantityFinding, maximum: Double?, unit: ANUnitConcept?, rolling: Bool) -> some View {
+	private func quantityFinding(_ finding: MedicationHistoryDoseWarningService.QuantityFinding,
+		maximum: Double?, review: Review, rolling: Bool) -> some View {
+		let unit = review.warning.unit
 		let limit = maximum.flatMap { amount in
 			amount.isFinite && amount > 0 ? displayAmount(amount, unit: unit) : nil
 		}
@@ -235,6 +251,30 @@ struct HistoryDoseWarningView: View {
 		if let limit {
 			comparison("Saved limit", value: limit)
 		}
+		if let maximum, let unit, !demoMode.isEnabled,
+			let equivalent = measuredComparison(maximum: maximum, unit: unit, review: review, rolling: rolling) {
+			comparison(rolling ? "Measured equivalent of logged total" : "Measured equivalent of logged dose", value: equivalent.logged)
+			comparison("Measured equivalent of current saved limit", value: equivalent.limit)
+		}
+	}
+
+	private func measuredComparison(maximum: Double, unit: ANUnitConcept, review: Review, rolling: Bool)
+		-> (logged: String, limit: String)? {
+		let entries = rolling ? review.rollingEntries : [review.dose]
+		guard entries.contains(where: { review.recordedMappings[$0.id] != nil }),
+			let mapping = review.limitMapping,
+			let limit = FriendlyDoseConversionService.measuredBaseDose(for: .init(amount: maximum, unit: unit),
+				using: mapping) else { return nil }
+		var sum = 0.0
+		for entry in entries {
+			guard let amount = entry.compatibleAmount(in: unit),
+				let measured = FriendlyDoseConversionService.measuredBaseDose(for: .init(amount: amount, unit: unit),
+					using: review.recordedMappings[entry.id]), measured.unit == limit.unit else { return nil }
+			sum += measured.amount
+		}
+		guard sum.isFinite, sum > 0 else { return nil }
+		let group = RecordedDoseGroup.measured(limit.unit)
+		return (group.text(for: sum), group.text(for: limit.amount))
 	}
 
 	private func reviewNote(_ message: LocalizedStringKey) -> some View {

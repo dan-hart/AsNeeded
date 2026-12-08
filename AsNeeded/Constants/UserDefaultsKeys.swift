@@ -53,6 +53,9 @@ public enum UserDefaultsKeys {
 
 	/// Visibility of the per-medication totals in All medications history.
 	static let historyShowsDailyTotals = "historyShowsDailyTotals"
+	static let historyDoseDisplayMode = "historyDoseDisplayMode"
+	static let trendsDoseDisplayMode = "trendsDoseDisplayMode"
+	static let detailDoseDisplayMode = "detailDoseDisplayMode"
 	static let defaultHistoryShowsDailyTotals = false
 
     /// Whether to hide support banners

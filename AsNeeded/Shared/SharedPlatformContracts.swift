@@ -42,5 +42,16 @@ enum SharedPlatformContracts {
 		static let quantityConsumed = "quantityConsumed"
 		static let eventID = "eventID"
 		static let date = "date"
+		static let friendlyDoseConversion = "friendlyDoseConversion"
+		static let friendlyStoredUnit = "friendlyStoredUnit"
+		static let friendlyHasDefault = "friendlyHasDefault"
+		static let doseSaveStatus = "doseSaveStatus"
+		static let expectsDoseSaveStatus = "expectsDoseSaveStatus"
+
+		enum DoseSaveStatus: String {
+			case saved
+			case conversionChanged
+			case failed
+		}
 	}
 }

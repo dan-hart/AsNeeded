@@ -4,8 +4,12 @@ import SFSafeSymbols
 import SwiftUI
 import WidgetKit
 
-private func widgetQuantity(_ amount: Double, unit: ANUnitConcept?) -> String {
-	unit?.localizedCompactAmount(for: amount) ?? amount.formatted(.number.precision(.fractionLength(0...2)))
+private func widgetQuantity(_ amount: Double, unit: ANUnitConcept?, conversion: ANFriendlyDoseConversion? = nil) -> String {
+	if let conversion, let unit,
+		let value = FriendlyDoseConversionService.text(for: .init(amount: amount, unit: unit), mode: .friendly, using: conversion) {
+		return value
+	}
+	return unit?.localizedCompactAmount(for: amount) ?? amount.formatted(.number.precision(.fractionLength(0...2)))
 }
 
 struct MedicationExperienceView: View {
@@ -106,7 +110,7 @@ struct WidgetMedicationFacts: View {
 			} else if medication.timingUnknown {
 				Text("Review timing in app")
 			} else if let supply = medication.supply {
-				Text("\(String(localized: "Remaining")): \(widgetQuantity(supply, unit: medication.supplyUnit))")
+				Text("\(String(localized: "Remaining")): \(widgetQuantity(supply, unit: medication.supplyUnit, conversion: medication.supplyConversion))")
 			}
 			if !compact, let refill = medication.refillDate {
 				Text("Refill \(refill, style: .date)")
@@ -158,11 +162,11 @@ struct UsageExperienceView: View {
 				Text("7 complete days · ending yesterday")
 					.font(.customFont(fontFamily, style: .caption2)).foregroundStyle(.secondary)
 				if usage.quantitiesComplete {
-					Text("\(String(localized: "Logged")): \(widgetQuantity(usage.total, unit: usage.unit))")
+					Text("\(String(localized: "Logged")): \(widgetQuantity(usage.total, unit: usage.unit, conversion: usage.doseConversion))")
 						.font(.customFont(fontFamily, style: family == .systemSmall ? .headline : .title2, weight: .semibold))
-					if !typeSize.isAccessibilitySize { WidgetUsageBars(days: usage.days, unit: usage.unit, showLabels: family != .systemSmall) }
+					if !typeSize.isAccessibilitySize { WidgetUsageBars(days: usage.days, unit: usage.unit, conversion: usage.doseConversion, showLabels: family != .systemSmall) }
 					if family == .systemLarge, let previous = usage.previousTotal {
-						Text("Previous 7 days: \(widgetQuantity(previous, unit: usage.unit))")
+						Text("Previous 7 days: \(widgetQuantity(previous, unit: usage.unit, conversion: usage.doseConversion))")
 							.font(.customFont(fontFamily, style: .caption)).foregroundStyle(.secondary)
 					}
 				} else if usage.count > 0 {
@@ -187,13 +191,14 @@ struct UsageExperienceView: View {
 struct WidgetUsageBars: View {
 	let days: [WidgetExperienceProjection.Day]
 	let unit: ANUnitConcept?
+	let conversion: ANFriendlyDoseConversion?
 	let showLabels: Bool
 	@Environment(\.fontFamily) private var fontFamily
 	var body: some View {
 		GeometryReader { geometry in
 			HStack(alignment: .bottom, spacing: 6) {
 				ForEach(days) { day in
-					let quantity = widgetQuantity(day.quantity, unit: unit)
+					let quantity = widgetQuantity(day.quantity, unit: unit, conversion: conversion)
 					let loggedQuantity = String(localized: "\(String(localized: "Logged")): \(quantity)")
 					VStack(spacing: 4) {
 						Spacer(minLength: 0)

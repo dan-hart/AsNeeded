@@ -7,6 +7,7 @@ import SwiftUI
 import UIKit
 
 struct MedicationDetailView: View {
+	@AppStorage(UserDefaultsKeys.detailDoseDisplayMode) private var doseDisplayMode: DoseDisplayMode = .friendly
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@StateObject private var doseLogSession = LogDoseView.Session()
 	@StateObject private var doseConfirmation = MedicationListViewModel()
@@ -112,6 +113,11 @@ struct MedicationDetailView: View {
 		} message: { Text("Your dose could not be removed. Check History before trying again.") }
         .toolbar {
             toolbarContent
+			if !demoMode.isEnabled, medication.friendlyDoseConversion != nil {
+				ToolbarItem(placement: .topBarTrailing) {
+					DoseDisplayModeMenu(selection: $doseDisplayMode)
+				}
+			}
         }
         .tint(.accent)
         .confirmationDialog("Delete \(medication.demoDisplayName)?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
@@ -539,7 +545,7 @@ struct MedicationDetailView: View {
                 if let quantity = medication.quantity {
                     let supplyValue: String = {
                         if let unit = medication.prescribedUnit {
-                            return demoMode.displayUnit(unit).localizedCompactAmount(for: quantity)
+                            return doseText(quantity, unit: unit)
                         } else {
                             return quantity.formattedAmount
                         }
@@ -586,7 +592,7 @@ struct MedicationDetailView: View {
             }
 
             if let amount = medication.prescribedDoseAmount, let unit = medication.prescribedUnit {
-				Text(demoMode.displayUnit(unit).localizedCompactAmount(for: amount))
+				Text(doseText(amount, unit: unit))
 					.font(.customFont(fontFamily, style: .title, weight: .semibold))
 					.fixedSize(horizontal: false, vertical: true)
             }
@@ -768,9 +774,16 @@ struct MedicationDetailView: View {
 		.tint(isSecondary ? Color(.secondarySystemFill) : medication.displayColor.dynamicFilledButtonBackground)
 	}
 
+	private func doseText(_ amount: Double, unit: ANUnitConcept) -> String {
+		let fallback = demoMode.displayUnit(unit).localizedCompactAmount(for: amount)
+		guard !demoMode.isEnabled else { return fallback }
+		return FriendlyDoseConversionService.text(for: .init(amount: amount, unit: unit), mode: doseDisplayMode,
+			using: medication.friendlyDoseConversion) ?? fallback
+	}
+
 	private func maximumDoseText(_ amount: Double, missingUnit: String) -> String {
 		if let unit = medication.prescribedUnit {
-			return demoMode.displayUnit(unit).localizedCompactAmount(for: amount)
+			return doseText(amount, unit: unit)
 		}
 		return String(localized: "\(amount.formattedAmount) \(missingUnit)")
 	}

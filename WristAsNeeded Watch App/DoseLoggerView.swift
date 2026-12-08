@@ -1,3 +1,4 @@
+import ANModelKit
 import Combine
 import SwiftUI
 import WatchKit
@@ -9,6 +10,9 @@ struct DoseLoggerView: View {
 	@EnvironmentObject var sender: WCSender
 	@Environment(\.dismiss) private var dismiss
 	@State private var selectedUnit: String
+	@State private var conversion: ANFriendlyDoseConversion?
+	@State private var displayMode: DoseDisplayMode = .friendly
+	@State private var needsReview = false
 	@State private var isLogging = false
 	@State private var eventID = UUID()
 	@State private var loggedAt: Date?
@@ -22,7 +26,8 @@ struct DoseLoggerView: View {
 		initialMedication = medication
 		_doseAmount = doseAmount
 		// Use prescribed unit from medication
-		_selectedUnit = State(initialValue: medication.prescribedUnit ?? "dose")
+		_selectedUnit = State(initialValue: medication.friendlyStoredUnit?.rawValue ?? medication.prescribedUnit ?? "dose")
+		_conversion = State(initialValue: medication.friendlyDoseConversion)
 	}
 
 	private var medication: WatchMedication {
@@ -58,20 +63,40 @@ struct DoseLoggerView: View {
 								.font(.caption)
 								.foregroundColor(.secondary)
 							Spacer()
-							if let prescribedAmount = medication.prescribedDoseAmount {
-								Text("Prescribed: \(prescribedAmount, specifier: "%.1f")")
-									.font(.caption2)
-									.foregroundColor(.secondary)
+							if let prescribedAmount = medication.prescribedDoseAmount, medication.friendlyHasDefault != false {
+								Group {
+									if conversion != nil {
+										let quantity = medication.doseText(prescribedAmount, unit: medication.prescribedUnit ?? selectedUnit)
+										Text("Prescribed: \(quantity)")
+									} else {
+										Text("Prescribed: \(prescribedAmount, specifier: "%.1f")")
+									}
+								}
+								.font(.caption2)
+								.foregroundColor(.secondary)
 							}
 						}
 
-						Text(doseAmount.formatted(.number.precision(.fractionLength(0...3))))
+						if let conversion {
+							Picker("Dose units", selection: $displayMode) {
+								ForEach(DoseDisplayMode.allCases, id: \.self) { mode in
+									Text(mode.title).tag(mode)
+								}
+							}
+							if let stored = ANUnitConcept(rawValue: selectedUnit),
+								let equivalent = FriendlyDoseConversionService.text(for: .init(amount: doseAmount, unit: stored),
+									mode: displayMode == .friendly ? .measured : .friendly, using: conversion) {
+								Text(equivalent).font(.caption2).foregroundStyle(.secondary)
+							}
+						}
+
+						Text(formattedDose)
 							.font(.title2)
 							.fontWeight(.semibold)
 							.frame(maxWidth: .infinity)
 						HStack {
 							Button {
-								doseAmount = max(0.25, doseAmount - 0.25)
+								stepDose(by: -0.25)
 								WKInterfaceDevice.current().play(.click)
 							} label: {
 								Image(systemName: "minus")
@@ -85,7 +110,7 @@ struct DoseLoggerView: View {
 							Spacer()
 
 							Button {
-								doseAmount += 0.25
+								stepDose(by: 0.25)
 								WKInterfaceDevice.current().play(.click)
 							} label: {
 								Image(systemName: "plus")
@@ -104,7 +129,9 @@ struct DoseLoggerView: View {
 
 					// Unit selector - show only if no prescribed unit
 					Group {
-						if medication.prescribedUnit == nil {
+						if conversion != nil {
+							EmptyView()
+						} else if medication.prescribedUnit == nil {
 							VStack(alignment: .leading, spacing: 8) {
 								Text("Unit")
 									.font(.caption)
@@ -160,7 +187,7 @@ struct DoseLoggerView: View {
 					.background(isLogging ? Color.gray : Color.accent)
 					.foregroundStyle(colorScheme == .dark ? .black : .white)
 					.cornerRadius(12)
-					.disabled(isLogging || isQueued)
+					.disabled(isLogging || isQueued || needsReview || (conversion != nil && (!doseAmount.isFinite || doseAmount <= 0)))
 				}
 				.padding()
 			}
@@ -175,7 +202,28 @@ struct DoseLoggerView: View {
 				}
 			}
 		}
-		.onAppear { sender.actionMessage = nil }
+		.onAppear {
+			sender.actionMessage = nil
+			if conversion != nil, initialMedication.friendlyHasDefault == false { doseAmount = 0 }
+		}
+		.onChange(of: medication.friendlyDoseConversion) { _, updated in
+			if needsReview { refreshConversion(updated) }
+		}
+		.onChange(of: medication.friendlyStoredUnit) { _, _ in
+			if needsReview { refreshConversion(medication.friendlyDoseConversion) }
+		}
+		.onChange(of: sender.doseResults[eventID]) { _, result in
+			guard let result else { return }
+			sender.consumeDoseResult(eventID)
+			if result == .saved {
+				WKInterfaceDevice.current().play(.success)
+				dismiss()
+			} else if result == .conversionChanged {
+				reviewChangedConversion()
+			} else {
+				isQueued = false
+			}
+		}
 		.onReceive(eligibilityTimer) { now = $0 }
 	}
 
@@ -184,14 +232,9 @@ struct DoseLoggerView: View {
 		isLogging = true
 
 		if loggedAt == nil { loggedAt = Date() }
-		let eventData: [String: Any] = [
-			SharedPlatformContracts.WatchMessage.eventID: eventID.uuidString,
-			SharedPlatformContracts.WatchMessage.date: loggedAt ?? Date(),
-			SharedPlatformContracts.WatchMessage.medicationId: medication.id.uuidString,
-			SharedPlatformContracts.WatchMessage.doseAmount: doseAmount,
-			SharedPlatformContracts.WatchMessage.doseUnit: selectedUnit,
-			SharedPlatformContracts.WatchMessage.quantityConsumed: doseAmount,
-		]
+		var eventData = medication.dosePayload(amount: doseAmount, unit: selectedUnit, conversion: conversion)
+		eventData[SharedPlatformContracts.WatchMessage.eventID] = eventID.uuidString
+		eventData[SharedPlatformContracts.WatchMessage.date] = loggedAt ?? Date()
 
 		Task {
 			let outcome = await sender.sendAction(key: SharedPlatformContracts.WatchMessage.logDose, value: eventData)
@@ -202,10 +245,49 @@ struct DoseLoggerView: View {
 				dismiss()
 			case .queued:
 				isQueued = true
+			case .conversionChanged:
+				reviewChangedConversion()
 			case .failed:
 				break
 			}
 		}
+	}
+
+	private var formattedDose: String {
+		if let conversion, let unit = ANUnitConcept(rawValue: selectedUnit),
+			let text = FriendlyDoseConversionService.text(for: .init(amount: doseAmount, unit: unit), mode: displayMode, using: conversion) {
+			return text
+		}
+		return doseAmount.formatted(.number.precision(.fractionLength(0...3)))
+	}
+
+	private func stepDose(by delta: Double) {
+		if let conversion, let unit = ANUnitConcept(rawValue: selectedUnit) {
+			// Use friendly steps, expressing the same resulting dose in either display mode.
+			let current = FriendlyDoseConversionService.amount(for: .init(amount: doseAmount, unit: unit), mode: .friendly, using: conversion) ?? 0
+			doseAmount = FriendlyDoseConversionService.dose(max(0.25, current + delta), mode: .friendly,
+				using: conversion, storedUnit: unit)?.amount ?? doseAmount
+		} else {
+			doseAmount = delta < 0 ? max(0.25, doseAmount + delta) : doseAmount + delta
+		}
+	}
+
+	private func reviewChangedConversion() {
+		isQueued = false
+		needsReview = true
+		eventID = UUID()
+		loggedAt = nil
+		if medication.friendlyDoseConversion != conversion ||
+			medication.friendlyStoredUnit?.rawValue != selectedUnit {
+			refreshConversion(medication.friendlyDoseConversion)
+		}
+	}
+
+	private func refreshConversion(_ updated: ANFriendlyDoseConversion?) {
+		conversion = updated
+		selectedUnit = medication.friendlyStoredUnit?.rawValue ?? medication.prescribedUnit ?? "dose"
+		doseAmount = medication.friendlyHasDefault == false ? 0 : medication.prescribedDoseAmount ?? 0
+		needsReview = false
 	}
 
 	private var nextDoseLabel: String {

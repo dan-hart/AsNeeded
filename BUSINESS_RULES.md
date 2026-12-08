@@ -24,6 +24,14 @@ Changing a medication’s effective stock unit or turning stock tracking on or o
 
 Implementation: [DataStore](AsNeeded/Services/Persistence/DataStore.swift), [transactions](AsNeeded/Services/Persistence/MedicationPersistenceTransactions.swift), [confirmation owner](AsNeeded/Features/Medication/ViewModels/MedicationListViewModel.swift). Tests: [atomic persistence](AsNeededTests/AtomicPersistenceTests.swift), [Undo races](AsNeededTests/QuickLogUndoRaceTests.swift), [confirmations](AsNeededTests/DoseConfirmationTests.swift).
 
+## Friendly dose units
+
+A medication can have one optional conversion, such as one pill equaling 500 mg. The user defines it. The app only scales within explicitly supported measured units or through a confirmed relationship with that medication's tracked unit. Logging uses the existing tracked unit for stock and guidance and saves the applicable conversion with the event. Changes to a conversion apply to new logs. Older records without a snapshot retain their original units. Recall, review, and display changes leave the stored dose intact.
+
+History, Trends, and Medication Detail remember their own dose display choice. Totals keep incompatible quantities separate. Friendly totals distinguish strengths, and measured totals can combine equivalent amounts within the same dimension. The app uses the original flows when a medication and its records have no friendly unit.
+
+Implementation [conversion service](AsNeeded/Services/FriendlyDoseConversionService.swift) and [persistence](AsNeeded/Services/Persistence/MedicationPersistenceTransactions.swift). Tests [conversion and legacy behavior](AsNeededTests/FriendlyDoseConversionTests.swift), [History](AsNeededTests/MedicationHistoryViewModelTests.swift), and [Trends](AsNeededTests/MedicationTrendsViewModelTests.swift).
+
 ## Now and backdated entries
 
 <a id="dose-004"></a>

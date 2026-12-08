@@ -47,6 +47,40 @@ struct MedicationTrendsViewModelTests {
 		#expect(MedicationTrendsViewModel.chartPoint(at: end, in: data, calendar: calendar)?.total == 2)
 	}
 
+	@Test func conversionSeriesKeepDaysAndEntryCountsAcrossModes() async throws {
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = .gmt
+		let today = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000))
+		let yesterday = today.addingTimeInterval(-86_400)
+		let previousDay = yesterday.addingTimeInterval(-86_400)
+		let range = try #require(TrendsDateRange(start: previousDay, end: yesterday, calendar: calendar, now: today))
+		let old = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 500,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let current = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 250,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let medication = createTestMedication()
+		let store = DataStore(testIdentifier: "Trends-Series-\(UUID())")
+		try await store.addMedication(medication)
+		try await store.addEvent(.init(eventType: .doseTaken, medication: medication,
+			dose: .init(amount: 1, unit: .tablet), date: previousDay, friendlyDoseConversion: old))
+		try await store.addEvent(.init(eventType: .doseTaken, medication: medication,
+			dose: .init(amount: 1, unit: .tablet), date: yesterday, friendlyDoseConversion: current))
+		try await store.addEvent(createTestEvent(medication: medication, date: yesterday, amount: 1, unit: .capsule))
+		try await store.addEvent(createTestEvent(medication: medication, date: today, amount: 8, unit: .tablet))
+		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, selectedMedicationID: medication.id,
+			calendar: { calendar }, now: { today })
+		let friendly = model.doseSeries(in: range, mode: .friendly)
+		let measured = model.doseSeries(in: range, mode: .measured)
+		#expect(friendly.count == 3)
+		#expect(friendly.reduce(0) { $0 + $1.entryCount } == 3)
+		#expect(measured.reduce(0) { $0 + $1.entryCount } == 3)
+		for series in friendly + measured {
+			#expect(series.totals.map(\.day) == [previousDay, yesterday])
+		}
+		#expect(measured.first { $0.group == .measured(.milligram) }?.totals.map(\.total) == [500, 250])
+		#expect(measured.first { $0.group == .original(.capsule) }?.totals.map(\.total) == [0, 1])
+	}
+
 	private let preferences: IsolatedTestPreferences
 	private var defaults: UserDefaults { preferences.defaults }
 

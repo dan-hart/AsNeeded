@@ -69,7 +69,12 @@ struct MedicationStatusSummaryService {
 			dailyText = self.dailyText(from: assessment, unit: displayUnit ?? proposedDose.unit)
 		} else {
 			dailyText = (medication.maximumDailyDoseAmount ?? profile.maxDailyAmount).map { maximum in
-				let quantity = medication.prescribedUnit.map { (displayUnit ?? $0).localizedCompactAmount(for: maximum, locale: locale) }
+				let quantity = medication.prescribedUnit.map { unit in
+					let mapped = displayUnit == nil ? FriendlyDoseConversionService.text(
+						for: .init(amount: maximum, unit: unit), mode: .friendly,
+						using: medication.friendlyDoseConversion, locale: locale) : nil
+					return mapped ?? (displayUnit ?? unit).localizedCompactAmount(for: maximum, locale: locale)
+				}
 					?? String(localized: "\(maximum.formattedAmount(locale: locale)) \(String(localized: "(unit missing)"))")
 				return String(localized: "Saved rolling 24-hour maximum: \(quantity)")
 			}

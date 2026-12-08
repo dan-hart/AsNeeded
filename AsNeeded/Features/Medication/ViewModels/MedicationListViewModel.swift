@@ -254,8 +254,10 @@ final class MedicationListViewModel: ObservableObject {
         return false
     }
 
-    func quickLog(medication: ANMedicationConcept) async -> Bool {
-		guard let medication = dataStore.medications.first(where: { $0.id == medication.id && !$0.isArchived }) else {
+    func quickLog(medication displayedMedication: ANMedicationConcept) async -> Bool {
+		guard let medication = dataStore.medications.first(where: { $0.id == displayedMedication.id && !$0.isArchived }),
+			displayedMedication.friendlyDoseConversion == medication.friendlyDoseConversion,
+			QuickLogHintPolicy.canQuickLog(medication) else {
 			logger.warning("Skipped quick log for a medication that is no longer available")
 			return false
 		}
@@ -276,12 +278,14 @@ final class MedicationListViewModel: ObservableObject {
 
         let eventCountBefore = dataStore.events.count
 
+        let mapping = FriendlyDoseConversionService.compatibleMapping(medication.friendlyDoseConversion, for: dose)
         let event = ANEventConcept(
             eventType: .doseTaken,
             medication: medication,
             dose: dose,
             date: loggedAt,
-            note: nil
+            note: nil,
+            friendlyDoseConversion: mapping
         )
 
         logger.logDoseOperation(
@@ -301,7 +305,7 @@ final class MedicationListViewModel: ObservableObject {
             let feedback = feedbackService.feedback(
                 medication: medication,
                 dose: dose,
-                loggedEvent: event,
+                loggedEvent: dataStore.events.first(where: { $0.id == event.id }) ?? event,
                 assessment: assessment,
 				nextDoseDate: guidanceService.nextEligibleDate(
 					for: medication,
@@ -376,7 +380,7 @@ final class MedicationListViewModel: ObservableObject {
 			profile: safetyProfileStore.profile(for: med.id)
 		)
 		let feedback = feedbackService.feedback(
-			medication: med, dose: dose, loggedEvent: event, assessment: assessment,
+			medication: med, dose: dose, loggedEvent: dataStore.events.first(where: { $0.id == event.id }) ?? event, assessment: assessment,
 			nextDoseDate: guidanceService.nextEligibleDate(for: med, at: now, events: dataStore.events, profile: safetyProfileStore.profile(for: med.id)),
 			at: now, isBackdated: isBackdated
 		)

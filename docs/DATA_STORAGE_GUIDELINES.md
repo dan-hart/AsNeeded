@@ -1,5 +1,9 @@
 # Data Storage Guidelines
 
+## Friendly dose conversion metadata
+
+The medication mapping and record-time event snapshot are optional fields in the existing ANModelKit records. The databases, containers, dose quantities, and stock units use the existing paths and formats. Records with no metadata decode on launch without a rewrite or backfill. Backups and JSON exports preserve valid snapshots and mappings, with custom labels scrubbed in name-redacted exports. Older readers can read the recorded dose fields and may omit the new metadata if they re-export the records. Verify an upgrade, two restarts, and a restore using synthetic fixtures before release.
+
 ## Overview
 
 This document establishes mandatory guidelines for managing data storage in AsNeeded to prevent data loss incidents. These guidelines were created in response to a critical data loss bug discovered in October 2025 that affected all users.

@@ -45,6 +45,9 @@
 		A12900000000000000000002 /* Localizable.xcstrings in Widget Resources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000001 /* Localizable.xcstrings */; };
 		A12900000000000000000003 /* Localizable.xcstrings in Watch Resources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000001 /* Localizable.xcstrings */; };
 		A12900000000000000000005 /* ANUnitConcept+Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000004 /* ANUnitConcept+Localization.swift */; };
+		A12900000000000000000007 /* FriendlyDoseConversionService.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000006 /* FriendlyDoseConversionService.swift */; };
+		A12900000000000000000008 /* FriendlyDoseConversionService.swift in Watch Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000006 /* FriendlyDoseConversionService.swift */; };
+		A12900000000000000000009 /* ANModelKit in Watch Frameworks */ = {isa = PBXBuildFile; productRef = A12900000000000000000010 /* ANModelKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -138,6 +141,7 @@
 		A12000000000000000000502 /* LogDoseWidgetIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsNeededWidget/LogDoseWidgetIntent.swift; sourceTree = SOURCE_ROOT; };
 		A12900000000000000000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AsNeeded/Localizable.xcstrings; sourceTree = SOURCE_ROOT; };
 		A12900000000000000000004 /* ANUnitConcept+Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AsNeeded/Extensions/ANUnitConcept+Localization.swift"; sourceTree = SOURCE_ROOT; };
+		A12900000000000000000006 /* FriendlyDoseConversionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsNeeded/Services/FriendlyDoseConversionService.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -189,6 +193,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A12900000000000000000009 /* ANModelKit in Watch Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -313,6 +318,7 @@
 			);
 			name = "WristAsNeeded Watch App";
 			packageProductDependencies = (
+				A12900000000000000000010 /* ANModelKit */,
 			);
 			productName = "WristAsNeeded Watch App";
 			productReference = 524942DA2CA2C9E4004DB0EC /* WristAsNeeded Watch App.app */;
@@ -472,6 +478,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A12900000000000000000007 /* FriendlyDoseConversionService.swift in Widget Sources */,
 				A12900000000000000000005 /* ANUnitConcept+Localization.swift in Sources */,
 				A12000000000000000000001 /* MedicationPersistenceTransactions.swift in Sources */,
 				A12000000000000000000405 /* View+NoTruncate.swift in Sources */,
@@ -494,6 +501,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A12900000000000000000008 /* FriendlyDoseConversionService.swift in Watch Sources */,
 				A13000000000000000000003 /* SharedPlatformContracts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1040,7 +1048,7 @@
 			repositoryURL = "https://github.com/dan-hart/ANModelKit";
 			requirement = {
 				kind = revision;
-				revision = 674c704aed2fb5f37a2440a326e74a13d74e13c0;
+				revision = a1967f3b06dbbc1826779bf9066c0d238ad33c52;
 			};
 		};
 		52BD23CD2E6C87FC00985CD3 /* XCRemoteSwiftPackageReference "SwiftRxNorm" */ = {
@@ -1124,6 +1132,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = DHFLATUI00000000000000001 /* XCRemoteSwiftPackageReference "DHFlatUIColors" */;
 			productName = DHFlatUIColors;
+		};
+		A12900000000000000000010 /* ANModelKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 52BD23CA2E6C87CF00985CD3 /* XCRemoteSwiftPackageReference "ANModelKit" */;
+			productName = ANModelKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

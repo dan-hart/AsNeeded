@@ -43,8 +43,19 @@ struct MedicationPersistenceSnapshot: Codable, Sendable {
 			guard existing.medication?.id == medicationID, existing.dose == dose, existing.eventType == .doseTaken else { throw PersistenceTransactionError.invalidDose }
 			return
 		}
+		let medication = medications[index]
 		var event = supplied
-		event.medication = medications[index]
+		if let suppliedMapping = supplied.friendlyDoseConversion {
+			guard suppliedMapping == medication.friendlyDoseConversion,
+				FriendlyDoseConversionService.storageUnit(for: suppliedMapping, prescribedUnit: medication.prescribedUnit,
+					tracksUnspecifiedStock: medication.quantity != nil || medication.initialQuantity != nil) == dose.unit else {
+				throw PersistenceTransactionError.conversionChanged
+			}
+		} else if let mapping = medication.friendlyDoseConversion,
+			FriendlyDoseConversionService.supports(dose.unit, using: mapping) {
+			event.friendlyDoseConversion = mapping
+		}
+		event.medication = medication
 		if let quantity = medications[index].quantity {
 			medications[index].quantity = quantity - stockAmount(dose, medication: medications[index])
 		}
@@ -113,6 +124,7 @@ enum PersistenceTransactionError: LocalizedError {
 	case busy
 	case recoveryRequired
 	case invalidDose
+	case conversionChanged
 	case recordUnavailable
 
 	var errorDescription: String? {
@@ -121,6 +133,7 @@ enum PersistenceTransactionError: LocalizedError {
 		case .busy: String(localized: "Another save is finishing. Please try again.")
 		case .recoveryRequired: String(localized: "Open AsNeeded to finish recovering the previous save before making more changes.")
 		case .invalidDose: String(localized: "Check the medication, dose amount, and unit, then try again.")
+		case .conversionChanged: String(localized: "The dose conversion changed. Review the amount before saving.")
 		case .recordUnavailable: String(localized: "This record is no longer available. Review your history.")
 		}
 	}

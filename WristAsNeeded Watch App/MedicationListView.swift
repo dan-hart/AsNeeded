@@ -79,7 +79,7 @@ struct MedicationListView: View {
 									if let prescribedDoseAmount = medication.prescribedDoseAmount,
 									   let prescribedUnit = medication.prescribedUnit
 									{
-										Text(verbatim: "| " + WatchMedication.localizedAmount(prescribedDoseAmount, unit: prescribedUnit))
+										Text(verbatim: "| " + medication.doseText(prescribedDoseAmount, unit: prescribedUnit))
 											.font(.caption)
 											.foregroundColor(.secondary)
 									}
@@ -102,7 +102,7 @@ struct MedicationListView: View {
 									if let amount = medication.prescribedDoseAmount,
 									   let unit = medication.prescribedUnit
 									{
-										Text(verbatim: "(" + WatchMedication.localizedAmount(amount, unit: unit) + ")")
+										Text(verbatim: "(" + medication.doseText(amount, unit: unit) + ")")
 											.font(.caption)
 									}
 							}
@@ -113,8 +113,8 @@ struct MedicationListView: View {
 							.cornerRadius(12)
 						}
 						.buttonStyle(.plain)
-						.accessibilityLabel(medication.quickLogAccessibilityLabel)
-						.disabled(sender.isSendingAction)
+						.accessibilityLabel(medication.friendlyQuickLogAccessibilityLabel)
+						.disabled(sender.isSendingAction || medication.friendlyHasDefault == false)
 
 						Spacer()
 					}
@@ -155,15 +155,7 @@ struct MedicationListView: View {
 	}
 
 	private func logQuickDoseForMedication(_ medication: WatchMedication) {
-		let doseAmount = medication.prescribedDoseAmount ?? 1.0
-		let doseUnit = medication.prescribedUnit ?? "dose"
-
-		let eventData: [String: Any] = [
-			SharedPlatformContracts.WatchMessage.medicationId: medication.id.uuidString,
-			SharedPlatformContracts.WatchMessage.doseAmount: doseAmount,
-			SharedPlatformContracts.WatchMessage.doseUnit: doseUnit,
-			SharedPlatformContracts.WatchMessage.quantityConsumed: doseAmount,
-		]
+		let eventData = medication.quickDosePayload
 
 		Task { await sender.sendAction(key: SharedPlatformContracts.WatchMessage.logDose, value: eventData) }
 	}
@@ -263,7 +255,7 @@ struct MedicationRowView: View {
 					if let prescribedDoseAmount = medication.prescribedDoseAmount,
 					   let prescribedUnit = medication.prescribedUnit
 					{
-						Text(WatchMedication.localizedAmount(prescribedDoseAmount, unit: prescribedUnit))
+						Text(medication.doseText(prescribedDoseAmount, unit: prescribedUnit))
 							.font(.caption)
 							.foregroundColor(.secondary)
 					}
@@ -283,22 +275,14 @@ struct MedicationRowView: View {
 					.frame(minWidth: 44, minHeight: 44)
 			}
 			.buttonStyle(.plain)
-			.accessibilityLabel(medication.quickLogAccessibilityLabel)
-			.disabled(sender.isSendingAction)
+			.accessibilityLabel(medication.friendlyQuickLogAccessibilityLabel)
+			.disabled(sender.isSendingAction || medication.friendlyHasDefault == false)
 		}
 		.padding(.vertical, 2)
 	}
 
 	private func logQuickDose() {
-		let doseAmount = medication.prescribedDoseAmount ?? 1.0
-		let doseUnit = medication.prescribedUnit ?? "dose"
-
-		let eventData: [String: Any] = [
-			SharedPlatformContracts.WatchMessage.medicationId: medication.id.uuidString,
-			SharedPlatformContracts.WatchMessage.doseAmount: doseAmount,
-			SharedPlatformContracts.WatchMessage.doseUnit: doseUnit,
-			SharedPlatformContracts.WatchMessage.quantityConsumed: doseAmount,
-		]
+		let eventData = medication.quickDosePayload
 
 		Task { await sender.sendAction(key: SharedPlatformContracts.WatchMessage.logDose, value: eventData) }
 	}

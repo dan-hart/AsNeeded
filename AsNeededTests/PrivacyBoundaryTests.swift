@@ -81,9 +81,14 @@ struct PrivacyBoundaryTests {
 		let nickname = "SyntheticPrivateNickname"
 		let note = "SyntheticPrivateDoseNote"
 		let search = "SyntheticPrivateLookup"
-		let medication = ANMedicationConcept(clinicalName: name, nickname: nickname)
+		let singular = "SyntheticPrivateUnit"
+		let plural = "SyntheticPluralUnit"
+		let conversion = try #require(ANFriendlyDoseConversion(friendlyUnit: .custom, customSingular: singular,
+			customPlural: plural, measuredAmount: 500, measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let medication = ANMedicationConcept(clinicalName: name, nickname: nickname, friendlyDoseConversion: conversion)
 		let event = ANEventConcept(eventType: .doseTaken, medication: medication,
-			dose: ANDoseConcept(amount: 1, unit: .tablet), date: Date(timeIntervalSince1970: 1_700_000_000), note: note)
+			dose: ANDoseConcept(amount: 1, unit: .tablet), date: Date(timeIntervalSince1970: 1_700_000_000), note: note,
+			friendlyDoseConversion: conversion)
 		try await store.addMedication(medication)
 		try await store.addEvent(event, shouldRecordForReview: false)
 		preferences.defaults.set([search], forKey: UserDefaultsKeys.recentMedicationSearches)
@@ -92,7 +97,7 @@ struct PrivacyBoundaryTests {
 		let redacted = try await store.exportDataAsJSON(redactNames: true, redactNotes: true, includeSettings: true)
 		let originalText = String(decoding: original, as: UTF8.self)
 		let redactedText = String(decoding: redacted, as: UTF8.self)
-		for sentinel in [name, nickname, note, search] {
+		for sentinel in [name, nickname, note, search, singular, plural] {
 			#expect(originalText.contains(sentinel))
 			#expect(!redactedText.contains(sentinel))
 		}
@@ -102,5 +107,8 @@ struct PrivacyBoundaryTests {
 		#expect(export.medications.count == 1)
 		#expect(export.events.count == 1)
 		#expect(export.events.first?.dose?.amount == 1)
+		#expect(try decoder.decode(DataExport.self, from: original).events.first?.friendlyDoseConversion == conversion)
+		#expect(export.events.first?.friendlyDoseConversion?.measuredAmount == 500)
+		#expect(export.events.first?.medication?.friendlyDoseConversion?.customSingular != singular)
 	}
 }

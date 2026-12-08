@@ -250,7 +250,7 @@ struct MedicationListView: View {
 			pendingPickerMedication = nil
 			logDoseSearchQuery = ""
 			showLogDosePicker = true
-		}, onQuickLog: medication.map { medication in {
+		}, onQuickLog: medication.flatMap { QuickLogHintPolicy.canQuickLog($0) ? $0 : nil }.map { medication in {
 			guard floatingQuickLogMedication?.id == medication.id else { return false }
 			return await quickLog(medication)
 		} })
@@ -348,9 +348,9 @@ struct MedicationListView: View {
                                 viewModel.logMedication = med
                             },
 							onOpen: { navigationPath.append(med) },
-                            onQuickLog: {
+                            onQuickLog: QuickLogHintPolicy.canQuickLog(med) ? {
                                 await quickLog(med)
-                            },
+                            } : nil,
                             onQuickLogSuccess: { AppTips.didQuickLog() },
                             onAppearanceChanged: { newColorHex, newSymbol in
                                 Task {

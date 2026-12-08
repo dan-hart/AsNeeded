@@ -29,6 +29,7 @@ struct MedicationHistoryView: View {
 		var changedSubtotals: Set<MedicationHistoryViewModel.SubtotalID> = []
 	}
 
+	@AppStorage(UserDefaultsKeys.historyDoseDisplayMode) private var doseDisplayMode: DoseDisplayMode = .friendly
 	@AppStorage(UserDefaultsKeys.historyShowsDailyTotals) private var showDailyTotals = UserDefaultsKeys.defaultHistoryShowsDailyTotals
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@State private var showSupportPage = false
@@ -203,7 +204,7 @@ struct MedicationHistoryView: View {
 		let medication = event.medication.map { viewModel.currentMedication(for: $0) }
 		let reflection = DoseReflectionCodec.reflection(from: event.note)
 		let note = reflection?.note
-		let doseText = event.dose.map { demoMode.displayUnit($0.unit).localizedCompactAmount(for: $0.amount) }
+		let doseText = presentedDose(for: event)
 		let highlights = reflectionHighlights(for: reflection, historicalMedication: event.medication)
 		let tint = viewModel.isShowingAllMedications ? Color.accent : (medication?.displayColor ?? .accent)
 		let isSavedEntry = feedback?.target == .entry(event.id)
@@ -368,9 +369,46 @@ struct MedicationHistoryView: View {
 			.accessibilityHidden(true)
 	}
 
+	private func makeWarningReview(_ warning: MedicationHistoryDoseWarningService.Warning, for event: ANEventConcept)
+		-> HistoryDoseWarningView.Review {
+		let medication = event.medication.map { viewModel.currentMedication(for: $0) }
+		let rolling = warning.rolling == nil ? [] : viewModel.rollingWarningEntries(for: event)
+		var ids = Set(rolling.map(\.id))
+		ids.insert(event.id)
+		if let previous = warning.spacing?.previous { ids.insert(previous.id) }
+		let mappings = viewModel.events.reduce(into: [UUID: ANFriendlyDoseConversion]()) { result, record in
+			guard ids.contains(record.id) else { return }
+			result[record.id] = RecordedDoseGroup.usableMapping(for: record)
+		}
+		return .init(warning: warning, dose: .init(event), medicationName: medication?.demoDisplayName,
+			rollingEntries: rolling, recordedMappings: mappings, limitMapping: medication?.friendlyDoseConversion)
+	}
+
+	private func presentedDose(for event: ANEventConcept) -> String? {
+		guard let dose = event.dose else { return nil }
+		if !demoMode.isEnabled, let text = FriendlyDoseConversionService.text(for: dose, mode: doseDisplayMode,
+			using: event.friendlyDoseConversion) { return text }
+		return demoMode.displayUnit(dose.unit).localizedCompactAmount(for: dose.amount)
+	}
+
+	private func formattedSubtotal(_ total: MedicationHistoryViewModel.Day.MedicationTotal) -> String {
+		guard total.hasConversion, !demoMode.isEnabled else {
+			return total.amounts.sorted { $0.key.rawValue < $1.key.rawValue }
+				.map { unit, amount in
+					let unit = demoMode.displayUnit(unit)
+					return RecordedDoseGroup.original(unit).text(for: amount)
+				}
+				.formatted(.list(type: .and))
+		}
+		return total.presentedAmounts(in: doseDisplayMode)
+			.map { $0.key.text(for: $0.value, includesStrength: true) }
+			.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+			.formatted(.list(type: .and))
+	}
+
 	private func dailyTotalsRow(for group: MedicationHistoryViewModel.Day) -> some View {
 		let rows = group.medicationTotals.map { total in
-			(medication: viewModel.currentMedication(for: total.medication), amounts: total.amounts)
+			(medication: viewModel.currentMedication(for: total.medication), total: total)
 		}.sorted { lhs, rhs in
 			switch lhs.medication.demoDisplayName.localizedStandardCompare(rhs.medication.demoDisplayName) {
 			case .orderedSame: lhs.medication.id.uuidString < rhs.medication.id.uuidString
@@ -388,22 +426,13 @@ struct MedicationHistoryView: View {
 			ForEach(rows, id: \.medication.id) { row in
 				let subtotal = MedicationHistoryViewModel.SubtotalID(day: group.day, medicationID: row.medication.id)
 				let changed = feedback?.changedSubtotals.contains(subtotal) == true
-				dailyTotal(for: row.medication, amounts: row.amounts, changed: changed)
+				dailyTotal(for: row.medication, total: formattedSubtotal(row.total), changed: changed)
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 
-	private func dailyTotal(for medication: ANMedicationConcept, amounts: [ANUnitConcept: Double], changed: Bool) -> some View {
-		let total = amounts.sorted { $0.key.rawValue < $1.key.rawValue }
-			.map { unit, amount in
-				if amount < 0.005 {
-					return String(localized: "<\(demoMode.displayUnit(unit).localizedCompactAmount(for: 0.01))",
-						comment: "A positive dose below the smallest amount shown in the compact unit format.")
-				}
-				return demoMode.displayUnit(unit).localizedCompactAmount(for: amount)
-			}
-			.formatted(.list(type: .and))
+	private func dailyTotal(for medication: ANMedicationConcept, total: String, changed: Bool) -> some View {
 		let layout = dynamicTypeSize.isAccessibilitySize
 			? AnyLayout(VStackLayout(alignment: .leading, spacing: sectionHeaderSpacing))
 			: AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: entrySpacing))
@@ -482,8 +511,11 @@ struct MedicationHistoryView: View {
 	}
 
 	private func selectedMedicationTotal(for group: MedicationHistoryViewModel.Day) -> String? {
-		guard let selected = viewModel.selectedMedication,
-			let unit = selected.prescribedUnit ?? group.entries.lazy.compactMap({ $0.dose?.unit }).first,
+		guard let selected = viewModel.selectedMedication else { return nil }
+		if let total = group.medicationTotals.first, total.hasConversion, !demoMode.isEnabled {
+			return formattedSubtotal(total)
+		}
+		guard let unit = selected.prescribedUnit ?? group.entries.lazy.compactMap({ $0.dose?.unit }).first,
 			let amount = group.medicationTotals.first?.amounts[unit] else { return nil }
 		return demoMode.displayUnit(unit).localizedCompactAmount(for: amount)
 	}
@@ -664,7 +696,7 @@ struct MedicationHistoryView: View {
 	}
 
 	private var primaryLogDoseButton: some View {
-		let medication = floatingQuickLogMedication
+		let medication = floatingQuickLogMedication.flatMap { QuickLogHintPolicy.canQuickLog($0) ? $0 : nil }
 		return FloatingLogDoseButton(quickLogMedication: medication, tint: viewModel.selectedMedication?.displayColor ?? .accent, scrollState: floatingLogDoseScroll, onChoose: {
 			pendingPickerMedication = nil
 			pickerQuery = ""
@@ -673,8 +705,9 @@ struct MedicationHistoryView: View {
 	}
 
 	private func quickLog(_ medication: ANMedicationConcept) async -> Bool {
-		guard floatingQuickLogMedication?.id == medication.id else { return false }
-		let saved = await quickLogCoordinator.quickLog(medication: medication)
+		guard let current = floatingQuickLogMedication, current.id == medication.id,
+			QuickLogHintPolicy.canQuickLog(current) else { return false }
+		let saved = await quickLogCoordinator.quickLog(medication: current)
 		if !saved { quickLogError = true }
 		return saved
 	}
@@ -795,6 +828,156 @@ struct MedicationHistoryView: View {
 		}
 	}
 
+	private func noteEditor(for event: ANEventConcept) -> some View {
+		NavigationStack {
+			VStack(spacing: 0) {
+				Form {
+					if let message = viewModel.mutationError {
+						Section("Update Incomplete") {
+							Text(message).font(.customFont(fontFamily, style: .body))
+						}
+					}
+					Section(header: Text("Event Details").font(.customFont(fontFamily, style: .subheadline))) {
+						HStack {
+							Text("Date")
+							Spacer()
+							Text(event.date.formatted(date: .abbreviated, time: .shortened))
+								.foregroundStyle(.secondary)
+								.noTruncate()
+						}
+						if let dose = presentedDose(for: event) {
+							HStack {
+								Text("Dose")
+								Spacer()
+								Text(dose)
+									.foregroundStyle(.secondary)
+									.noTruncate()
+							}
+						}
+					}
+
+					Section(header: Text("Note").font(.customFont(fontFamily, style: .subheadline))) {
+						let highlights = reflectionHighlights(
+							for: DoseReflectionCodec.reflection(from: event.note),
+							historicalMedication: event.medication
+						)
+						if !highlights.isEmpty {
+							VStack(alignment: .leading, spacing: sectionHeaderSpacing) {
+								Text("Saved context from this dose stays attached when you update the note.")
+									.font(.customFont(fontFamily, style: .caption))
+									.foregroundStyle(.secondary)
+
+								VStack(alignment: .leading, spacing: sectionHeaderSpacing) {
+									ForEach(highlights.indices, id: \.self) { index in
+										reflectionBadge(highlights[index], tint: viewModel.selectedMedication?.displayColor ?? .accent)
+									}
+								}
+							}
+							.padding(.bottom, sectionHeaderSpacing)
+						}
+
+						Group {
+							if demoMode.isEnabled {
+								SecureField("Add a note about this dose", text: $editingNoteText)
+							} else {
+								TextField("Add a note about this dose", text: $editingNoteText, axis: .vertical)
+									.lineLimit(4 ... 8)
+							}
+						}
+						.font(.customFont(fontFamily, style: .body))
+						.focused($isNoteFieldFocused)
+					}
+				}
+				.scrollDismissesKeyboard(.interactively)
+				.disabled(viewModel.isMutating)
+				.font(.customFont(fontFamily, style: .body))
+
+				// Sticky save button container
+				VStack(spacing: 0) {
+					Divider()
+						.background(.separator.opacity(0.5))
+
+					Button {
+						guard editingNoteText != (displayNote(for: event) ?? "") else {
+							editingEvent = nil
+							return
+						}
+						Task {
+							let previousGroups = viewModel.groupedHistory
+							if await viewModel.updateEventNote(event, text: editingNoteText) {
+								pendingEditorFeedback = mutationFeedback(for: .edit, eventID: event.id, previousGroups: previousGroups)
+								editingEvent = nil
+								editingNoteText = ""
+							}
+						}
+					} label: {
+						HStack(spacing: entrySpacing) {
+							Image(systemSymbol: .checkmarkCircle)
+								.font(.customFont(fontFamily, style: .body))
+							Text("Save Note")
+								.font(.customFont(fontFamily, style: .headline))
+						}
+						.foregroundStyle(Color.accent.dynamicFilledButtonForeground)
+						.frame(maxWidth: .infinity)
+						.padding(.vertical, 14)
+						.background(
+							RoundedRectangle(cornerRadius: 12, style: .continuous)
+								.fill(LinearGradient(
+									colors: [
+										Color.accent.dynamicFilledButtonBackground,
+										Color.accent.dynamicFilledButtonBackground,
+									],
+									startPoint: .topLeading,
+									endPoint: .bottomTrailing
+								))
+								.shadow(color: (viewModel.selectedMedication?.displayColor ?? .accent).opacity(0.3), radius: 4, x: 0, y: 2)
+						)
+					}
+					.padding(.horizontal, fabPaddingH)
+					.disabled(viewModel.isMutating)
+					.padding(.vertical, pickerContainerPaddingV)
+				}
+				.background(.regularMaterial)
+			}
+			.customNavigationTitle("Edit Note")
+			.toolbar {
+				ToolbarItem(placement: .topBarTrailing) {
+					Button {
+						if editingNoteText != (displayNote(for: event) ?? "") {
+							showDiscardNoteChanges = true
+						} else {
+							editingEvent = nil
+							editingNoteText = ""
+						}
+					} label: {
+						Image(systemSymbol: .xmark)
+					}
+					.accessibilityLabel("Close note editor")
+					.disabled(viewModel.isMutating)
+				}
+			}
+			.tint(.accent)
+			.confirmationDialog("Discard note changes?", isPresented: $showDiscardNoteChanges, titleVisibility: .visible) {
+				Button("Discard Changes", role: .destructive) {
+					editingEvent = nil
+					editingNoteText = ""
+				}
+				Button("Keep Editing", role: .cancel) {}
+			}
+		}
+		.presentationDetents([.large])
+		.alert("Couldn’t Update History", isPresented: mutationErrorPresented) {
+			Button("OK", role: .cancel) { viewModel.mutationError = nil }
+		} message: {
+			Text(viewModel.mutationError ?? String(localized: "Review History before trying again."))
+		}
+		.interactiveDismissDisabled(viewModel.isMutating || editingNoteText != (displayNote(for: event) ?? ""))
+		.task {
+			try? await Task.sleep(for: .milliseconds(750))
+			if !Task.isCancelled { isNoteFieldFocused = true }
+		}
+	}
+
 	// MARK: - Body
 
 	var body: some View {
@@ -829,6 +1012,9 @@ struct MedicationHistoryView: View {
 					ToolbarItemGroup(placement: .topBarTrailing) {
 						historyMedicationMenu
 						historyRangeMenu
+						if !demoMode.isEnabled, viewModel.groupedHistory.contains(where: \.hasConversion) {
+							DoseDisplayModeMenu(selection: $doseDisplayMode)
+						}
 					}
 				}
 				.tint(.accent)
@@ -936,153 +1122,7 @@ struct MedicationHistoryView: View {
 					}
 				}
 				.sheet(item: $editingEvent, onDismiss: presentEditorFeedback) { event in
-					NavigationStack {
-						VStack(spacing: 0) {
-							Form {
-								if let message = viewModel.mutationError {
-									Section("Update Incomplete") {
-										Text(message).font(.customFont(fontFamily, style: .body))
-									}
-								}
-								Section(header: Text("Event Details").font(.customFont(fontFamily, style: .subheadline))) {
-									HStack {
-										Text("Date")
-										Spacer()
-										Text(event.date.formatted(date: .abbreviated, time: .shortened))
-											.foregroundStyle(.secondary)
-											.noTruncate()
-									}
-									if let dose = event.dose {
-										HStack {
-											Text("Dose")
-											Spacer()
-											Text(demoMode.displayUnit(dose.unit).localizedCompactAmount(for: dose.amount))
-												.foregroundStyle(.secondary)
-												.noTruncate()
-										}
-									}
-								}
-
-								Section(header: Text("Note").font(.customFont(fontFamily, style: .subheadline))) {
-									let highlights = reflectionHighlights(
-										for: DoseReflectionCodec.reflection(from: event.note),
-										historicalMedication: event.medication
-									)
-									if !highlights.isEmpty {
-										VStack(alignment: .leading, spacing: sectionHeaderSpacing) {
-											Text("Saved context from this dose stays attached when you update the note.")
-												.font(.customFont(fontFamily, style: .caption))
-												.foregroundStyle(.secondary)
-
-											VStack(alignment: .leading, spacing: sectionHeaderSpacing) {
-												ForEach(highlights.indices, id: \.self) { index in
-													reflectionBadge(highlights[index], tint: viewModel.selectedMedication?.displayColor ?? .accent)
-												}
-											}
-										}
-										.padding(.bottom, sectionHeaderSpacing)
-									}
-
-									Group {
-										if demoMode.isEnabled {
-											SecureField("Add a note about this dose", text: $editingNoteText)
-										} else {
-											TextField("Add a note about this dose", text: $editingNoteText, axis: .vertical)
-												.lineLimit(4 ... 8)
-										}
-									}
-									.font(.customFont(fontFamily, style: .body))
-									.focused($isNoteFieldFocused)
-								}
-							}
-							.scrollDismissesKeyboard(.interactively)
-							.disabled(viewModel.isMutating)
-							.font(.customFont(fontFamily, style: .body))
-
-							// Sticky save button container
-							VStack(spacing: 0) {
-								Divider()
-									.background(.separator.opacity(0.5))
-
-								Button {
-									guard editingNoteText != (displayNote(for: event) ?? "") else {
-										editingEvent = nil
-										return
-									}
-									Task {
-										let previousGroups = viewModel.groupedHistory
-										if await viewModel.updateEventNote(event, text: editingNoteText) {
-											pendingEditorFeedback = mutationFeedback(for: .edit, eventID: event.id, previousGroups: previousGroups)
-											editingEvent = nil
-											editingNoteText = ""
-										}
-									}
-								} label: {
-									HStack(spacing: entrySpacing) {
-										Image(systemSymbol: .checkmarkCircle)
-											.font(.customFont(fontFamily, style: .body))
-										Text("Save Note")
-											.font(.customFont(fontFamily, style: .headline))
-									}
-									.foregroundStyle(Color.accent.dynamicFilledButtonForeground)
-									.frame(maxWidth: .infinity)
-									.padding(.vertical, 14)
-									.background(
-										RoundedRectangle(cornerRadius: 12, style: .continuous)
-											.fill(LinearGradient(
-												colors: [
-													Color.accent.dynamicFilledButtonBackground,
-													Color.accent.dynamicFilledButtonBackground,
-												],
-												startPoint: .topLeading,
-												endPoint: .bottomTrailing
-											))
-											.shadow(color: (viewModel.selectedMedication?.displayColor ?? .accent).opacity(0.3), radius: 4, x: 0, y: 2)
-									)
-								}
-								.padding(.horizontal, fabPaddingH)
-								.disabled(viewModel.isMutating)
-								.padding(.vertical, pickerContainerPaddingV)
-							}
-							.background(.regularMaterial)
-						}
-						.customNavigationTitle("Edit Note")
-						.toolbar {
-							ToolbarItem(placement: .topBarTrailing) {
-								Button {
-									if editingNoteText != (displayNote(for: event) ?? "") {
-										showDiscardNoteChanges = true
-									} else {
-										editingEvent = nil
-										editingNoteText = ""
-									}
-								} label: {
-									Image(systemSymbol: .xmark)
-								}
-								.accessibilityLabel("Close note editor")
-								.disabled(viewModel.isMutating)
-							}
-						}
-						.tint(.accent)
-						.confirmationDialog("Discard note changes?", isPresented: $showDiscardNoteChanges, titleVisibility: .visible) {
-							Button("Discard Changes", role: .destructive) {
-								editingEvent = nil
-								editingNoteText = ""
-							}
-							Button("Keep Editing", role: .cancel) {}
-						}
-					}
-					.presentationDetents([.large])
-					.alert("Couldn’t Update History", isPresented: mutationErrorPresented) {
-						Button("OK", role: .cancel) { viewModel.mutationError = nil }
-					} message: {
-						Text(viewModel.mutationError ?? String(localized: "Review History before trying again."))
-					}
-					.interactiveDismissDisabled(viewModel.isMutating || editingNoteText != (displayNote(for: event) ?? ""))
-					.task {
-						try? await Task.sleep(for: .milliseconds(750))
-						if !Task.isCancelled { isNoteFieldFocused = true }
-					}
+					noteEditor(for: event)
 				}
 			}
 			.onAppear {
@@ -1100,22 +1140,17 @@ struct MedicationHistoryView: View {
 		}) { event in
 			let review: HistoryDoseWarningView.Review? = if let warning = viewModel.doseWarnings[event.id],
 				let current = viewModel.events.first(where: { $0.id == event.id }) {
-				.init(
-					warning: warning,
-					dose: .init(current),
-					medicationName: current.medication.map { viewModel.currentMedication(for: $0).demoDisplayName },
-					rollingEntries: warning.rolling == nil ? [] : viewModel.rollingWarningEntries(for: current)
-				)
+				makeWarningReview(warning, for: current)
 			} else {
 				nil
 			}
-			HistoryDoseWarningView(review: review) { id in
+			HistoryDoseWarningView(review: review, mode: doseDisplayMode) { id in
 				reviewEditID = id
 				reviewingDose = nil
 			}
 		}
 		.sheet(item: $editingEntryEvent, onDismiss: presentEditorFeedback) { event in
-			HistoryEntryEditor(event: event, viewModel: viewModel, onDismiss: {
+			HistoryEntryEditor(event: event, mode: doseDisplayMode, viewModel: viewModel, onDismiss: {
 				editingEntryEvent = nil
 			}, onMutation: { mutation, previousGroups in
 				pendingEditorFeedback = mutationFeedback(for: mutation, eventID: event.id, previousGroups: previousGroups)
@@ -1134,9 +1169,32 @@ struct MedicationHistoryView: View {
 }
 
 
+struct DoseDisplayModeMenu: View {
+	@Binding var selection: DoseDisplayMode
+	@Environment(\.fontFamily) private var fontFamily
+
+	var body: some View {
+		Menu {
+			Picker("Dose units", selection: $selection) {
+				ForEach(DoseDisplayMode.allCases, id: \.self) { mode in
+					Text(mode.title).font(.customFont(fontFamily, style: .body)).tag(mode)
+				}
+			}
+		} label: {
+			Label("Dose units", systemSymbol: .ruler)
+		}
+		.accessibilityValue(selection.title)
+	}
+}
+
 /// Edit state belongs to this presentation and starts from its exact saved event.
 /// Separate parent state can otherwise be captured before the first sheet renders.
 private struct HistoryEntryEditor: View {
+	private struct ConversionEdit {
+		let amount: Double?
+		let mode: DoseDisplayMode
+	}
+
 	@ObservedObject private var demoMode = DemoModeState.shared
 	let event: ANEventConcept
 	@ObservedObject var viewModel: MedicationHistoryViewModel
@@ -1148,20 +1206,27 @@ private struct HistoryEntryEditor: View {
 	@State private var editingEntryDate: Date
 	@State private var editingEntryAmount: String
 	@State private var editingEntryUnit: ANUnitConcept
+	@State private var inputMode: DoseDisplayMode
+	@State private var conversionEdit: ConversionEdit?
 	@State private var showDiscardEntryChanges = false
 
 	@ScaledMetric private var rowSpacing: CGFloat = 12
 	@ScaledMetric private var entrySpacing: CGFloat = 8
 	@ScaledMetric private var sectionHeaderSpacing: CGFloat = 2
 
-	init(event: ANEventConcept, viewModel: MedicationHistoryViewModel, onDismiss: @escaping () -> Void,
+	init(event: ANEventConcept, mode: DoseDisplayMode, viewModel: MedicationHistoryViewModel, onDismiss: @escaping () -> Void,
 		onMutation: @escaping (HistoryEntryMutation, [MedicationHistoryViewModel.Day]) -> Void) {
 		self.event = event
 		self.viewModel = viewModel
 		self.onDismiss = onDismiss
 		self.onMutation = onMutation
 		_editingEntryDate = State(initialValue: event.date)
-		_editingEntryAmount = State(initialValue: Self.amountText(for: event))
+		_inputMode = State(initialValue: mode)
+		let displayAmount: Double? = if !DemoModeState.shared.isEnabled,
+			let dose = event.dose, let mapping = RecordedDoseGroup.usableMapping(for: event) {
+			FriendlyDoseConversionService.amount(for: dose, mode: mode, using: mapping)
+		} else { nil }
+		_editingEntryAmount = State(initialValue: displayAmount.map { DoseAmountInput.text(for: $0) } ?? Self.amountText(for: event))
 		_editingEntryUnit = State(initialValue: event.dose?.unit ?? .unit)
 	}
 
@@ -1169,15 +1234,58 @@ private struct HistoryEntryEditor: View {
 		event.dose.map { DoseAmountInput.text(for: $0.amount) } ?? ""
 	}
 
+	private var mapping: ANFriendlyDoseConversion? {
+		demoMode.isEnabled ? nil : RecordedDoseGroup.usableMapping(for: event)
+	}
 	private var enteredAmount: Double? { DoseAmountInput.value(from: editingEntryAmount) }
+	private var convertedDraft: ANDoseConcept? {
+		guard let conversionEdit else { return event.dose }
+		guard var original = event.dose, let amount = conversionEdit.amount, let mapping,
+			let updated = FriendlyDoseConversionService.dose(amount, mode: conversionEdit.mode,
+				using: mapping, storedUnit: original.unit) else { return nil }
+		original.amount = updated.amount
+		return original
+	}
 	private var amountHasChanged: Bool {
-		editingEntryAmount != Self.amountText(for: event) &&
+		if mapping != nil { return convertedDraft != event.dose }
+		return editingEntryAmount != Self.amountText(for: event) &&
 			(enteredAmount == nil || enteredAmount != event.dose?.amount)
 	}
 	private var unitHasChanged: Bool { editingEntryUnit != (event.dose?.unit ?? .unit) }
 	private var dateHasChanged: Bool { editingEntryDate != event.date }
 	private var entryHasChanges: Bool { amountHasChanged || unitHasChanged || dateHasChanged }
-	private var canSave: Bool { !(amountHasChanged || unitHasChanged) || (enteredAmount ?? 0) > 0 }
+	private var canSave: Bool {
+		if mapping != nil { return convertedDraft != nil }
+		return !(amountHasChanged || unitHasChanged) || (enteredAmount ?? 0) > 0
+	}
+	private var entryAmountBinding: Binding<String> {
+		Binding(get: { editingEntryAmount }, set: setAmountText)
+	}
+	private var inputModeBinding: Binding<DoseDisplayMode> {
+		Binding(get: { inputMode }, set: { mode in
+			guard let mapping, let dose = convertedDraft,
+				let amount = FriendlyDoseConversionService.amount(for: dose, mode: mode, using: mapping) else { return }
+			inputMode = mode
+			editingEntryAmount = DoseAmountInput.text(for: amount)
+		})
+	}
+	private var unitTitle: String {
+		guard let mapping else { return demoMode.displayUnit(editingEntryUnit).localizedDisplayName }
+		return inputMode == .friendly ? FriendlyDoseConversionService.friendlyName(for: mapping) : mapping.measuredUnit.symbol
+	}
+	private var stepText: String {
+		guard let mapping else { return demoMode.displayUnit(editingEntryUnit).localizedCompactAmount(for: 0.5) }
+		return FriendlyDoseConversionService.text(0.5, mode: inputMode, using: mapping)
+	}
+
+	private func setAmountText(_ text: String) {
+		editingEntryAmount = text
+		if let mapping, let dose = event.dose {
+			let amount = DoseAmountInput.value(from: text)
+			let original = FriendlyDoseConversionService.amount(for: dose, mode: inputMode, using: mapping)
+			conversionEdit = amount == original ? nil : ConversionEdit(amount: amount, mode: inputMode)
+		}
+	}
 
 	private var mutationErrorPresented: Binding<Bool> {
 		Binding(
@@ -1211,10 +1319,20 @@ private struct HistoryEntryEditor: View {
 						Text("Dose Amount")
 							.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
 
+						if mapping != nil {
+							Picker("Dose units", selection: inputModeBinding) {
+								ForEach(DoseDisplayMode.allCases, id: \.self) { mode in
+									Text(mode.title).font(.customFont(fontFamily, style: .body)).tag(mode)
+								}
+							}
+							.pickerStyle(.segmented)
+							.disabled(convertedDraft == nil)
+						}
+
 						HStack(spacing: rowSpacing) {
 							Button(action: {
 								if let amount = enteredAmount, amount > 0.5 {
-									editingEntryAmount = DoseAmountInput.text(for: amount - 0.5)
+									setAmountText(DoseAmountInput.text(for: amount - 0.5))
 								}
 							}) {
 								Image(systemSymbol: .minusCircleFill)
@@ -1224,16 +1342,16 @@ private struct HistoryEntryEditor: View {
 							}
 							.buttonStyle(.borderless)
 							.accessibilityLabel("Decrease dose amount")
-							.accessibilityHint("Decrease by \(demoMode.displayUnit(editingEntryUnit).localizedCompactAmount(for: 0.5))")
+							.accessibilityHint("Decrease by \(stepText)")
 							.disabled((enteredAmount ?? 0) <= 0.5)
 
 							VStack(spacing: sectionHeaderSpacing) {
-								TextField("Dose Amount", text: $editingEntryAmount, prompt: Text("Not recorded"))
+								TextField("Dose Amount", text: entryAmountBinding, prompt: Text("Not recorded"))
 									.font(.customFont(fontFamily, style: .title2, weight: .semibold))
 									.keyboardType(.decimalPad)
 									.multilineTextAlignment(.center)
 
-								Text(demoMode.displayUnit(editingEntryUnit).localizedDisplayName)
+								Text(unitTitle)
 									.font(.customFont(fontFamily, style: .caption))
 									.foregroundStyle(.secondary)
 									.textCase(.uppercase)
@@ -1242,7 +1360,7 @@ private struct HistoryEntryEditor: View {
 							.frame(minWidth: 80)
 
 							Button(action: {
-								editingEntryAmount = DoseAmountInput.text(for: max(0, enteredAmount ?? 0) + 0.5)
+								setAmountText(DoseAmountInput.text(for: max(0, enteredAmount ?? 0) + 0.5))
 							}) {
 								Image(systemSymbol: .plusCircleFill)
 									.font(.customFont(fontFamily, style: .title2))
@@ -1251,11 +1369,26 @@ private struct HistoryEntryEditor: View {
 							}
 							.buttonStyle(.borderless)
 							.accessibilityLabel("Increase dose amount")
-							.accessibilityHint("Increase by \(demoMode.displayUnit(editingEntryUnit).localizedCompactAmount(for: 0.5))")
+							.accessibilityHint("Increase by \(stepText)")
 						}
 						.frame(maxWidth: .infinity)
 
-						if !demoMode.isEnabled {
+						if let mapping {
+							Text(FriendlyDoseConversionService.equation(mapping))
+								.font(.customFont(fontFamily, style: .caption))
+								.foregroundStyle(.secondary)
+							if let dose = convertedDraft,
+								let equivalent = FriendlyDoseConversionService.text(for: dose,
+									mode: inputMode == .friendly ? .measured : .friendly, using: mapping) {
+								Text("Equivalent dose: \(equivalent)")
+									.font(.customFont(fontFamily, style: .subheadline))
+									.foregroundStyle(.secondary)
+							} else {
+								Text("Enter a positive dose amount.")
+									.font(.customFont(fontFamily, style: .footnote))
+									.foregroundStyle(.secondary)
+							}
+						} else if !demoMode.isEnabled {
 							ScrollView(.horizontal, showsIndicators: false) {
 								HStack(spacing: entrySpacing) {
 									ForEach(ANUnitConcept.allCases, id: \.self) { unit in
@@ -1334,8 +1467,9 @@ private struct HistoryEntryEditor: View {
 							let saved = await viewModel.updateEvent(
 								event,
 								newDate: dateHasChanged ? editingEntryDate : nil,
-								newAmount: amountHasChanged ? enteredAmount : nil,
-								newUnit: unitHasChanged ? editingEntryUnit : nil
+								newAmount: amountHasChanged ? (conversionEdit?.amount ?? enteredAmount) : nil,
+								newUnit: unitHasChanged ? editingEntryUnit : nil,
+								inputMode: conversionEdit?.mode
 							)
 							if saved {
 								onMutation(.edit, previousGroups)

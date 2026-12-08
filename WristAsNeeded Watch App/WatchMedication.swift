@@ -6,6 +6,9 @@ struct WatchMedication: Identifiable, Codable {
 	let quantity: Double
 	let prescribedDoseAmount: Double?
 	let prescribedUnit: String?
+	let friendlyConversionData: Data?
+	let friendlyStorageUnitIdentifier: String?
+	let friendlyHasDefault: Bool?
 	private let payloadCanTakeNow: Bool
 	let nextDoseDate: Date?
 	let lowStock: Bool
@@ -26,13 +29,19 @@ struct WatchMedication: Identifiable, Codable {
 		nextDoseDate: Date? = nil,
 		lowStock: Bool = false,
 		refillSoon: Bool = false,
-		statusMessage: String? = nil
+		statusMessage: String? = nil,
+		friendlyConversionData: Data? = nil,
+		friendlyStorageUnitIdentifier: String? = nil,
+		friendlyHasDefault: Bool? = nil
 	) {
 		self.id = id
 		self.displayName = displayName
 		self.quantity = quantity
 		self.prescribedDoseAmount = prescribedDoseAmount
 		self.prescribedUnit = prescribedUnit
+		self.friendlyConversionData = friendlyConversionData
+		self.friendlyStorageUnitIdentifier = friendlyStorageUnitIdentifier
+		self.friendlyHasDefault = friendlyHasDefault
 		self.payloadCanTakeNow = canTakeNow
 		self.nextDoseDate = nextDoseDate
 		self.lowStock = lowStock
@@ -46,6 +55,9 @@ struct WatchMedication: Identifiable, Codable {
 		quantity = dict[SharedPlatformContracts.WatchMessage.quantity] as? Double ?? 0.0
 		prescribedDoseAmount = dict[SharedPlatformContracts.WatchMessage.prescribedDoseAmount] as? Double
 		prescribedUnit = dict[SharedPlatformContracts.WatchMessage.prescribedUnit] as? String
+		friendlyConversionData = dict[SharedPlatformContracts.WatchMessage.friendlyDoseConversion] as? Data
+		friendlyStorageUnitIdentifier = dict[SharedPlatformContracts.WatchMessage.friendlyStoredUnit] as? String
+		friendlyHasDefault = dict[SharedPlatformContracts.WatchMessage.friendlyHasDefault] as? Bool
 		payloadCanTakeNow = dict[SharedPlatformContracts.WatchMessage.canTakeNow] as? Bool ?? false
 		nextDoseDate = dict[SharedPlatformContracts.WatchMessage.nextDoseDate] as? Date
 		lowStock = dict[SharedPlatformContracts.WatchMessage.lowStock] as? Bool ?? false
@@ -181,6 +193,9 @@ struct WatchMedication: Identifiable, Codable {
 		case quantity
 		case prescribedDoseAmount
 		case prescribedUnit
+		case friendlyConversionData
+		case friendlyStorageUnitIdentifier
+		case friendlyHasDefault
 		case payloadCanTakeNow = "canTakeNow"
 		case nextDoseDate
 		case lowStock

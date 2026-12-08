@@ -87,4 +87,27 @@ struct WatchMessageValidationTests {
 		#expect(SendableMessage(from: ["updateQuantity": NSNull()]).quantityUpdateData == nil)
 	}
 
+	@Test func optInWatchConversionRequiresAnIdentifiedValidPayload() throws {
+		let keys = SharedPlatformContracts.WatchMessage.self
+		let mapping = try #require(ANFriendlyDoseConversion(
+			friendlyUnit: .puff, measuredAmount: 250, measuredUnit: .microgram, linkedCountUnit: .puff))
+		let eventID = UUID()
+		var payload: [String: Any] = [
+			keys.medicationId: UUID().uuidString,
+			keys.doseAmount: 1.5,
+			keys.doseUnit: ANUnitConcept.puff.rawValue,
+			keys.eventID: eventID.uuidString,
+			keys.expectsDoseSaveStatus: true,
+			keys.friendlyDoseConversion: try JSONEncoder().encode(mapping),
+		]
+		let valid = LogDoseData(from: payload)
+		#expect(valid.isValid && valid.expectsDoseSaveStatus)
+		#expect(valid.eventID == eventID && valid.friendlyDoseConversion == mapping)
+		payload.removeValue(forKey: keys.eventID)
+		#expect(!LogDoseData(from: payload).isValid)
+		payload[keys.eventID] = eventID.uuidString
+		payload[keys.friendlyDoseConversion] = Data("invalid".utf8)
+		#expect(!LogDoseData(from: payload).isValid)
+	}
+
 }

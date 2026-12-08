@@ -116,7 +116,9 @@ struct MedicationEditView: View {
 			String(viewModel.nextDoseNotificationEnabled), viewModel.minimumHoursBetweenDosesText,
 			viewModel.cautionHoursBetweenDosesText, viewModel.maxDailyAmountText, viewModel.maxDoseAmountText,
 			viewModel.lowStockThresholdText, String(viewModel.duplicateDoseWindowMinutes),
-			String(viewModel.refillLeadDays)
+			String(viewModel.refillLeadDays), viewModel.friendlyUnit?.rawValue ?? "",
+			viewModel.friendlyMeasuredUnit.rawValue, viewModel.friendlyMeasuredAmount,
+			viewModel.friendlySingular, viewModel.friendlyPlural, viewModel.friendlyLinkedUnit?.rawValue ?? ""
 		]
 	}
 
@@ -141,6 +143,7 @@ struct MedicationEditView: View {
 			return String(localized: "Update or clear the past next-refill date in Supply & Refills.")
 		}
 		if let message = viewModel.doseLimitValidationMessage { return message }
+		if let message = viewModel.friendlyValidationMessage { return message }
 		if viewModel.requiresQuantityLimitReview { return quantityLimitReviewMessage }
 		return String(localized: "Add a positive dose amount and a unit, or leave both blank.")
 	}
@@ -238,6 +241,62 @@ struct MedicationEditView: View {
 			String(localized: "Dose unit cleared.")
 		}
 		UIAccessibility.post(notification: .announcement, argument: announcement)
+	}
+
+	// MARK: - Friendly Unit
+	private var friendlyUnitSection: some View {
+		VStack(alignment: .leading, spacing: cardSpacing) {
+			progressiveSectionHeader(title: String(localized: "Friendly Unit"),
+				subtitle: String(localized: "Describe what one pill, cup, or other unit equals for this medication."),
+				systemSymbol: .pills)
+			Picker("Friendly unit", selection: $viewModel.friendlyUnit) {
+				Text("Off").tag(nil as ANFriendlyDoseConversion.FriendlyUnit?)
+				ForEach(ANFriendlyDoseConversion.FriendlyUnit.allCases, id: \.self) { unit in
+					Text(unit.pickerTitle).tag(Optional(unit))
+				}
+			}
+			if viewModel.friendlyUnit != nil {
+				if viewModel.friendlyUnit == .custom {
+					TextField("Unit name", text: $viewModel.friendlySingular)
+					TextField("Plural name (optional)", text: $viewModel.friendlyPlural)
+				}
+				ViewThatFits(in: .horizontal) {
+					HStack { friendlyMeasuredAmountField; friendlyMeasuredUnitPicker }
+					VStack(alignment: .leading) { friendlyMeasuredAmountField; friendlyMeasuredUnitPicker }
+				}
+				if let unit = viewModel.friendlyTrackedUnit, FriendlyDoseConversionService.canLink(unit) {
+					Toggle(String(localized: "One friendly unit equals one tracked \(unit.localizedAbbreviation)"), isOn: Binding(
+						get: { viewModel.friendlyLinkedUnit == unit },
+						set: { viewModel.friendlyLinkedUnit = $0 ? unit : nil }
+					))
+				}
+				if let mapping = viewModel.friendlyConversion {
+					Text(FriendlyDoseConversionService.equation(mapping))
+				}
+				if let message = viewModel.friendlyValidationMessage {
+					Text(message).foregroundStyle(.secondary)
+				}
+			}
+			if let original = medication?.friendlyDoseConversion, viewModel.friendlyConversion != original {
+				Text("This change applies to future logs. Earlier logs keep their recorded conversion.")
+					.foregroundStyle(.secondary)
+			}
+		}
+		.font(.customFont(fontFamily, style: .subheadline))
+		.padding(standardPadding)
+	}
+
+	private var friendlyMeasuredAmountField: some View {
+		TextField("Measured amount per unit", text: $viewModel.friendlyMeasuredAmount)
+			.keyboardType(.decimalPad)
+	}
+
+	private var friendlyMeasuredUnitPicker: some View {
+		Picker("Measured unit", selection: $viewModel.friendlyMeasuredUnit) {
+			ForEach(ANFriendlyDoseConversion.MeasuredUnit.allCases, id: \.self) { unit in
+				Text(unit.symbol).tag(unit)
+			}
+		}
 	}
 
     // MARK: - Refill Info Section
@@ -973,6 +1032,7 @@ struct MedicationEditView: View {
 						.padding(.horizontal)
                     medicationInfoSection
                     prescribedDoseSection
+					if !demoMode.isEnabled { friendlyUnitSection }
 					clinicalGuidanceSection
 					refillInfoSection
 					appearanceSection

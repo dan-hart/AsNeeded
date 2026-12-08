@@ -70,6 +70,12 @@ final class MedicationEditViewModel: ObservableObject {
 	@Published var lowStockThresholdText: String
 	@Published var duplicateDoseWindowMinutes: Int
 	@Published var refillLeadDays: Int
+	@Published var friendlyUnit: ANFriendlyDoseConversion.FriendlyUnit?
+	@Published var friendlyMeasuredUnit: ANFriendlyDoseConversion.MeasuredUnit
+	@Published var friendlyMeasuredAmount: String
+	@Published var friendlySingular: String
+	@Published var friendlyPlural: String
+	@Published var friendlyLinkedUnit: ANUnitConcept?
 
 	// Editing existing or adding new
 	let originalMedication: ANMedicationConcept?
@@ -84,6 +90,13 @@ final class MedicationEditViewModel: ObservableObject {
 		self.safetyProfileStore = safetyProfileStore
 		self.locale = locale
 		originalMedication = medication
+		let mapping = medication?.friendlyDoseConversion
+		friendlyUnit = mapping?.friendlyUnit
+		friendlyMeasuredUnit = mapping?.measuredUnit ?? .milligram
+		friendlyMeasuredAmount = mapping.map { DoseAmountInput.text(for: $0.measuredAmount, locale: locale) } ?? ""
+		friendlySingular = mapping?.customSingular ?? ""
+		friendlyPlural = mapping?.customPlural ?? ""
+		friendlyLinkedUnit = mapping?.linkedCountUnit
 		clinicalName = medication?.clinicalName ?? ""
 		nickname = medication?.nickname ?? ""
 		initialQuantityText = medication?.initialQuantity.map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
@@ -159,7 +172,7 @@ final class MedicationEditViewModel: ObservableObject {
 			return false // Next refill date cannot be in the past (allowing today)
 		}
 
-		guard !requiresQuantityLimitReview, stockValidationMessage == nil, doseLimitValidationMessage == nil else { return false }
+		guard !requiresQuantityLimitReview, stockValidationMessage == nil, doseLimitValidationMessage == nil, friendlyValidationMessage == nil else { return false }
 		if doseText.isEmpty && prescribedUnit == nil { return nameOK }
 		guard let amount = DoseAmountInput.value(from: doseText, locale: locale), amount.isFinite, amount > 0 else { return false }
 		return nameOK && prescribedUnit != nil
@@ -205,6 +218,39 @@ final class MedicationEditViewModel: ObservableObject {
 		return nil
 	}
 
+	var friendlyTrackedUnit: ANUnitConcept? {
+		prescribedUnit ?? (tracksUnspecifiedStock ? .unit : nil)
+	}
+
+	private var tracksUnspecifiedStock: Bool {
+		!quantityText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+			!initialQuantityText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+			!lowStockThresholdText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+	}
+
+	var friendlyConversion: ANFriendlyDoseConversion? {
+		guard let friendlyUnit,
+			let amount = DoseAmountInput.decimalValue(from: friendlyMeasuredAmount, locale: locale) else { return nil }
+		return ANFriendlyDoseConversion(friendlyUnit: friendlyUnit, customSingular: friendlySingular,
+			customPlural: friendlyPlural, measuredAmount: amount, measuredUnit: friendlyMeasuredUnit,
+			linkedCountUnit: friendlyTrackedUnit == friendlyLinkedUnit ? friendlyLinkedUnit : nil)
+	}
+
+	var friendlyValidationMessage: String? {
+		guard friendlyUnit != nil else { return nil }
+		if friendlyUnit == .custom && friendlySingular.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+			return String(localized: "Enter a name for your friendly unit.")
+		}
+		guard let mapping = friendlyConversion else {
+			return String(localized: "Enter a positive, finite amount for one friendly unit.")
+		}
+		guard FriendlyDoseConversionService.storageUnit(for: mapping, prescribedUnit: prescribedUnit,
+			tracksUnspecifiedStock: tracksUnspecifiedStock) != nil else {
+			return String(localized: "Choose a measurement compatible with the tracked dose unit, or confirm how it maps to the tracked unit.")
+		}
+		return nil
+	}
+
 	func buildMedication() -> ANMedicationConcept {
 		let initialQuantity = DoseAmountInput.value(from: initialQuantityText, locale: locale)
 		let quantity = DoseAmountInput.value(from: quantityText, locale: locale)
@@ -220,6 +266,7 @@ final class MedicationEditViewModel: ObservableObject {
 		medication.nextRefillDate = nextRefillDate
 		medication.prescribedUnit = unit
 		medication.prescribedDoseAmount = amount
+		medication.friendlyDoseConversion = friendlyConversion
 		medication.minimumHoursBetweenDoses = normalizedNumber(from: minimumHoursBetweenDosesText)
 		medication.maximumDailyDoseAmount = normalizedNumber(from: maxDailyAmountText)
 		medication.maximumDoseAmount = normalizedNumber(from: maxDoseAmountText)

@@ -9,6 +9,23 @@ import UIKit
 
 @MainActor
 final class MedicationTrendsViewModel: ObservableObject {
+	struct DoseSeries {
+		let group: RecordedDoseGroup
+		let totals: [(day: Date, total: Double)]
+		let entryCount: Int
+
+		var average: Double {
+			guard !totals.isEmpty else { return 0 }
+			return totals.reduce(0) { $0 + $1.total } / Double(totals.count)
+		}
+	}
+
+	private struct SeriesCache {
+		let range: TrendsDateRange
+		let mode: DoseDisplayMode
+		let series: [DoseSeries]
+	}
+
 	@AppStorage(UserDefaultsKeys.trendsSelectedMedicationID) var selectedMedicationIDString: String = ""
 
 	private let usesTransientSelection: Bool
@@ -43,6 +60,7 @@ final class MedicationTrendsViewModel: ObservableObject {
 	private var cachedCalendar = Calendar.current
 	private var cachedEvents: [ANEventConcept]?
 	private var cachedDailyTotals: [Date: Double]?
+	private var cachedSeries: SeriesCache?
 
 	init(
 		dataStore: DataStore = .shared,
@@ -89,6 +107,7 @@ final class MedicationTrendsViewModel: ObservableObject {
 		if allEvents != snapshot.events {
 			allEvents = snapshot.events
 			cachedEvents = nil
+			cachedSeries = nil
 			cachedDailyTotals = nil
 			// Events can change without any medication metadata changing.
 			objectWillChange.send()
@@ -121,6 +140,7 @@ final class MedicationTrendsViewModel: ObservableObject {
 	func refreshForClockChange() {
 		cachedDailyTotals = nil
 		cachedEvents = nil
+		cachedSeries = nil
 		objectWillChange.send()
 	}
 
@@ -163,6 +183,7 @@ final class MedicationTrendsViewModel: ObservableObject {
 			cachedSelection = selectedMedicationID
 			cachedCalendar = calendar
 			cachedEvents = nil
+			cachedSeries = nil
 			cachedDailyTotals = nil
 		}
 	}
@@ -289,7 +310,44 @@ final class MedicationTrendsViewModel: ObservableObject {
 	func dailyTotals(in range: TrendsDateRange) -> [(day: Date, total: Double)] {
 		guard preferredUnit != nil,
 			let range = range.resolved(calendar: calendar, now: now()) else { return [] }
-		let totals = totalsByDay
+		return dailyBuckets(in: range, totals: totalsByDay)
+	}
+
+	func doseSeries(in requestedRange: TrendsDateRange, mode: DoseDisplayMode) -> [DoseSeries] {
+		validateDerivedCache()
+		guard let range = requestedRange.resolved(calendar: calendar, now: now()) else { return [] }
+		if let cachedSeries, cachedSeries.range == range, cachedSeries.mode == mode { return cachedSeries.series }
+		let calendar = calendar
+		guard let end = calendar.dateInterval(of: .day, for: range.end)?.end else { return [] }
+		let inRange = events.filter { $0.date >= range.start && $0.date < end }
+		guard inRange.contains(where: { RecordedDoseGroup.usableMapping(for: $0) != nil }) else {
+			cachedSeries = SeriesCache(range: range, mode: mode, series: [])
+			return []
+		}
+		var totals: [RecordedDoseGroup: [Date: Double]] = [:]
+		var counts: [RecordedDoseGroup: Int] = [:]
+		var converted: [RecordedDoseGroup] = []
+		var original: [RecordedDoseGroup] = []
+		for event in inRange.reversed() {
+			guard let dose = event.dose, let projected = RecordedDoseGroup.project(dose,
+				mapping: RecordedDoseGroup.usableMapping(for: event), mode: mode) else { continue }
+			let day = calendar.startOfDay(for: event.date)
+			if counts[projected.group] == nil {
+				if case .original = projected.group { original.append(projected.group) }
+				else { converted.append(projected.group) }
+			}
+			counts[projected.group, default: 0] += 1
+			totals[projected.group, default: [:]][day, default: 0] += projected.amount
+		}
+		let series = (converted + original).map { group in
+			DoseSeries(group: group, totals: dailyBuckets(in: range, totals: totals[group] ?? [:]),
+				entryCount: counts[group] ?? 0)
+		}
+		cachedSeries = SeriesCache(range: range, mode: mode, series: series)
+		return series
+	}
+
+	private func dailyBuckets(in range: TrendsDateRange, totals: [Date: Double]) -> [(day: Date, total: Double)] {
 		let calendar = calendar
 		let today = calendar.startOfDay(for: now())
 		var buckets: [(day: Date, total: Double)] = []
@@ -347,7 +405,9 @@ final class MedicationTrendsViewModel: ObservableObject {
 	}
 
 	/// Returns a formatted string representing usage (e.g., "50% used (30/60 pills)")
-	func usageProgressText(displayUnit: ANUnitConcept?) -> String? {
+	func usageProgressText(
+		displayUnit: ANUnitConcept?, format: ((Double, ANUnitConcept) -> String)? = nil
+	) -> String? {
 		guard let initial = selectedMedication?.initialQuantity,
 			  let current = selectedMedication?.quantity,
 			  let percentage = usagePercentage,
@@ -357,7 +417,9 @@ final class MedicationTrendsViewModel: ObservableObject {
 		}
 		let used = initial - current
 		let formattedPercentage = (percentage / 100).formatted(.percent.precision(.fractionLength(0)))
-		return String(localized: "Usage: \(unit.localizedCompactAmount(for: used)) / \(unit.localizedCompactAmount(for: initial)) (\(formattedPercentage))")
+		let usedText = format?(used, unit) ?? unit.localizedCompactAmount(for: used)
+		let initialText = format?(initial, unit) ?? unit.localizedCompactAmount(for: initial)
+		return String(localized: "Usage: \(usedText) / \(initialText) (\(formattedPercentage))")
 	}
 
 	/// Enum representing whether usage is on track with refill schedule
@@ -424,6 +486,13 @@ final class MedicationTrendsViewModel: ObservableObject {
 
 	func calendarHeatmapData(in range: TrendsDateRange) -> [CalendarDay] {
 		heatmapData(totals: dailyTotals(in: range))
+	}
+
+	func calendarHeatmapData(for series: DoseSeries) -> [CalendarDay] {
+		let maximum = series.totals.map(\.total).max() ?? 0
+		return series.totals.map { day, total in
+			CalendarDay(date: day, total: total, intensity: maximum > 0 ? total / maximum : 0)
+		}
 	}
 
 	private func heatmapData(totals: [(day: Date, total: Double)]) -> [CalendarDay] {

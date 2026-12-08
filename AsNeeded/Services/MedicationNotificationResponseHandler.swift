@@ -72,7 +72,9 @@ struct MedicationNotificationResponseHandler {
 		if let event = savedEvent {
 			content.title = confirmationTitle
 			if showNames, let medication = event.medication, let dose = event.dose {
-				let recordedDose = String(localized: "\(String(localized: "Dose logged")): \(dose.unit.localizedCompactAmount(for: dose.amount))")
+				let amount = FriendlyDoseConversionService.text(for: dose, mode: .friendly, using: event.friendlyDoseConversion)
+					?? dose.unit.localizedCompactAmount(for: dose.amount)
+				let recordedDose = String(localized: "\(String(localized: "Dose logged")): \(amount)")
 				content.body = String(localized: "\(recordedDose) · \(medication.displayName). Tap to view History.")
 			} else {
 				content.body = genericConfirmationBody

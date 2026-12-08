@@ -40,6 +40,57 @@ struct MedicationHistoryViewModelTests {
 		)
 	}
 
+	@Test func historyProjectsStrengthsBeforeAddingDoseAmounts() throws {
+		let medication = createTestMedication()
+		let old = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 500,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let same = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: Decimal(1) / 2,
+			measuredUnit: .gram, linkedCountUnit: .tablet))
+		let current = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 250,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let day = Date(timeIntervalSince1970: 1_800_000_000)
+		let entries = [
+			ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 1, unit: .tablet),
+				date: day, friendlyDoseConversion: old),
+			ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 0.5, unit: .tablet),
+				date: day, friendlyDoseConversion: same),
+			ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 1, unit: .tablet),
+				date: day, friendlyDoseConversion: current),
+			ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 0.1, unit: .gram), date: day),
+			ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 2, unit: .tablet), date: day)
+		]
+		let group = MedicationHistoryViewModel.Day(day: day, entries: entries)
+		let friendly = try #require(group.medicationTotals.first?.friendlyAmounts)
+		#expect(friendly.count == 4)
+		#expect(friendly.values.sorted() == [0.1, 1, 1.5, 2])
+		let measured = try #require(group.medicationTotals.first?.measuredAmounts)
+		#expect(measured == [.measured(.milligram): 1100, .original(.tablet): 2])
+		#expect(group.entries.map(\.id) == entries.map(\.id))
+	}
+
+	@Test func editsPreserveTheRecordedStrength() async throws {
+		let store = DataStore(testIdentifier: "History-Strength-\(UUID())")
+		var medication = createTestMedication()
+		medication.friendlyDoseConversion = try #require(ANFriendlyDoseConversion(
+			friendlyUnit: .pill, measuredAmount: 250, measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let old = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 500,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let entry = ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 1, unit: .tablet),
+			date: Date(timeIntervalSince1970: 1_800_000_000), friendlyDoseConversion: old)
+		try await store.addMedication(medication)
+		try await store.addEvent(entry)
+		let model = MedicationHistoryViewModel(dataStore: store, defaults: defaults)
+		#expect(await model.updateEvent(entry, newDate: entry.date.addingTimeInterval(-60)))
+		let moved = try #require(model.events.first { $0.id == entry.id })
+		#expect(moved.dose == entry.dose)
+		#expect(await model.updateEvent(moved, newAmount: 250, inputMode: .measured))
+		let edited = try #require(model.events.first { $0.id == entry.id })
+		#expect(edited.dose?.amount == 0.5)
+		#expect(edited.dose?.unit == .tablet)
+		#expect(edited.dose?.id == entry.dose?.id)
+		#expect(edited.friendlyDoseConversion == old)
+	}
+
 	@Test func historyWarningsFollowCommittedEditsAndIgnoreTheDisplayFilter() async throws {
 		let store = DataStore(testIdentifier: "History-Warnings-\(UUID())")
 		var calendar = Calendar(identifier: .gregorian)

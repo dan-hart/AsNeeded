@@ -20,10 +20,19 @@ enum QuickLogHintPolicy {
 		!hasDiscoveredQuickLog && impressions < maxImpressions
 	}
 
+	static func canQuickLog(_ medication: ANMedicationConcept) -> Bool {
+		guard let mapping = medication.friendlyDoseConversion else { return true }
+		guard let amount = medication.prescribedDoseAmount, let unit = medication.prescribedUnit else { return false }
+		return FriendlyDoseConversionService.compatibleMapping(mapping, for: .init(amount: amount, unit: unit)) != nil
+	}
+
 	/// The hint text, naming the dose the hold will log so the user knows what to expect.
 	static func hintText(for medication: ANMedicationConcept, displayUnit: ANUnitConcept? = nil) -> String {
 		let amount = medication.prescribedDoseAmount ?? 1
 		let unit = displayUnit ?? medication.prescribedUnit ?? .unit
-		return String(localized: "Hold to log \(unit.localizedCompactAmount(for: amount))")
+		let friendly = displayUnit == nil ? FriendlyDoseConversionService.text(
+			for: .init(amount: amount, unit: unit), mode: .friendly, using: medication.friendlyDoseConversion) : nil
+		let text = friendly ?? unit.localizedCompactAmount(for: amount)
+		return String(localized: "Hold to log \(text)")
 	}
 }

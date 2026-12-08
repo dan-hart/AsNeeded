@@ -69,7 +69,9 @@ struct LogMedicationIntent: AppIntent {
 			try await dataStore.recordDose(event)
 
 			logger.info("Successfully logged medication dose from intent")
-			let amountText = selectedUnit.localizedCompactAmount(for: doseAmount)
+			let mapping = dataStore.events.first(where: { $0.id == event.id })?.friendlyDoseConversion
+			let amountText = FriendlyDoseConversionService.text(for: dose, mode: .friendly, using: mapping)
+				?? selectedUnit.localizedCompactAmount(for: doseAmount)
 			let medicationText = if let nickname = targetMedication.nickname, !nickname.isEmpty {
 				nickname
 			} else {

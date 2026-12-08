@@ -6075,6 +6075,28 @@
         }
       }
     },
+    "%.15g cups": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%.15g cup"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%.15g cups"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%.15g dabs": {
       "localizations": {
         "de": {
@@ -19771,6 +19793,28 @@
         }
       }
     },
+    "%.15g pills": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%.15g pill"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%.15g pills"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%.15g puffs": {
       "localizations": {
         "de": {
@@ -21476,6 +21520,50 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%.15g 小包"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%.15g scoops": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%.15g scoop"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%.15g scoops"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%.15g shots": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%.15g shot"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%.15g shots"
                 }
               }
             }

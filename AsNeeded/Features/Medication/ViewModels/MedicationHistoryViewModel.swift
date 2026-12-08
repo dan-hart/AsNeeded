@@ -7,6 +7,63 @@ import Foundation
 import SwiftUI
 import UIKit
 
+/// A homogeneous display total. Historical count units without a snapshot have their own group.
+enum RecordedDoseGroup: Hashable {
+	case friendly(ANFriendlyDoseConversion)
+	case measured(ANUnitConcept)
+	case original(ANUnitConcept)
+
+	static func usableMapping(for event: ANEventConcept) -> ANFriendlyDoseConversion? {
+		guard let dose = event.dose, let mapping = event.friendlyDoseConversion,
+			FriendlyDoseConversionService.amount(for: dose, mode: .friendly, using: mapping) != nil,
+			FriendlyDoseConversionService.amount(for: dose, mode: .measured, using: mapping) != nil else { return nil }
+		return mapping
+	}
+
+	static func project(_ dose: ANDoseConcept, mapping: ANFriendlyDoseConversion?, mode: DoseDisplayMode) -> (group: Self, amount: Double)? {
+		guard dose.amount.isFinite, dose.amount > 0 else { return nil }
+		if mode == .friendly, let mapping,
+			let amount = FriendlyDoseConversionService.amount(for: dose, mode: .friendly, using: mapping),
+			let strength = FriendlyDoseConversionService.baseStrength(of: mapping),
+			let normalized = ANFriendlyDoseConversion(friendlyUnit: mapping.friendlyUnit,
+				customSingular: mapping.customSingular, customPlural: mapping.customPlural,
+				measuredAmount: strength.amount, measuredUnit: strength.unit == .milligram ? .milligram : .milliliter) {
+			return (.friendly(normalized), amount)
+		}
+		if mode == .measured, let measured = FriendlyDoseConversionService.measuredBaseDose(for: dose, using: mapping) {
+			return (.measured(measured.unit), measured.amount)
+		}
+		return (.original(dose.unit), dose.amount)
+	}
+
+	var title: String {
+		switch self {
+		case let .friendly(mapping): return FriendlyDoseConversionService.equation(mapping)
+		case let .measured(unit), let .original(unit): return unit.localizedDisplayName
+		}
+	}
+
+	func text(for amount: Double, includesStrength: Bool = false) -> String {
+		switch self {
+		case let .friendly(mapping):
+			let quantity = FriendlyDoseConversionService.text(amount, mode: .friendly, using: mapping)
+			guard includesStrength else { return quantity }
+			let strength = FriendlyDoseConversionService.text(NSDecimalNumber(decimal: mapping.measuredAmount).doubleValue,
+				mode: .measured, using: mapping)
+			return String(localized: "\(quantity) · \(strength) each")
+		case let .measured(unit):
+			let quantity = FriendlyDoseConversionService.number(amount)
+			return String(localized: "\(quantity) \(unit.localizedAbbreviation)")
+		case let .original(unit):
+			if amount > 0, amount < 0.005 {
+				return String(localized: "<\(unit.localizedCompactAmount(for: 0.01))",
+					comment: "A positive dose below the smallest amount shown in the compact unit format.")
+			}
+			return unit.localizedCompactAmount(for: amount)
+		}
+	}
+}
+
 @MainActor
 final class MedicationHistoryViewModel: ObservableObject {
 	private enum EditError: Error {
@@ -17,6 +74,17 @@ final class MedicationHistoryViewModel: ObservableObject {
 		struct MedicationTotal: Identifiable {
 			let medication: ANMedicationConcept
 			var amounts: [ANUnitConcept: Double] = [:]
+			var friendlyAmounts: [RecordedDoseGroup: Double] = [:]
+			var measuredAmounts: [RecordedDoseGroup: Double] = [:]
+
+			var hasConversion: Bool { !friendlyAmounts.isEmpty }
+
+			func presentedAmounts(in mode: DoseDisplayMode) -> [RecordedDoseGroup: Double] {
+				guard hasConversion else {
+					return Dictionary(uniqueKeysWithValues: amounts.map { (.original($0.key), $0.value) })
+				}
+				return mode == .friendly ? friendlyAmounts : measuredAmounts
+			}
 
 			var id: UUID { medication.id }
 		}
@@ -24,6 +92,7 @@ final class MedicationHistoryViewModel: ObservableObject {
 		let day: Date
 		let entries: [ANEventConcept]
 		let medicationTotals: [MedicationTotal]
+		let hasConversion: Bool
 
 		init(day: Date, entries: [ANEventConcept]) {
 			self.day = day
@@ -34,10 +103,33 @@ final class MedicationHistoryViewModel: ObservableObject {
 					dose.amount.isFinite, dose.amount > 0 else { continue }
 				totals[medication.id, default: MedicationTotal(medication: medication)].amounts[dose.unit, default: 0] += dose.amount
 			}
+			var mappings: [UUID: ANFriendlyDoseConversion] = [:]
+			var medicationsWithConversions: Set<UUID> = []
+			for entry in entries {
+				guard let mapping = RecordedDoseGroup.usableMapping(for: entry) else { continue }
+				mappings[entry.id] = mapping
+				if let id = entry.medication?.id { medicationsWithConversions.insert(id) }
+			}
+			hasConversion = !mappings.isEmpty
+			if hasConversion {
+				for entry in entries {
+					guard let id = entry.medication?.id, medicationsWithConversions.contains(id),
+						let dose = entry.dose else { continue }
+					let mapping = mappings[entry.id]
+					if let friendly = RecordedDoseGroup.project(dose, mapping: mapping, mode: .friendly) {
+						totals[id]?.friendlyAmounts[friendly.group, default: 0] += friendly.amount
+					}
+					if let measured = RecordedDoseGroup.project(dose, mapping: mapping, mode: .measured) {
+						totals[id]?.measuredAmounts[measured.group, default: 0] += measured.amount
+					}
+				}
+			}
 			medicationTotals = totals.values.compactMap { total in
 				var total = total
 				total.amounts = total.amounts.filter { $0.value.isFinite }
-				return total.amounts.isEmpty ? nil : total
+				total.friendlyAmounts = total.friendlyAmounts.filter { $0.value.isFinite }
+				total.measuredAmounts = total.measuredAmounts.filter { $0.value.isFinite }
+				return total.amounts.isEmpty && !total.hasConversion ? nil : total
 			}
 		}
 	}
@@ -395,7 +487,10 @@ final class MedicationHistoryViewModel: ObservableObject {
 	}
 
 	@discardableResult
-	func updateEvent(_ event: ANEventConcept, newDate: Date? = nil, newAmount: Double? = nil, newUnit: ANUnitConcept? = nil) async -> Bool {
+	func updateEvent(
+		_ event: ANEventConcept, newDate: Date? = nil, newAmount: Double? = nil,
+		newUnit: ANUnitConcept? = nil, inputMode: DoseDisplayMode? = nil
+	) async -> Bool {
 		await editEvent(event, failureMessage: String(localized: "Couldn’t finish saving the entry. Some changes may have been saved. Review History and the medication quantity before trying again.")) { saved in
 			if let newDate, newDate != saved.date {
 				guard saved.date == event.date else { throw EditError.conflict }
@@ -405,8 +500,22 @@ final class MedicationHistoryViewModel: ObservableObject {
 				guard var requested = event.dose ?? newAmount.map({ ANDoseConcept(amount: $0, unit: newUnit ?? .unit) }) else {
 					throw PersistenceTransactionError.invalidDose
 				}
-				if let newAmount { requested.amount = newAmount }
-				if let newUnit { requested.unit = newUnit }
+				if let inputMode, let newAmount {
+					guard let mapping = event.friendlyDoseConversion,
+						let updated = FriendlyDoseConversionService.dose(newAmount, mode: inputMode,
+							using: mapping, storedUnit: requested.unit) else {
+						throw PersistenceTransactionError.invalidDose
+					}
+					guard saved.friendlyDoseConversion == mapping else { throw EditError.conflict }
+					requested.amount = updated.amount
+				} else {
+					if let newAmount { requested.amount = newAmount }
+					if let newUnit { requested.unit = newUnit }
+					if newUnit != nil, let mapping = saved.friendlyDoseConversion,
+						!FriendlyDoseConversionService.supports(requested.unit, using: mapping) {
+						throw PersistenceTransactionError.invalidDose
+					}
+				}
 				// An amount and its unit are one change. Preserve an already-applied retry.
 				if saved.dose?.amount == requested.amount, saved.dose?.unit == requested.unit { return }
 				guard saved.dose == event.dose else { throw EditError.conflict }

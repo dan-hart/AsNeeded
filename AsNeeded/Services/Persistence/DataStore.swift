@@ -273,6 +273,10 @@ public final class DataStore {
 				savedEvent = event
 				insertedNewDose = !snapshot.events.contains { $0.id == event.id }
 				try snapshot.recordDose(event)
+				if let committed = snapshot.events.last(where: { $0.id == event.id }),
+					committed.friendlyDoseConversion != nil {
+					savedEvent = committed
+				}
 				if insertedNewDose { preferenceKeys.insert(UserDefaultsKeys.lastLoggedDoseEventIDs) }
 				return preferenceKeys.isEmpty ? [:] : ["application": preferenceKeys]
 			}, applyPreferences: { snapshot in
@@ -485,6 +489,7 @@ public final class DataStore {
             var redacted = medication
             redacted.clinicalName = "[REDACTED]"
             redacted.nickname = medication.nickname != nil ? "[REDACTED]" : nil
+			redacted.friendlyDoseConversion = medication.redacted().friendlyDoseConversion
             return redacted
         } : snapshot.medications
 

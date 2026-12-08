@@ -6,7 +6,7 @@ The [Xcode project](../AsNeeded.xcodeproj/project.pbxproj) declares package requ
 
 | Package | Linked targets and products | Role in AsNeeded |
 | --- | --- | --- |
-| ANModelKit | `AsNeeded`, `AsNeededWidgetExtension` · `ANModelKit` | Shared medication, dose, unit, and event records used in app workflows and widget data. |
+| ANModelKit | `AsNeeded`, `AsNeededWidgetExtension`, `WristAsNeeded Watch App` · `ANModelKit` | Shared medication, dose, unit, event, and optional friendly conversion records. |
 | Boutique | `AsNeeded`, `AsNeededWidgetExtension` · `Boutique` | Persists medication and event records on iOS. The widget reads those stores through [WidgetDataProvider](../AsNeededWidget/WidgetDataProvider.swift). |
 | DHFlatUIColors | `AsNeeded` · `DHFlatUIColors` | Historically supplied medication colors. The active [palette](../AsNeeded/Extensions/MedicationColors.swift) uses local definitions and the product remains linked without a current source import. Its project requirement follows `main`, with the committed lockfile selecting the build revision. |
 | DHLoggingKit | `AsNeeded` · `DHLoggingKit` | App diagnostics for persistence, medication logging, notifications, Watch messages, and purchases. |

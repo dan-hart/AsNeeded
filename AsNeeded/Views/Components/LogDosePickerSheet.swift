@@ -29,11 +29,7 @@ struct LogDosePickerSheet: View {
 				} else {
 					ForEach(matches) { medication in
 						LogDosePickerRow(medication: medication, onSelect: { onSelect(medication) },
-							onQuickLog: onQuickLog.map { action in {
-							let saved = await action(medication)
-							if !saved { quickLogError = true }
-							return saved
-						} },
+							onQuickLog: quickLogAction(for: medication),
 							onSuccess: { onQuickLogSuccess?(medication) })
 							.listRowInsets(EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 16))
 
@@ -57,6 +53,15 @@ struct LogDosePickerSheet: View {
 		.presentationDetents([.medium, .large])
 		.presentationDragIndicator(.visible)
 	}
+	private func quickLogAction(for medication: ANMedicationConcept) -> (() async -> Bool)? {
+		guard QuickLogHintPolicy.canQuickLog(medication), let onQuickLog else { return nil }
+		return {
+			let saved = await onQuickLog(medication)
+			if !saved { quickLogError = true }
+			return saved
+		}
+	}
+
 }
 
 private struct LogDosePickerRow: View {
@@ -84,7 +89,9 @@ private struct LogDosePickerRow: View {
 						.demoNameRedacted()
 						.font(.customFont(fontFamily, style: .headline))
 						.noTruncate()
-					Text(QuickLogHintPolicy.hintText(for: medication, displayUnit: demoMode.isEnabled ? .dose : nil))
+					Text(QuickLogHintPolicy.canQuickLog(medication)
+						? QuickLogHintPolicy.hintText(for: medication, displayUnit: demoMode.isEnabled ? .dose : nil)
+						: String(localized: "Enter dose amount"))
 						.font(.customFont(fontFamily, style: .caption))
 						.noTruncate()
 				}
@@ -103,7 +110,9 @@ private struct LogDosePickerRow: View {
 		.doseLogPressGesture(isPressed: $isPressed, isLongPressing: $isLongPressing,
 			holdProgress: $holdProgress, onTap: onSelect, onQuickLog: onQuickLog, onQuickLogSuccess: onSuccess)
 		.accessibilityLabel("Log dose for \(medication.demoDisplayName)")
-		.accessibilityHint("Tap to customize dose, hold to log default dose")
+		.accessibilityHint(onQuickLog == nil && medication.friendlyDoseConversion != nil
+			? Text("Tap to enter dose amount")
+			: Text("Tap to customize dose, hold to log default dose"))
 		.accessibilityAction(named: "Quick log default dose") {
 			guard let onQuickLog else { return }
 			Task { if await onQuickLog() { onSuccess() } }
