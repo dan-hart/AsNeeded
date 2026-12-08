@@ -31,10 +31,10 @@ enum FriendlyDoseConversionService {
 			case .milligram: (dimension, factor) = (.mass, 1)
 			case .gram: (dimension, factor) = (.mass, 1000)
 			case .microgram: (dimension, factor) = (.mass, Decimal(1) / 1000)
-			case .ounce: (dimension, factor) = (.mass, Decimal(28_349_523_125) / 1_000_000)
+			case .ounce: (dimension, factor) = (.mass, Decimal(Int64(28_349_523_125)) / 1_000_000)
 			case .milliliter: (dimension, factor) = (.volume, 1)
 			case .liter: (dimension, factor) = (.volume, 1000)
-			case .usFluidOunce: (dimension, factor) = (.volume, Decimal(295_735_295_625) / 10_000_000_000)
+			case .usFluidOunce: (dimension, factor) = (.volume, Decimal(Int64(295_735_295_625)) / Decimal(Int64(10_000_000_000)))
 			}
 		}
 
