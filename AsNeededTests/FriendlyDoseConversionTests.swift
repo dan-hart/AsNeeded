@@ -98,15 +98,39 @@ extension FriendlyDoseConversionTests {
 		#expect(snapshot.medications.first?.quantity == 14.5)
 	}
 
-	@Test func friendlyCountLabelsUseSingularAndPluralForms() throws {
+	@Test func friendlyAmountLabelsAndSummariesFollowTheQuantity() throws {
 		let locale = Locale(identifier: "en_US")
 		let forms: [(ANFriendlyDoseConversion.FriendlyUnit, String, String)] = [
-			(.pill, "pill", "pills"), (.cup, "cup", "cups"), (.shot, "shot", "shots"), (.scoop, "scoop", "scoops"),
+			(.pill, "pill", "pills"), (.capsule, "capsule", "capsules"), (.cup, "cup", "cups"),
+			(.shot, "shot", "shots"), (.puff, "puff", "puffs"), (.patch, "patch", "patches"),
+			(.drop, "drop", "drops"), (.spray, "spray", "sprays"), (.scoop, "scoop", "scoops"),
+			(.application, "application", "applications"),
 		]
+		#expect(Set(forms.map { $0.0 }).union([.custom]) == Set(ANFriendlyDoseConversion.FriendlyUnit.allCases))
 		for (unit, singular, plural) in forms {
 			let mapping = try #require(ANFriendlyDoseConversion(friendlyUnit: unit, measuredAmount: 30, measuredUnit: .milliliter))
-			#expect(FriendlyDoseConversionService.text(1, mode: .friendly, using: mapping, locale: locale) == "1 \(singular)")
-			#expect(FriendlyDoseConversionService.text(2, mode: .friendly, using: mapping, locale: locale) == "2 \(plural)")
+			for (amount, quantity, name) in [(0.0, "0", plural), (0.5, "0.5", plural), (1, "1", singular), (1.5, "1.5", plural), (2, "2", plural)] {
+				#expect(FriendlyDoseConversionService.friendlyName(for: mapping, amount: amount, locale: locale) == name)
+				#expect(FriendlyDoseConversionService.text(amount, mode: .friendly, using: mapping, locale: locale) == "\(quantity) \(name)")
+			}
+		}
+	}
+
+	@Test func customCountLabelsUseTheSavedForms() throws {
+		let locale = Locale(identifier: "en_US")
+		let mapping = try #require(ANFriendlyDoseConversion(friendlyUnit: .custom, customSingular: "brush", customPlural: "brushes",
+			measuredAmount: 10, measuredUnit: .milliliter))
+		#expect(FriendlyDoseConversionService.friendlyName(for: mapping, amount: 1, locale: locale) == "brush")
+		#expect(FriendlyDoseConversionService.friendlyName(for: mapping, amount: 2, locale: locale) == "brushes")
+		#expect(FriendlyDoseConversionService.text(0.5, mode: .friendly, using: mapping, locale: locale) == "0.5 brushes")
+	}
+
+	@Test func measuredUnitSymbolsAreTheSameForOneAndTwo() throws {
+		let locale = Locale(identifier: "en_US")
+		for unit in ANFriendlyDoseConversion.MeasuredUnit.allCases {
+			let mapping = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 1, measuredUnit: unit))
+			#expect(FriendlyDoseConversionService.text(1, mode: .measured, using: mapping, locale: locale) == "1 \(unit.symbol)")
+			#expect(FriendlyDoseConversionService.text(2, mode: .measured, using: mapping, locale: locale) == "2 \(unit.symbol)")
 		}
 	}
 

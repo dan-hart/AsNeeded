@@ -389,10 +389,8 @@ struct MedicationHistoryView: View {
 	}
 
 	private func presentedDose(for event: ANEventConcept) -> String? {
-		guard let dose = event.dose else { return nil }
-		if !demoMode.isEnabled, let text = FriendlyDoseConversionService.text(for: dose, mode: doseDisplayMode,
-			using: event.friendlyDoseConversion) { return text }
-		return demoMode.displayUnit(dose.unit).localizedCompactAmount(for: dose.amount)
+		if !demoMode.isEnabled { return viewModel.presentedDose(for: event, mode: doseDisplayMode) }
+		return event.dose.map { ANUnitConcept.unit.localizedCompactAmount(for: $0.amount) }
 	}
 
 	private func formattedSubtotal(_ total: MedicationHistoryViewModel.Day.MedicationTotal) -> String {
@@ -401,15 +399,20 @@ struct MedicationHistoryView: View {
 			let list = amounts.formatted(.list(type: .and))
 			return amounts.count > 1 ? String(localized: "Separate totals: \(list)") : list
 		}
-		guard total.hasConversion else {
-			return total.amounts.sorted { $0.key.rawValue < $1.key.rawValue }
-				.map { unit, amount in RecordedDoseGroup.original(unit).text(for: amount) }
-				.formatted(.list(type: .and))
-		}
-		return total.presentedAmounts(in: doseDisplayMode)
-			.map { $0.key.text(for: $0.value, includesStrength: true) }
-			.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+		return total.amounts.sorted { $0.key.rawValue < $1.key.rawValue }
+			.map { unit, amount in RecordedDoseGroup.original(unit).text(for: amount) }
 			.formatted(.list(type: .and))
+	}
+
+	private func formattedConversionSubtotal(_ total: MedicationHistoryViewModel.Day.MedicationTotal, mode: DoseDisplayMode) -> String {
+		let amounts = mode == .friendly ? total.friendlyAmounts.filter { $0.key.isFriendly } : total.measuredAmounts
+		let includesStrength = mode == .friendly && amounts.count > 1
+		return amounts.map { group, amount in
+			let text = group.text(for: amount, includesStrength: includesStrength)
+			return total.currentEquivalentGroups.contains(group) ? RecordedDoseGroup.currentEquivalentText(text) : text
+		}
+		.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+		.joined(separator: "\n")
 	}
 
 	private func dailyTotalsRow(for group: MedicationHistoryViewModel.Day) -> some View {
@@ -422,6 +425,7 @@ struct MedicationHistoryView: View {
 			case .orderedDescending: false
 			}
 		}
+		let showsConversions = !demoMode.isEnabled && rows.contains { $0.total.hasConversion }
 
 		return VStack(alignment: .leading, spacing: sectionHeaderSpacing * 3) {
 			Text("Daily totals", comment: "Heading for the per-medication dose totals below each day in History.")
@@ -429,13 +433,90 @@ struct MedicationHistoryView: View {
 				.foregroundStyle(.secondary)
 				.accessibilityAddTraits(.isHeader)
 
-			ForEach(rows, id: \.medication.id) { row in
-				let subtotal = MedicationHistoryViewModel.SubtotalID(day: group.day, medicationID: row.medication.id)
-				let changed = feedback?.changedSubtotals.contains(subtotal) == true
-				dailyTotal(for: row.medication, total: formattedSubtotal(row.total), changed: changed)
+			if showsConversions && !dynamicTypeSize.isAccessibilitySize {
+				Grid(alignment: .leading, horizontalSpacing: entrySpacing, verticalSpacing: sectionHeaderSpacing * 3) {
+					GridRow(alignment: .firstTextBaseline) {
+						Color.clear.frame(height: 0)
+							.accessibilityHidden(true)
+						subtotalHeading(.friendly)
+							.gridColumnAlignment(.trailing)
+						subtotalHeading(.measured)
+							.gridColumnAlignment(.trailing)
+					}
+					ForEach(rows, id: \.medication.id) { row in
+						let changed = isSubtotalChanged(for: row.medication.id, on: group.day)
+						GridRow(alignment: .firstTextBaseline) {
+							dailyTotalMedication(row.medication, changed: changed)
+								.frame(maxWidth: .infinity, alignment: .leading)
+							if row.total.hasConversion {
+								subtotalValue(formattedConversionSubtotal(row.total, mode: .friendly), mode: .friendly)
+								subtotalValue(formattedConversionSubtotal(row.total, mode: .measured), mode: .measured)
+							} else {
+								Color.clear.frame(width: 0, height: 0)
+									.accessibilityHidden(true)
+								subtotalValue(formattedSubtotal(row.total))
+							}
+						}
+					}
+				}
+			} else {
+				ForEach(rows, id: \.medication.id) { row in
+					let changed = isSubtotalChanged(for: row.medication.id, on: group.day)
+					if showsConversions && row.total.hasConversion {
+						VStack(alignment: .leading, spacing: sectionHeaderSpacing * 2) {
+							dailyTotalMedication(row.medication, changed: changed)
+							ForEach(DoseDisplayMode.allCases, id: \.self) { mode in
+								subtotalHeading(mode)
+									.accessibilityHidden(true)
+								subtotalValue(formattedConversionSubtotal(row.total, mode: mode), mode: mode)
+							}
+						}
+					} else {
+						dailyTotal(for: row.medication, total: formattedSubtotal(row.total), changed: changed)
+					}
+				}
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
+	}
+
+	private func isSubtotalChanged(for medicationID: UUID, on day: Date) -> Bool {
+		feedback?.changedSubtotals.contains(.init(day: day, medicationID: medicationID)) == true
+	}
+
+	private func subtotalHeading(_ mode: DoseDisplayMode) -> some View {
+		Text(mode.title)
+			.font(.customFont(fontFamily, style: .caption, weight: .semibold))
+			.foregroundStyle(.secondary)
+	}
+
+	private func subtotalValue(_ amount: String, mode: DoseDisplayMode? = nil) -> some View {
+		Text(amount)
+			.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+			.monospacedDigit()
+			.multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+			.noTruncate()
+			.accessibilityLabel(mode.map { Text("\($0.title) \(amount)") } ?? Text(amount))
+	}
+
+	private func dailyTotalMedication(_ medication: ANMedicationConcept, changed: Bool) -> some View {
+		HStack(spacing: entrySpacing) {
+			Group {
+				if changed {
+					Image(systemSymbol: .checkmarkCircleFill)
+						.foregroundStyle(Color.accent)
+				} else {
+					Circle().fill(medication.displayColor).frame(width: 7, height: 7)
+				}
+			}
+			.accessibilityHidden(true)
+			Text(medication.demoDisplayName)
+				.demoNameRedacted()
+				.font(.customFont(fontFamily, style: .subheadline))
+				.noTruncate()
+		}
+		.accessibilityElement(children: .combine)
+		.accessibilityValue(changed ? Text("Updated subtotal") : Text(verbatim: ""))
 	}
 
 	private func dailyTotal(for medication: ANMedicationConcept, total: String, changed: Bool) -> some View {
@@ -444,34 +525,17 @@ struct MedicationHistoryView: View {
 			: AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: entrySpacing))
 
 		return layout {
-			HStack(spacing: entrySpacing) {
-				Circle()
-					.fill(medication.displayColor)
-					.frame(width: 7, height: 7)
-					.accessibilityHidden(true)
-				Text(medication.demoDisplayName)
-					.demoNameRedacted()
-					.font(.customFont(fontFamily, style: .subheadline))
-					.noTruncate()
-			}
-			.frame(maxWidth: .infinity, alignment: .leading)
+			dailyTotalMedication(medication, changed: changed)
+				.frame(maxWidth: .infinity, alignment: .leading)
 
-			HStack(spacing: sectionHeaderSpacing * 2) {
-				if changed {
-					Image(systemSymbol: .checkmarkCircleFill)
-						.foregroundStyle(Color.accent)
-						.accessibilityHidden(true)
-				}
-				Text(total)
-					.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
-					.monospacedDigit()
-					.multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
-					.noTruncate()
-			}
+			Text(total)
+				.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+				.monospacedDigit()
+				.multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+				.noTruncate()
 		}
 		.background(changed ? Color.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 4))
 		.accessibilityElement(children: .combine)
-		.accessibilityValue(changed ? Text("Updated subtotal") : Text(verbatim: ""))
 	}
 
 	// MARK: - Section Header Helpers
@@ -1338,7 +1402,8 @@ private struct HistoryEntryEditor: View {
 	}
 	private var unitTitle: String {
 		guard !demoMode.isEnabled, let mapping else { return demoMode.displayUnit(editingEntryUnit).localizedDisplayName }
-		return inputMode == .friendly ? FriendlyDoseConversionService.friendlyName(for: mapping) : mapping.measuredUnit.symbol
+		if inputMode == .measured { return mapping.measuredUnit.symbol }
+		return FriendlyDoseConversionService.friendlyName(for: mapping, amount: enteredAmount ?? 1)
 	}
 	private var stepText: String {
 		guard !demoMode.isEnabled, let mapping else { return demoMode.displayUnit(editingEntryUnit).localizedCompactAmount(for: 0.5) }

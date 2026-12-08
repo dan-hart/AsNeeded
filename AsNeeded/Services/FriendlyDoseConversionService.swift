@@ -158,15 +158,27 @@ enum FriendlyDoseConversionService {
 		case .application: return String(localized: "\(amount, specifier: "%.15g") applications", locale: locale)
 		case .custom:
 			let quantity = number(amount, locale: locale)
-			return String(localized: "\(quantity) \(friendlyName(for: mapping, amount: amount, locale: locale))", locale: locale)
+			return String(localized: "\(quantity) \(customName(for: mapping, amount: amount, locale: locale))", locale: locale)
 		}
 	}
 
-	static func friendlyName(for mapping: Mapping, amount: Double = 1, locale: Locale = .current) -> String {
+	static func friendlyName(for mapping: Mapping, amount: Double, locale: Locale = .current) -> String {
 		if mapping.friendlyUnit == .custom {
-			return (amount == 1 ? nil : mapping.customPlural) ?? mapping.customSingular ?? String(localized: "unit", locale: locale)
+			return customName(for: mapping, amount: amount, locale: locale)
 		}
-		return mapping.friendlyUnit.pickerTitle
+
+		// Reuse the catalog’s plural rules. The amount field already shows the number,
+		// so omit just that argument using the same localized format as the full phrase.
+		var phrase = text(amount, mode: .friendly, using: mapping, locale: locale)
+		let quantity = String(format: "%.15g", locale: locale, amount)
+		if let range = phrase.range(of: quantity) {
+			phrase.removeSubrange(range)
+		}
+		return phrase.trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+
+	private static func customName(for mapping: Mapping, amount: Double, locale: Locale) -> String {
+		(amount == 1 ? nil : mapping.customPlural) ?? mapping.customSingular ?? String(localized: "unit", locale: locale)
 	}
 
 	static func number(_ amount: Double, locale: Locale = .current) -> String {

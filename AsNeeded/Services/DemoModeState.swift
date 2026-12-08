@@ -105,7 +105,6 @@ private struct DemoModeDisableConfirmation: ViewModifier {
 	func body(content: Content) -> some View {
 		content.alert("Are you sure you want to turn off demo mode?", isPresented: $isPresented) {
 			Button("No", role: .cancel, action: onCancel)
-				.keyboardShortcut(.defaultAction)
 			Button("Yes") {
 				demoMode.confirmDisable(true)
 				onConfirm()

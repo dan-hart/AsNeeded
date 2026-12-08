@@ -70,6 +70,44 @@ struct MedicationHistoryViewModelTests {
 		#expect(group.entries.map(\.id) == entries.map(\.id))
 	}
 
+	@Test func historicalDosesAndTotalsUseCurrentEquivalentsOnlyForLegacyMeasuredAmounts() throws {
+		var medication = createTestMedication()
+		let old = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 500,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let current = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 250,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		medication.friendlyDoseConversion = current
+		let day = Date(timeIntervalSince1970: 1_800_000_000)
+		let measured = ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 250, unit: .milligram), date: day)
+		let count = ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 2, unit: .tablet), date: day)
+		let recorded = ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 1, unit: .tablet),
+			date: day, friendlyDoseConversion: old)
+		let differentDimension = ANEventConcept(eventType: .doseTaken, medication: medication,
+			dose: .init(amount: 10, unit: .milliliter), date: day)
+		let store = DataStore(testIdentifier: "History-Legacy-Equivalents-\(UUID())")
+		let model = MedicationHistoryViewModel(dataStore: store, selectedMedicationID: "all", defaults: defaults)
+		model.medications = [medication]
+		model.events = [measured, count, recorded, differentDimension]
+
+		#expect(model.presentedDose(for: measured, mode: .friendly) == "≈ 1 pill")
+		#expect(model.presentedDose(for: measured, mode: .measured) == "250 mg")
+		#expect(model.presentedDose(for: count, mode: .friendly) == "2 tablets")
+		#expect(model.presentedDose(for: count, mode: .measured) == "2 tablets")
+		#expect(model.presentedDose(for: recorded, mode: .friendly) == "1 pill")
+		#expect(model.presentedDose(for: recorded, mode: .measured) == "500 mg")
+		#expect(model.presentedDose(for: differentDimension, mode: .friendly) == "10 mL")
+
+		let totals = try #require(model.groupedHistory.first?.medicationTotals.first)
+		#expect(totals.friendlyAmounts.filter { $0.key.isFriendly }.values.sorted() == [1, 1])
+		#expect(totals.currentEquivalentGroups.count == 1)
+		#expect(totals.measuredAmounts == [.measured(.milligram): 750, .measured(.milliliter): 10, .original(.tablet): 2])
+
+		medication.friendlyDoseConversion = nil
+		model.medications = [medication]
+		#expect(model.presentedDose(for: measured, mode: .friendly) == "250 mg")
+		#expect(model.groupedHistory.first?.medicationTotals.first?.currentEquivalentGroups.isEmpty == true)
+	}
+
 	@Test func editsPreserveTheRecordedStrength() async throws {
 		let store = DataStore(testIdentifier: "History-Strength-\(UUID())")
 		var medication = createTestMedication()

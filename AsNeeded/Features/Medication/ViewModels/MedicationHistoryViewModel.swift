@@ -21,6 +21,19 @@ enum RecordedDoseGroup: Hashable {
 		return mapping
 	}
 
+	/// A measured legacy dose can be expressed in today’s friendly unit for display.
+	/// A legacy count does not establish the strength used when it was logged.
+	static func currentEquivalentMapping(for event: ANEventConcept, using current: ANFriendlyDoseConversion?) -> ANFriendlyDoseConversion? {
+		guard event.friendlyDoseConversion == nil, let dose = event.dose, let current,
+			FriendlyDoseConversionService.measuredBaseDose(for: dose, using: nil) != nil,
+			FriendlyDoseConversionService.amount(for: dose, mode: .friendly, using: current) != nil else { return nil }
+		return current
+	}
+
+	static func currentEquivalentText(_ text: String) -> String {
+		String(localized: "≈ \(text)", comment: "An older recorded amount expressed using today’s friendly dose conversion.")
+	}
+
 	static func project(_ dose: ANDoseConcept, mapping: ANFriendlyDoseConversion?, mode: DoseDisplayMode) -> (group: Self, amount: Double)? {
 		guard dose.amount.isFinite, dose.amount > 0 else { return nil }
 		if mode == .friendly, let mapping,
@@ -46,6 +59,11 @@ enum RecordedDoseGroup: Hashable {
 				measuredAmount: strength.amount, measuredUnit: strength.unit == .milligram ? .milligram : .milliliter,
 				linkedCountUnit: dose.unit) else { return .original(dose.unit) }
 		return .recordedCount(normalized)
+	}
+
+	var isFriendly: Bool {
+		if case .friendly = self { return true }
+		return false
 	}
 
 	var title: String {
@@ -92,15 +110,9 @@ final class MedicationHistoryViewModel: ObservableObject {
 			var recordedAmounts: [RecordedDoseGroup: Double] = [:]
 			var friendlyAmounts: [RecordedDoseGroup: Double] = [:]
 			var measuredAmounts: [RecordedDoseGroup: Double] = [:]
+			var currentEquivalentGroups: Set<RecordedDoseGroup> = []
 
-			var hasConversion: Bool { !friendlyAmounts.isEmpty }
-
-			func presentedAmounts(in mode: DoseDisplayMode) -> [RecordedDoseGroup: Double] {
-				guard hasConversion else {
-					return Dictionary(uniqueKeysWithValues: amounts.map { (.original($0.key), $0.value) })
-				}
-				return mode == .friendly ? friendlyAmounts : measuredAmounts
-			}
+			var hasConversion: Bool { friendlyAmounts.keys.contains { $0.isFriendly } }
 
 			var id: UUID { medication.id }
 		}
@@ -109,7 +121,7 @@ final class MedicationHistoryViewModel: ObservableObject {
 		let entries: [ANEventConcept]
 		let medicationTotals: [MedicationTotal]
 
-		init(day: Date, entries: [ANEventConcept]) {
+		init(day: Date, entries: [ANEventConcept], currentMedications: [UUID: ANMedicationConcept] = [:]) {
 			self.day = day
 			self.entries = entries
 			var totals: [UUID: MedicationTotal] = [:]
@@ -123,9 +135,11 @@ final class MedicationHistoryViewModel: ObservableObject {
 			var mappings: [UUID: ANFriendlyDoseConversion] = [:]
 			var medicationsWithConversions: Set<UUID> = []
 			for entry in entries {
-				guard let mapping = RecordedDoseGroup.usableMapping(for: entry) else { continue }
+				guard let id = entry.medication?.id,
+					let mapping = RecordedDoseGroup.usableMapping(for: entry)
+					?? RecordedDoseGroup.currentEquivalentMapping(for: entry, using: currentMedications[id]?.friendlyDoseConversion) else { continue }
 				mappings[entry.id] = mapping
-				if let id = entry.medication?.id { medicationsWithConversions.insert(id) }
+				medicationsWithConversions.insert(id)
 			}
 			if !mappings.isEmpty {
 				for entry in entries {
@@ -134,6 +148,9 @@ final class MedicationHistoryViewModel: ObservableObject {
 					let mapping = mappings[entry.id]
 					if let friendly = RecordedDoseGroup.project(dose, mapping: mapping, mode: .friendly) {
 						totals[id]?.friendlyAmounts[friendly.group, default: 0] += friendly.amount
+						if mapping != nil, entry.friendlyDoseConversion == nil {
+							totals[id]?.currentEquivalentGroups.insert(friendly.group)
+						}
 					}
 					if let measured = RecordedDoseGroup.project(dose, mapping: mapping, mode: .measured) {
 						totals[id]?.measuredAmounts[measured.group, default: 0] += measured.amount
@@ -182,6 +199,7 @@ final class MedicationHistoryViewModel: ObservableObject {
 
 	@Published var medications: [ANMedicationConcept] = [] {
 		didSet {
+			cachedGroupedHistory = nil
 			medicationsByID = Dictionary(medications.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 		}
 	}
@@ -372,6 +390,19 @@ final class MedicationHistoryViewModel: ObservableObject {
 		}
 	}
 
+	func presentedDose(for event: ANEventConcept, mode: DoseDisplayMode) -> String? {
+		guard let dose = event.dose else { return nil }
+		if let recorded = FriendlyDoseConversionService.text(for: dose, mode: mode, using: event.friendlyDoseConversion) {
+			return recorded
+		}
+		if mode == .friendly, let medicationID = event.medication?.id,
+			let mapping = RecordedDoseGroup.currentEquivalentMapping(for: event, using: medicationsByID[medicationID]?.friendlyDoseConversion),
+			let equivalent = FriendlyDoseConversionService.text(for: dose, mode: .friendly, using: mapping) {
+			return RecordedDoseGroup.currentEquivalentText(equivalent)
+		}
+		return dose.unit.localizedCompactAmount(for: dose.amount)
+	}
+
 	func currentMedication(for snapshot: ANMedicationConcept) -> ANMedicationConcept {
 		medicationsByID[snapshot.id] ?? snapshot
 	}
@@ -419,7 +450,7 @@ final class MedicationHistoryViewModel: ObservableObject {
 			calendar.startOfDay(for: event.date)
 		}
 		let result = grouped
-			.map { Day(day: $0.key, entries: $0.value.sorted { $0.date > $1.date }) }
+			.map { Day(day: $0.key, entries: $0.value.sorted { $0.date > $1.date }, currentMedications: medicationsByID) }
 			.sorted { $0.day > $1.day }
 		cachedGroupedHistory = result
 		return result
