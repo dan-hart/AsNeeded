@@ -8,6 +8,7 @@ struct MedicationStatusSummaryService {
 		let headline: String
 		let timingText: String
 		let nextWindowText: String?
+		let reviewReasons: [String]
 		let dailyText: String?
 		let refillText: String
 		let accessibilityLabel: String
@@ -106,6 +107,7 @@ struct MedicationStatusSummaryService {
 			headline: headline,
 			timingText: timingText,
 			nextWindowText: nextWindowText,
+			reviewReasons: assessment.reasons,
 			dailyText: dailyText,
 			refillText: refillText,
 			accessibilityLabel: accessibilityLabel

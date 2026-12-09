@@ -87,6 +87,11 @@ sig = "90616c7b3e138109"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationListView.swift"
+sig = "01ea1f3249d1513f"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationTrendsView.swift"
 sig = "5dc011077ae41dea"
 
@@ -108,7 +113,7 @@ sig = "8fd218612f08bb2b"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/ViewModels/MedicationListViewModel.swift"
-sig = "885db25b40aa12fe"
+sig = "29eadcad2eef8a52"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -237,6 +242,11 @@ sig = "157dd745db9864c5"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationStatusSummaryService.swift"
+sig = "3815f21c5c01b674"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/MigrationCoordinator.swift"
 sig = "7c1310d20f2b4da1"
 
@@ -317,6 +327,11 @@ sig = "e0d2c8e22e27ccd6"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/DoseReviewButton.swift"
+sig = "1418343efd06c1c8"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/EnhancedMedicationSearchField.swift"
 sig = "e9ed4b89871b8fe1"
 
@@ -338,7 +353,7 @@ sig = "2a57205292e73b84"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/MedicationRowComponent.swift"
-sig = "ec2da8c1f4f246bc"
+sig = "25f5517846793aec"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -549,6 +564,11 @@ sig = "db14a6e3363a3f2a"
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/MedicationSearchEnhancedTests.swift"
 sig = "29843bca681b3aa3"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationStatusSummaryServiceTests.swift"
+sig = "f026e8c4108f8c51"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"

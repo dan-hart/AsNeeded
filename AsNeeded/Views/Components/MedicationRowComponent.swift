@@ -215,16 +215,15 @@ struct MedicationRowComponent: View {
 				.accessibilityLabel(quantityText(for: quantity))
 			}
 
-			if let statusSummary, demoMode.isEnabled, statusSummary.nextWindowText != nil || statusSummary.severity != .clear {
-				Label(demoMode.warningTitle, systemSymbol: demoMode.warningSymbol)
-					.font(.customFont(fontFamily, style: .caption2))
-					.foregroundStyle(demoMode.warningColor)
-					.fixedSize(horizontal: false, vertical: true)
-			} else if !demoMode.isEnabled, let nextWindowText = statusSummary?.nextWindowText {
+			if !demoMode.isEnabled, let nextWindowText = statusSummary?.nextWindowText {
 				Text(nextWindowText)
 					.font(.customFont(fontFamily, style: .caption2))
 					.foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
+			}
+
+			if let statusSummary, !medication.isArchived {
+				DoseReviewButton(medicationName: medication.displayName, summary: statusSummary)
 			}
 		}
 	}

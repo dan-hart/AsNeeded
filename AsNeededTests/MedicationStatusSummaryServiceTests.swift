@@ -77,6 +77,53 @@ struct MedicationStatusSummaryServiceTests {
 		#expect(summary.refillText.contains("Refill prep"))
 	}
 
+	@Test("The medication review uses the same reasons as a default Log Dose now")
+	func reviewMatchesLogDoseGuidance() {
+		let medication = medication()
+		let service = MedicationStatusSummaryService()
+		let profile = MedicationSafetyProfile(minimumHoursBetweenDoses: 4, maxDailyAmount: 5)
+		let events = [
+			event(medication: medication, hoursAgo: 2),
+			event(medication: medication, hoursAgo: 3),
+		]
+
+		let summary = service.summary(for: medication, at: referenceDate, events: events, profile: profile)
+		let assessment = MedicationDoseGuidanceService().assessment(
+			for: medication, proposedDose: ANDoseConcept(amount: 2, unit: .tablet),
+			at: referenceDate, events: events, profile: profile
+		)
+		#expect(summary.reviewReasons == assessment.reasons)
+		#expect(summary.reviewReasons == [
+			"This is earlier than your saved minimum interval.",
+			"This would exceed your saved daily limit.",
+		])
+
+		let afterInterval = service.summary(for: medication, at: referenceDate.addingTimeInterval(2 * 3600), events: events, profile: profile)
+		#expect(afterInterval.reviewReasons == ["This would exceed your saved daily limit."])
+
+		let afterRollingWindow = service.summary(for: medication, at: referenceDate.addingTimeInterval(24 * 3600), events: events, profile: profile)
+		#expect(afterRollingWindow.reviewReasons.isEmpty)
+	}
+
+	@Test("The medication review includes cautions and recent duplicate logs")
+	func reviewIncludesCautionsAndDuplicateLogs() {
+		let medication = medication()
+		let service = MedicationStatusSummaryService()
+		let caution = service.summary(
+			for: medication, at: referenceDate, events: [event(medication: medication, hoursAgo: 3)],
+			profile: MedicationSafetyProfile(maxDailyAmount: 5)
+		)
+		#expect(caution.severity == .caution)
+		#expect(caution.reviewReasons == ["This would bring you close to your saved daily limit."])
+
+		let duplicate = service.summary(
+			for: medication, at: referenceDate, events: [event(medication: medication, hoursAgo: 0)],
+			profile: .empty
+		)
+		#expect(duplicate.severity == .warning)
+		#expect(duplicate.reviewReasons == ["This looks close to a recent duplicate log."])
+	}
+
 	@Test("Accessibility summary contains medication name and non-color status")
 	func accessibilitySummaryContainsMedicationNameAndStatus() {
 		let medication = medication()
@@ -87,6 +134,7 @@ struct MedicationStatusSummaryServiceTests {
 			profile: .empty
 		)
 
+		#expect(summary.reviewReasons.isEmpty)
 		#expect(summary.accessibilityLabel.contains("Pain Relief"))
 		#expect(summary.accessibilityLabel.contains("No doses logged yet"))
 		#expect(summary.accessibilityLabel.contains("No dose limits saved"))

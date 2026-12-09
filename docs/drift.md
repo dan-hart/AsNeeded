@@ -44,6 +44,6 @@ The CI workflow pins the setup action and binary version. The action verifies th
 python3 scripts/tests/drift.test.py
 ```
 
-Missing local Drift skips this optional tool-specific regression; the CI Drift job installs the pinned tool and runs the regression plus `drift check`. Unit tests still run separately in the Build workflow.
+Missing local Drift skips this optional tool-specific regression; the CI Drift job installs the pinned tool and runs the regression plus `drift check`. Unit tests still run separately in the Build workflow. The [Medication tab warning rule](../BUSINESS_RULES.md#guidance-003) binds the list and review views, the dose guidance and summary, and the unit tests for the reasons shown and when they clear.
 
 Official source: [Fiberplane Drift](https://github.com/fiberplane/drift). This repo uses its verified v0.10.1 behavior rather than assuming the latest upstream lock syntax.

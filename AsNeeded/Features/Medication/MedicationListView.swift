@@ -340,7 +340,7 @@ struct MedicationListView: View {
 						.listRowSeparator(.hidden)
 				}
                 ForEach(viewModel.sortedMedications, id: \.id) { med in
-                    HStack {
+					TimelineView(.everyMinute) { _ in
                         MedicationRowComponent(
                             medication: med,
                             statusSummary: viewModel.statusSummary(for: med),
