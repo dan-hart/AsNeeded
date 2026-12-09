@@ -23,7 +23,7 @@ sig = "2355c9ae3e75926b"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Constants/UserDefaultsKeys.swift"
-sig = "39f69bb42da51ca4"
+sig = "e6008dec19daaa93"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -73,17 +73,17 @@ sig = "6790711bd2bdedd7"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/LogDoseView.swift"
-sig = "8f46199e09cf62bd"
+sig = "62bb775d2f8ae277"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationDetailView.swift"
-sig = "6fe5e5e9d705102c"
+sig = "51acf67173ad4e92"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationHistoryView.swift"
-sig = "ed681054156699a2"
+sig = "cb81c336886dc2ef"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -108,7 +108,7 @@ sig = "9a736814212e8b15"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/ViewModels/MedicationHistoryViewModel.swift"
-sig = "b6c5c86dceda368f"
+sig = "d9b10fa843212c63"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -169,6 +169,11 @@ sig = "ebfc771a1c3ec4b7"
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Models/DoseReflection.swift"
 sig = "1340fe7b02b3afac"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Models/MedicationReflectionPreferences.swift"
+sig = "404db40e25fb986e"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -563,7 +568,7 @@ sig = "2bbd31929c1a5fc0"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/MedicationHistoryViewModelTests.swift"
-sig = "d5684ea176c78775"
+sig = "663651bdf4c9657a"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"

@@ -978,6 +978,46 @@ struct MedicationHistoryViewModelTests {
 		#expect(updatedMedication?.quantity == 9.5, "Quantity should decrease from 10.5 to 9.5 when dose increases from 0.5 to 1.5")
 	}
 
+	@Test("Turning off reflections persists for one medication and can be reversed")
+	func perMedicationReflectionPreference() {
+		let target = UUID()
+		let other = UUID()
+		var preferences = MedicationReflectionPreferences()
+		#expect(preferences.isEnabled(for: target))
+		preferences.setEnabled(false, for: target)
+		defaults.set(preferences.rawValue, forKey: UserDefaultsKeys.disabledMedicationReflectionIDs)
+		let reloaded = MedicationReflectionPreferences.read(from: defaults)
+		#expect(!reloaded.isEnabled(for: target))
+		#expect(reloaded.isEnabled(for: other))
+		#expect(!reloaded.isEnabled(for: nil))
+		preferences.setEnabled(true, for: target)
+		#expect(preferences.isEnabled(for: target))
+	}
+
+	@Test("Disabling reflections rejects a stale reflection draft but leaves dose corrections available")
+	func disabledMedicationRejectsReflectionDraft() async throws {
+		let store = DataStore(testIdentifier: "History-DisabledReflection-\(UUID())")
+		let medication = createTestMedication(quantity: 10)
+		var event = createTestEvent(medication: medication, amount: 2, unit: .tablet)
+		event.note = "Existing note"
+		try await store.addMedication(medication)
+		try await store.recordDose(event)
+		let model = MedicationHistoryViewModel(dataStore: store, defaults: defaults)
+		let saved = try #require(store.events.first)
+
+		var preferences = MedicationReflectionPreferences()
+		preferences.setEnabled(false, for: medication.id)
+		defaults.set(preferences.rawValue, forKey: UserDefaultsKeys.disabledMedicationReflectionIDs)
+		let reflection = DoseReflection(reason: "New reason", note: "Existing note")
+
+		#expect(!(await model.updateEvent(saved, newAmount: 3, newReflection: reflection)))
+		#expect(store.events.first == saved)
+		#expect(store.medications.first?.quantity == 8)
+		#expect(await model.updateEvent(saved, newAmount: 3))
+		#expect(store.events.first?.note == "Existing note")
+		#expect(store.medications.first?.quantity == 7)
+	}
+
 	@Test("Reflecting on a dose preserves the legacy note, dose, stock, totals, and warnings")
 	func reflectionOnlyPreservesDose() async throws {
 		let store = DataStore(testIdentifier: "History-Reflection-\(UUID())")

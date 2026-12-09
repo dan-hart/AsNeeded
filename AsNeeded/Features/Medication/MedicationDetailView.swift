@@ -8,6 +8,7 @@ import UIKit
 
 struct MedicationDetailView: View {
 	@AppStorage(UserDefaultsKeys.detailDoseDisplayMode) private var doseDisplayMode: DoseDisplayMode = .friendly
+	@AppStorage(UserDefaultsKeys.disabledMedicationReflectionIDs) private var reflectionPreferences = MedicationReflectionPreferences()
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@StateObject private var doseLogSession = LogDoseView.Session()
 	@StateObject private var doseConfirmation = MedicationListViewModel()
@@ -547,6 +548,14 @@ struct MedicationDetailView: View {
                     detailRow(label: String(localized: "Nickname"), value: demoMode.name(nickname))
 						.demoNameRedacted()
                 }
+
+				Divider()
+				Toggle("Dose reflections", isOn: Binding(
+					get: { reflectionPreferences.isEnabled(for: medicationId) },
+					set: { reflectionPreferences.setEnabled($0, for: medicationId) }
+				))
+				.font(.customFont(fontFamily, style: .subheadline))
+				.tint(.accent)
             }
         }
         .padding(adaptiveCardPadding)

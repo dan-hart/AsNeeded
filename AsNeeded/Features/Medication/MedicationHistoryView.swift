@@ -42,6 +42,7 @@ struct MedicationHistoryView: View {
 	}
 
 	@AppStorage(UserDefaultsKeys.historyDoseDisplayMode) private var doseDisplayMode: DoseDisplayMode = .friendly
+	@AppStorage(UserDefaultsKeys.disabledMedicationReflectionIDs) private var reflectionPreferences = MedicationReflectionPreferences()
 	@AppStorage(UserDefaultsKeys.historyShowsDailyTotals) private var showDailyTotals = UserDefaultsKeys.defaultHistoryShowsDailyTotals
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@State private var showSupportPage = false
@@ -208,6 +209,7 @@ struct MedicationHistoryView: View {
 		let medication = event.medication.map { viewModel.currentMedication(for: $0) }
 		let reflection = DoseReflectionCodec.reflection(from: event.note)
 		let note = reflection?.note
+		let reflectionsEnabled = reflectionPreferences.isEnabled(for: medication?.id)
 		let reflectionAction = demoMode.isEnabled || reflection == nil
 			? String(localized: "Reflect") : String(localized: "Edit reflection")
 		let doseText = presentedDose(for: event)
@@ -294,14 +296,11 @@ struct MedicationHistoryView: View {
 
 			if demoMode.isEnabled {
 				if let placeholder = demoMode.noteText(note) {
-					Button { requestReflection(for: event) } label: {
-						Label(placeholder, systemSymbol: .lock)
-							.font(.customFont(fontFamily, style: .subheadline))
-							.fixedSize(horizontal: false, vertical: true)
-							.frame(minHeight: 44, alignment: .leading)
-					}
-					.buttonStyle(.plain)
-					.padding(.top, noteTopSpacing)
+					Label(placeholder, systemSymbol: .lock)
+						.font(.customFont(fontFamily, style: .subheadline))
+						.foregroundStyle(.secondary)
+						.fixedSize(horizontal: false, vertical: true)
+						.padding(.top, noteTopSpacing)
 				} else if reflection?.hasStructuredFields == true {
 					Text(demoMode.reflectionHiddenText)
 						.font(.customFont(fontFamily, style: .subheadline))
@@ -311,31 +310,50 @@ struct MedicationHistoryView: View {
 				NoteDisplayCardComponent(
 					noteText: note,
 					medicationColor: tint,
-					onEdit: { requestReflection(for: event) }
+					onEdit: reflectionsEnabled ? { requestReflection(for: event) } : nil
 				)
 				.padding(.top, noteTopSpacing)
 			}
 
-			Button {
-				requestReflection(for: event)
-			} label: {
-				Label(reflectionAction, systemSymbol: .heartTextSquare)
-					.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
-					.foregroundStyle(Color.accent)
-					.fixedSize(horizontal: false, vertical: true)
-					.frame(minHeight: 44, alignment: .leading)
-					.contentShape(Rectangle())
+			if reflectionsEnabled, let medication {
+				HStack(spacing: 0) {
+					Button {
+						requestReflection(for: event)
+					} label: {
+						Label(reflectionAction, systemSymbol: .heartTextSquare)
+							.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+							.foregroundStyle(Color.accent)
+							.fixedSize(horizontal: false, vertical: true)
+							.frame(minHeight: 44, alignment: .leading)
+							.contentShape(Rectangle())
+					}
+					.buttonStyle(.plain)
+
+					Button {
+						reflectionPreferences.setEnabled(false, for: medication.id)
+					} label: {
+						Image(systemSymbol: .heartSlash)
+							.font(.customFont(fontFamily, style: .caption))
+							.foregroundStyle(.secondary)
+							.frame(minWidth: 44, minHeight: 44)
+							.contentShape(Rectangle())
+					}
+					.buttonStyle(.plain)
+					.accessibilityLabel("Turn off reflections for \(medication.demoDisplayName)")
+					.accessibilityHint("You can turn them back on in Medication Details.")
+				}
 			}
-			.buttonStyle(.plain)
 		}
 		.listRowBackground(isSavedEntry ? Color.accent.opacity(0.12) : nil)
 		.contentShape(Rectangle())
 		.accessibilityElement(children: .contain)
-		.accessibilityAction(named: "Edit entry") {
-			editorPresentation = HistoryEditorPresentation(event: event, intent: .edit)
-		}
-		.accessibilityAction(named: Text(reflectionAction)) {
-			requestReflection(for: event)
+		.accessibilityActions {
+			Button("Edit entry") {
+				editorPresentation = HistoryEditorPresentation(event: event, intent: .edit)
+			}
+			if reflectionsEnabled {
+				Button(reflectionAction) { requestReflection(for: event) }
+			}
 		}
 		.swipeActions(edge: .trailing) {
 			Button {
@@ -664,6 +682,7 @@ struct MedicationHistoryView: View {
 	}
 
 	private func requestReflection(for event: ANEventConcept) {
+		guard reflectionPreferences.isEnabled(for: event.medication?.id) else { return }
 		if demoMode.isEnabled {
 			pendingReflection = event
 			showDemoModeDisableConfirmation = true
@@ -676,7 +695,7 @@ struct MedicationHistoryView: View {
 		guard let event = pendingReflection else { return }
 		pendingReflection = nil
 		if let current = viewModel.events.first(where: { $0.id == event.id }) {
-			editorPresentation = HistoryEditorPresentation(event: current, intent: .reflect)
+			requestReflection(for: current)
 		}
 	}
 
@@ -1148,6 +1167,7 @@ private struct HistoryEntryEditor: View {
 		let mode: DoseDisplayMode
 	}
 
+	@AppStorage(UserDefaultsKeys.disabledMedicationReflectionIDs) private var reflectionPreferences = MedicationReflectionPreferences()
 	@ObservedObject private var demoMode = DemoModeState.shared
 	let event: ANEventConcept
 	let intent: HistoryEditorIntent
@@ -1228,8 +1248,12 @@ private struct HistoryEntryEditor: View {
 		DoseReflectionCodec.reflection(from: event.note) ?? DoseReflection()
 	}
 
+	private var reflectionsEnabled: Bool {
+		reflectionPreferences.isEnabled(for: event.medication?.id)
+	}
+
 	private var reflectionChange: DoseReflection? {
-		guard !demoMode.isEnabled else { return nil }
+		guard reflectionsEnabled, !demoMode.isEnabled else { return nil }
 		let original = originalReflection
 		var draft = reflectionDraft
 		if sideEffectsText != original.sideEffects.joined(separator: ", ") {
@@ -1502,7 +1526,9 @@ private struct HistoryEntryEditor: View {
 					recordedSummary
 				}
 
-				reflectionSection
+				if reflectionsEnabled {
+					reflectionSection
+				}
 
 				if intent == .edit {
 					Section {

@@ -57,6 +57,7 @@ public enum UserDefaultsKeys {
 	static let trendsDoseDisplayMode = "trendsDoseDisplayMode"
 	static let detailDoseDisplayMode = "detailDoseDisplayMode"
 	static let defaultHistoryShowsDailyTotals = false
+	static let disabledMedicationReflectionIDs = "disabledMedicationReflectionIDs"
 
     /// Whether to hide support banners
     static let hideSupportBanners = "hideSupportBanners"
@@ -204,6 +205,7 @@ public enum UserDefaultsKeys {
         trendsVisualizationType,
         trendsDaysWindow,
 		historyShowsDailyTotals,
+		disabledMedicationReflectionIDs,
         hideSupportBanners,
         medicationSafetyProfiles,
         showMedicationNamesInNotifications,
@@ -278,6 +280,7 @@ public enum UserDefaultsKeys {
 
     /// Keys that should be removed (not set to a default) when resetting
     public static let keysToRemove: Set<String> = [
+		disabledMedicationReflectionIDs,
 		lastLoggedDoseEventIDs,
 		medicationNotificationUrgency,
         historySelectedMedicationID,
@@ -357,6 +360,7 @@ public enum UserDefaultsKeys {
 		hasDiscoveredQuickLog, // Gesture discovery is device-local.
 		quickLogHintImpressions,
 		medicationNotificationUrgency, // Delivery preferences belong to this device.
+		disabledMedicationReflectionIDs, // Reflection prompts are a device-local display preference.
         // Security-scoped bookmarks (device-specific, won't work on other devices)
         automaticBackupLocationBookmark,
 

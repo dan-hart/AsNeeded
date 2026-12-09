@@ -101,6 +101,7 @@ enum RecordedDoseGroup: Hashable {
 @MainActor
 final class MedicationHistoryViewModel: ObservableObject {
 	private enum EditError: Error {
+		case reflectionsDisabled
 		case conflict
 	}
 
@@ -553,6 +554,9 @@ final class MedicationHistoryViewModel: ObservableObject {
 	) async -> Bool {
 		await editEvent(event, failureMessage: String(localized: "Couldn’t finish saving the entry. Some changes may have been saved. Review History and the medication quantity before trying again.")) { saved in
 			if let newReflection {
+				guard MedicationReflectionPreferences.read(from: self.defaults).isEnabled(for: saved.medication?.id) else {
+					throw EditError.reflectionsDisabled
+				}
 				try Self.applyReflectionEdit(newReflection, originalNote: event.note, to: &saved)
 			}
 			if let newDate, newDate != saved.date {
@@ -638,6 +642,10 @@ final class MedicationHistoryViewModel: ObservableObject {
 			}
 			loadData()
 			return true
+		} catch EditError.reflectionsDisabled {
+			loadData()
+			mutationError = String(localized: "Dose reflections are turned off for this medication.")
+			return false
 		} catch EditError.conflict {
 			loadData()
 			mutationError = String(localized: "This entry changed while you were editing. Close the editor and reopen it to review the latest values.")

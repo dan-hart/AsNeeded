@@ -8,6 +8,7 @@ import SwiftUI
 import TipKit
 
 struct LogDoseView: View {
+	@AppStorage(UserDefaultsKeys.disabledMedicationReflectionIDs) private var reflectionPreferences = MedicationReflectionPreferences()
 	@ObservedObject private var demoMode = DemoModeState.shared
 	private enum ScrollTarget {
 		case guidance
@@ -338,12 +339,15 @@ struct LogDoseView: View {
     }
 
 
+	private var reflectionsEnabled: Bool {
+		reflectionPreferences.isEnabled(for: medication.id)
+	}
+
 	private var hasChanges: Bool {
-		draft.amount != draft.initialAmount ||
-		draft.selectedUnit != draft.initialUnit ||
-		draft.selectedQuickOption != "Now" || !draft.reason.isEmpty ||
-		draft.symptomSeverityBefore != 0 || draft.symptomSeverityAfter != 0 ||
-		draft.effectiveness != 0 || !draft.sideEffectsText.isEmpty || !draft.note.isEmpty
+		let reflectionChanged = reflectionsEnabled && (!draft.reason.isEmpty || draft.symptomSeverityBefore != 0 ||
+			draft.symptomSeverityAfter != 0 || draft.effectiveness != 0 || !draft.sideEffectsText.isEmpty)
+		return draft.amount != draft.initialAmount || draft.selectedUnit != draft.initialUnit ||
+			draft.selectedQuickOption != "Now" || reflectionChanged || !draft.note.isEmpty
 	}
 
     init(
@@ -371,14 +375,14 @@ struct LogDoseView: View {
 
         let operationID = UUID()
         let dose = proposedDose
-        let reflection = DoseReflection(
+        let reflection = reflectionsEnabled ? DoseReflection(
             reason: draft.reason,
             symptomSeverityBefore: nilIfZero(draft.symptomSeverityBefore),
             symptomSeverityAfter: nilIfZero(draft.symptomSeverityAfter),
             effectiveness: nilIfZero(draft.effectiveness),
             sideEffects: DoseReflection.parseSideEffects(draft.sideEffectsText),
             note: draft.note
-        )
+        ) : DoseReflection(note: draft.note)
         let encodedNote = (try? DoseReflectionCodec.encode(reflection)) ?? draft.note.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         let submittedAt = Date()
 		let historical = draft.isBackdated(at: submittedAt)
@@ -1067,16 +1071,18 @@ struct LogDoseView: View {
 								.id(ScrollTarget.guidance)
 						}
 
-						if demoMode.isEnabled {
-							Text(demoMode.reflectionHiddenText)
-								.font(.customFont(fontFamily, style: .body))
-								.foregroundStyle(.secondary)
-								.noTruncate()
-								.frame(maxWidth: .infinity, alignment: .leading)
-								.glassCard()
-								.padding(.horizontal)
-						} else {
-							reflectionSection
+						if reflectionsEnabled {
+							if demoMode.isEnabled {
+								Text(demoMode.reflectionHiddenText)
+									.font(.customFont(fontFamily, style: .body))
+									.foregroundStyle(.secondary)
+									.noTruncate()
+									.frame(maxWidth: .infinity, alignment: .leading)
+									.glassCard()
+									.padding(.horizontal)
+							} else {
+								reflectionSection
+							}
 						}
 
                         noteSection
