@@ -83,7 +83,7 @@ sig = "51acf67173ad4e92"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationHistoryView.swift"
-sig = "cb81c336886dc2ef"
+sig = "d449f509726a454b"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"

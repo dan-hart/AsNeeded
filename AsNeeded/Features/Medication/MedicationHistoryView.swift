@@ -332,10 +332,12 @@ struct MedicationHistoryView: View {
 					Button {
 						reflectionPreferences.setEnabled(false, for: medication.id)
 					} label: {
-						Image(systemSymbol: .heartSlash)
-							.font(.customFont(fontFamily, style: .caption))
+						Text("Turn off")
+							.font(.customFont(fontFamily, style: .caption, weight: .medium))
 							.foregroundStyle(.secondary)
+							.fixedSize(horizontal: false, vertical: true)
 							.frame(minWidth: 44, minHeight: 44)
+							.padding(.horizontal, 12)
 							.contentShape(Rectangle())
 					}
 					.buttonStyle(.plain)
