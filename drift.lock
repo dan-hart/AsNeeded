@@ -73,7 +73,7 @@ sig = "6790711bd2bdedd7"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/LogDoseView.swift"
-sig = "c26dea84b9e1bc5e"
+sig = "8f46199e09cf62bd"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -83,7 +83,7 @@ sig = "6fe5e5e9d705102c"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationHistoryView.swift"
-sig = "90616c7b3e138109"
+sig = "ed681054156699a2"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -108,7 +108,7 @@ sig = "9a736814212e8b15"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/ViewModels/MedicationHistoryViewModel.swift"
-sig = "8fd218612f08bb2b"
+sig = "b6c5c86dceda368f"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -167,6 +167,11 @@ sig = "ebfc771a1c3ec4b7"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Models/DoseReflection.swift"
+sig = "1340fe7b02b3afac"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/AppDelegate.swift"
 sig = "63e3817e36f2cd9e"
 
@@ -179,6 +184,11 @@ sig = "2a517815e55321c6"
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/DemoModeState.swift"
 sig = "5a41962993379984"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/DoseReflectionCodec.swift"
+sig = "68b7fac5743014ea"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -327,6 +337,11 @@ sig = "e0d2c8e22e27ccd6"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/DoseReflectionFields.swift"
+sig = "5fd856ee09aa1b9b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/DoseReviewButton.swift"
 sig = "1418343efd06c1c8"
 
@@ -429,6 +444,11 @@ sig = "9e8ef9f66f27a099"
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/DoseRecordingSurfaceTests.swift"
 sig = "20fc5f94077ee16a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DoseReflectionCodecTests.swift"
+sig = "1350c11a57a19584"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -543,7 +563,7 @@ sig = "2bbd31929c1a5fc0"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/MedicationHistoryViewModelTests.swift"
-sig = "48181f799feddd4f"
+sig = "d5684ea176c78775"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"

@@ -41,6 +41,11 @@ struct DoseReflection: Codable, Equatable, Sendable {
 			!sanitized().sideEffects.isEmpty
 	}
 
+	static func parseSideEffects(_ text: String) -> [String] {
+		text.components(separatedBy: CharacterSet(charactersIn: ",\n"))
+			.compactMap { $0.trimmedNilIfEmpty }
+	}
+
 	func sanitized() -> DoseReflection {
 		DoseReflection(
 			reason: reason?.trimmedNilIfEmpty,

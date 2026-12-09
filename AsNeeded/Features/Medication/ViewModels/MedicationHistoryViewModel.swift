@@ -549,9 +549,12 @@ final class MedicationHistoryViewModel: ObservableObject {
 	@discardableResult
 	func updateEvent(
 		_ event: ANEventConcept, newDate: Date? = nil, newAmount: Double? = nil,
-		newUnit: ANUnitConcept? = nil, inputMode: DoseDisplayMode? = nil
+		newUnit: ANUnitConcept? = nil, inputMode: DoseDisplayMode? = nil, newReflection: DoseReflection? = nil
 	) async -> Bool {
 		await editEvent(event, failureMessage: String(localized: "Couldn’t finish saving the entry. Some changes may have been saved. Review History and the medication quantity before trying again.")) { saved in
+			if let newReflection {
+				try Self.applyReflectionEdit(newReflection, originalNote: event.note, to: &saved)
+			}
 			if let newDate, newDate != saved.date {
 				guard saved.date == event.date else { throw EditError.conflict }
 				saved.date = newDate
@@ -592,6 +595,32 @@ final class MedicationHistoryViewModel: ObservableObject {
 			guard current != requested else { return }
 			guard current == DoseReflectionCodec.displayNote(from: event.note) else { throw EditError.conflict }
 			saved.note = try DoseReflectionCodec.updatingNote(in: saved.note, with: requested)
+		}
+	}
+
+	private static func applyReflectionEdit(_ draft: DoseReflection, originalNote: String?, to event: inout ANEventConcept) throws {
+		let original = DoseReflectionCodec.reflection(from: originalNote) ?? DoseReflection()
+		let requested = draft.sanitized()
+		let saved = DoseReflectionCodec.reflection(from: event.note) ?? DoseReflection()
+		var merged = saved
+
+		func apply<Field: Equatable>(_ field: WritableKeyPath<DoseReflection, Field>) throws {
+			let before = original[keyPath: field]
+			let after = requested[keyPath: field]
+			let current = saved[keyPath: field]
+			guard before != after, current != after else { return }
+			guard current == before else { throw EditError.conflict }
+			merged[keyPath: field] = after
+		}
+
+		try apply(\.reason)
+		try apply(\.symptomSeverityBefore)
+		try apply(\.symptomSeverityAfter)
+		try apply(\.effectiveness)
+		try apply(\.sideEffects)
+		try apply(\.note)
+		if merged != saved {
+			event.note = try DoseReflectionCodec.encode(merged)
 		}
 	}
 

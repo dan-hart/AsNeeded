@@ -978,6 +978,89 @@ struct MedicationHistoryViewModelTests {
 		#expect(updatedMedication?.quantity == 9.5, "Quantity should decrease from 10.5 to 9.5 when dose increases from 0.5 to 1.5")
 	}
 
+	@Test("Reflecting on a dose preserves the legacy note, dose, stock, totals, and warnings")
+	func reflectionOnlyPreservesDose() async throws {
+		let store = DataStore(testIdentifier: "History-Reflection-\(UUID())")
+		var medication = createTestMedication(quantity: 10)
+		medication.maximumDailyDoseAmount = 1
+		let conversion = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 250,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		medication.friendlyDoseConversion = conversion
+		var event = createTestEvent(medication: medication, amount: 2, unit: .tablet)
+		event.note = "Took with dinner"
+		event.friendlyDoseConversion = conversion
+		try await store.addMedication(medication)
+		try await store.recordDose(event)
+		let model = MedicationHistoryViewModel(dataStore: store, selectedMedicationID: "all", defaults: defaults)
+		await model.refreshAfterForeground()
+		let warnings = model.doseWarnings
+		let totals = model.groupedHistory.flatMap(\.medicationTotals).map(\.amounts)
+		let original = try #require(store.events.first)
+		var reflection = try #require(DoseReflectionCodec.reflection(from: original.note))
+		reflection.effectiveness = 4
+
+		#expect(await model.updateEvent(original, newReflection: reflection))
+		let saved = try #require(store.events.first)
+		#expect(saved.id == original.id)
+		#expect(saved.date == original.date)
+		#expect(saved.dose == original.dose)
+		#expect(saved.friendlyDoseConversion == conversion)
+		#expect(DoseReflectionCodec.reflection(from: saved.note) == reflection)
+		#expect(store.medications.first?.quantity == 8)
+		#expect(!warnings.isEmpty)
+		#expect(model.doseWarnings == warnings)
+		#expect(model.groupedHistory.flatMap(\.medicationTotals).map(\.amounts) == totals)
+	}
+
+	@Test("A History edit commits the dose and reflection together and can retry safely")
+	func combinedReflectionEditIsAtomic() async throws {
+		let store = DataStore(testIdentifier: "History-CombinedReflection-\(UUID())")
+		let medication = createTestMedication(quantity: 10)
+		let event = createTestEvent(medication: medication, amount: 2, unit: .tablet)
+		try await store.addMedication(medication)
+		try await store.recordDose(event)
+		let model = MedicationHistoryViewModel(dataStore: store, defaults: defaults)
+		let original = try #require(store.events.first)
+		let reflection = DoseReflection(reason: "Headache", symptomSeverityAfter: 2)
+		let newDate = original.date.addingTimeInterval(-60)
+
+		#expect(!(await model.updateEvent(original, newDate: newDate, newAmount: -3, newReflection: reflection)))
+		#expect(store.events.first == original)
+		#expect(store.medications.first?.quantity == 8)
+		#expect(await model.updateEvent(original, newDate: newDate, newAmount: 3, newReflection: reflection))
+		#expect(await model.updateEvent(original, newDate: newDate, newAmount: 3, newReflection: reflection))
+		let saved = try #require(store.events.first)
+		#expect(saved.date == newDate)
+		#expect(saved.dose?.amount == 3)
+		#expect(DoseReflectionCodec.reflection(from: saved.note) == reflection)
+		#expect(store.medications.first?.quantity == 7)
+	}
+
+	@Test("Reflection edits merge unrelated fields and reject an overlapping edit without changing the dose")
+	func reflectionPatchPreservesConcurrentChanges() async throws {
+		let store = DataStore(testIdentifier: "History-ReflectionConflict-\(UUID())")
+		let medication = createTestMedication(quantity: 10)
+		var event = createTestEvent(medication: medication, amount: 2, unit: .tablet)
+		event.note = try DoseReflectionCodec.encode(DoseReflection(reason: "Original", note: "Keep this"))
+		try await store.addMedication(medication)
+		try await store.recordDose(event)
+		let model = MedicationHistoryViewModel(dataStore: store, defaults: defaults)
+		let original = try #require(store.events.first)
+		#expect(await model.updateEvent(original, newReflection: DoseReflection(reason: "New reason", note: "Keep this")))
+		let clearedNote = DoseReflection(reason: "Original")
+		#expect(await model.updateEvent(original, newReflection: clearedNote))
+		let latest = try #require(store.events.first)
+		#expect(DoseReflectionCodec.reflection(from: latest.note) == DoseReflection(reason: "New reason"))
+
+		let conflicting = DoseReflection(reason: "Another reason", note: "Keep this")
+		#expect(!(await model.updateEvent(original, newAmount: 3, newReflection: conflicting)))
+		#expect(store.events.first == latest)
+		#expect(store.medications.first?.quantity == 8)
+		#expect(model.mutationError != nil)
+		#expect(await model.updateEvent(latest, newReflection: DoseReflection()))
+		#expect(store.events.first?.note == nil)
+	}
+
 	@Test("Updating a history note preserves structured reflection data")
 	func updateEventNotePreservesStructuredReflectionData() async throws {
 		clearStoredSelection()
