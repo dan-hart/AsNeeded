@@ -89,10 +89,6 @@ enum RecordedDoseGroup: Hashable {
 		case .recordedCount:
 			return Self.original(.unit).text(for: amount)
 		case let .original(unit):
-			if amount > 0, amount < 0.005 {
-				return String(localized: "<\(unit.localizedCompactAmount(for: 0.01))",
-					comment: "A positive dose below the smallest amount shown in the compact unit format.")
-			}
 			return unit.localizedCompactAmount(for: amount)
 		}
 	}

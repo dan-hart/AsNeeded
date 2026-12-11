@@ -39,7 +39,7 @@ struct QuantityEditorView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
 
-						Text(quantity.formatted(.number.precision(.fractionLength(0...3))))
+						Text(quantity.approximateFormattedAmount)
 							.font(.title2)
 							.fontWeight(.semibold)
 							.frame(maxWidth: .infinity)

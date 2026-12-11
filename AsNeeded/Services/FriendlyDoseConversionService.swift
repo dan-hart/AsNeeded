@@ -145,6 +145,10 @@ enum FriendlyDoseConversionService {
 			let quantity = number(amount, locale: locale)
 			return String(localized: "\(quantity) \(mapping.measuredUnit.symbol)", locale: locale)
 		}
+		return amount.renderedAmount { pluralQuantity($0, using: mapping, locale: locale) }
+	}
+
+	private static func pluralQuantity(_ amount: Double, using mapping: Mapping, locale: Locale) -> String {
 		switch mapping.friendlyUnit {
 		case .pill: return String(localized: "\(amount, specifier: "%.15g") pills", locale: locale)
 		case .capsule: return String(localized: "\(amount, specifier: "%.15g") capsules", locale: locale)
@@ -167,13 +171,7 @@ enum FriendlyDoseConversionService {
 			return text(amount, mode: .friendly, using: mapping, locale: locale)
 		}
 		guard let fraction = commonFraction(amount, locale: locale) else {
-			if amount < 0.005 {
-				let minimum = text(0.01, mode: .friendly, using: mapping, locale: locale)
-				return String(localized: "<\(minimum)", locale: locale,
-					comment: "A positive dose below the smallest amount shown in the compact unit format.")
-			}
-			let rounded = (amount * 100).rounded() / 100
-			return text(rounded, mode: .friendly, using: mapping, locale: locale)
+			return text(amount, mode: .friendly, using: mapping, locale: locale)
 		}
 
 		if mapping.friendlyUnit == .custom {
@@ -181,11 +179,12 @@ enum FriendlyDoseConversionService {
 		}
 
 		// Keep the catalog’s plural and word order when replacing its displayed number.
-		var phrase = text(amount, mode: .friendly, using: mapping, locale: locale)
+		var phrase = pluralQuantity(amount, using: mapping, locale: locale)
 		let renderedAmount = String(format: "%.15g", locale: locale, amount)
-		if let range = phrase.range(of: renderedAmount, options: .literal) {
-			phrase.replaceSubrange(range, with: fraction)
+		guard let range = phrase.range(of: renderedAmount, options: .literal) else {
+			return text(amount, mode: .friendly, using: mapping, locale: locale)
 		}
+		phrase.replaceSubrange(range, with: fraction)
 		return phrase
 	}
 
@@ -213,7 +212,7 @@ enum FriendlyDoseConversionService {
 
 		// Reuse the catalog’s plural rules. The amount field already shows the number,
 		// so omit just that argument using the same localized format as the full phrase.
-		var phrase = text(amount, mode: .friendly, using: mapping, locale: locale)
+		var phrase = pluralQuantity(amount, using: mapping, locale: locale)
 		let quantity = String(format: "%.15g", locale: locale, amount)
 		if let range = phrase.range(of: quantity) {
 			phrase.removeSubrange(range)
@@ -226,10 +225,7 @@ enum FriendlyDoseConversionService {
 	}
 
 	static func number(_ amount: Double, locale: Locale = .current) -> String {
-		if amount > 0 && amount < 0.00001 {
-			return amount.formatted(.number.notation(.scientific).precision(.significantDigits(1...6)).locale(locale))
-		}
-		return amount.formatted(.number.precision(.significantDigits(1...15)).locale(locale))
+		amount.formattedAmount(locale: locale)
 	}
 
 	private static func decimal(_ value: Double) -> Decimal? {

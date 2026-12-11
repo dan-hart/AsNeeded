@@ -72,7 +72,7 @@ struct MedicationListView: View {
 									.multilineTextAlignment(.center)
 
 								HStack {
-									Text("Quantity: \(medication.quantity.formatted(.number.precision(.fractionLength(0...2))))")
+									Text("Quantity: \(medication.quantity.formattedAmount)")
 										.font(.caption)
 										.foregroundColor(.secondary)
 
@@ -246,7 +246,7 @@ struct MedicationRowView: View {
 					.fixedSize(horizontal: false, vertical: true)
 
 				HStack {
-					Text("Quantity: \(medication.quantity.formatted(.number.precision(.fractionLength(0...2))))")
+					Text("Quantity: \(medication.quantity.formattedAmount)")
 						.font(.caption)
 						.foregroundColor(.secondary)
 

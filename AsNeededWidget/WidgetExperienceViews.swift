@@ -9,7 +9,7 @@ private func widgetQuantity(_ amount: Double, unit: ANUnitConcept?, conversion: 
 		let value = FriendlyDoseConversionService.text(for: .init(amount: amount, unit: unit), mode: .friendly, using: conversion) {
 		return value
 	}
-	return unit?.localizedCompactAmount(for: amount) ?? amount.formatted(.number.precision(.fractionLength(0...2)))
+	return unit?.localizedCompactAmount(for: amount) ?? amount.formattedAmount
 }
 
 struct MedicationExperienceView: View {

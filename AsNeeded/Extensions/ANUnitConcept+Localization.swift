@@ -112,18 +112,21 @@ extension ANUnitConcept {
 	func localizedCompactAmount(for amount: Double, locale: Locale = .current) -> String {
 		switch self {
 		case .milligram, .gram, .microgram, .milliliter, .liter:
-			let displayedAmount = amount.truncatingRemainder(dividingBy: 1) == 0 ? amount : (amount * 100).rounded() / 100
-			let quantity = displayedAmount.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...2)))
+			let quantity = amount.formattedAmount(locale: locale)
 			return String(localized: "\(quantity) \(localizedAbbreviation)", locale: locale)
 		default:
 			return localizedAmount(for: amount, locale: locale)
 		}
 	}
 
-	/// A complete quantity-and-unit phrase so catalog plural rules can use the actual quantity.
+	/// A complete quantity-and-unit phrase so catalog plural rules agree with the displayed quantity.
 	func localizedAmount(for amount: Double, locale: Locale = .current) -> String {
-		// Match the existing two-decimal presentation while keeping a numeric plural argument.
-		let displayedAmount = amount.truncatingRemainder(dividingBy: 1) == 0 ? amount : (amount * 100).rounded() / 100
+		amount.renderedAmount { displayedAmount in
+			localizedPluralAmount(displayedAmount, locale: locale)
+		}
+	}
+
+	private func localizedPluralAmount(_ displayedAmount: Double, locale: Locale) -> String {
 		let phrase: String
 		switch self {
 		case .milligram: phrase = String(localized: "\(displayedAmount, specifier: "%.15g") milligrams", locale: locale)
@@ -172,7 +175,7 @@ extension ANUnitConcept {
 			return phrase
 		}
 		var result = phrase
-		result.replaceSubrange(range, with: amount.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...2))))
+		result.replaceSubrange(range, with: amount.formattedAmount(locale: locale))
 		return result
 	}
 

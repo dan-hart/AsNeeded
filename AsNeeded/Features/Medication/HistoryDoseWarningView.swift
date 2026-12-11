@@ -326,19 +326,13 @@ struct HistoryDoseWarningView: View {
 
 	private func displayAmount(_ amount: Double, unit: ANUnitConcept?) -> String? {
 		guard let unit else { return nil }
-		// Reuse the localized full unit where the ordinary display preserves the evidence.
-		if amount >= 0.01, amount < 1e12, (amount * 100).rounded() / 100 == amount {
-			return unit.localizedAmount(for: amount)
-		}
-		return String(localized: "\(number(amount)) \(unit.localizedAbbreviation)")
+		return amount.renderedAmount(approximately: true) { unit.localizedAmount(for: $0) }
 	}
 
 	private func number(_ value: Double) -> String {
-		if value != 0, abs(value) < 0.000_001 || abs(value) >= 1e12 {
-			return value.formatted(.number.notation(.scientific).precision(.significantDigits(1...17)))
-		}
-		return DoseAmountInput.text(for: value)
+		value.approximateFormattedAmount
 	}
+
 }
 
 struct HistoryDoseWarningLabel: View {

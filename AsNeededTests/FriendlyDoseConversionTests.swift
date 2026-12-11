@@ -4,6 +4,17 @@ import Testing
 @testable import AsNeeded
 
 struct FriendlyDoseConversionTests {
+	@Test("Friendly and measured decimal display rounds repeating averages")
+	func repeatingAveragePresentation() throws {
+		let mapping = try #require(ANFriendlyDoseConversion(
+			friendlyUnit: .cup, measuredAmount: 12, measuredUnit: .milliliter))
+		let locale = Locale(identifier: "en_US")
+		let average = 5.0 / 3.0
+		#expect(FriendlyDoseConversionService.text(average, mode: .friendly, using: mapping, locale: locale) == "1.7 cups")
+		#expect(FriendlyDoseConversionService.text(average, mode: .measured, using: mapping, locale: locale) == "1.7 mL")
+		#expect(FriendlyDoseConversionService.compactFriendlyText(0.25, using: mapping, locale: locale) == "1/4 cups")
+	}
+
 	@Test func equivalentFriendlyAndMeasuredInputsUseExistingStockUnit() throws {
 		let mapping = try #require(ANFriendlyDoseConversion(
 			friendlyUnit: .pill, measuredAmount: 500, measuredUnit: .milligram, linkedCountUnit: .tablet))
@@ -138,15 +149,15 @@ extension FriendlyDoseConversionTests {
 		let locale = Locale(identifier: "en_US")
 		let cup = try #require(ANFriendlyDoseConversion(friendlyUnit: .cup, measuredAmount: 30, measuredUnit: .milliliter))
 		for (amount, expected) in [
-			(0.666_666_666_67, "2/3 cups"), (1.5, "1 1/2 cups"), (0.66, "0.66 cups"),
-			(0.675_70, "0.68 cups"), (0.999_9, "1 cup"), (0.001, "<0.01 cups"), (2, "2 cups")
+			(0.666_666_666_67, "2/3 cups"), (1.5, "1 1/2 cups"), (0.66, "0.7 cups"),
+			(0.675_70, "0.7 cups"), (0.999_9, "1 cup"), (0.001, "<0.1 cups"), (2, "2 cups")
 		] {
 			#expect(FriendlyDoseConversionService.compactFriendlyText(amount, using: cup, locale: locale) == expected)
 		}
 		let custom = try #require(ANFriendlyDoseConversion(friendlyUnit: .custom, customSingular: "spoonful", customPlural: "spoonfuls",
 			measuredAmount: 30, measuredUnit: .milliliter))
 		#expect(FriendlyDoseConversionService.compactFriendlyText(0.75, using: custom, locale: locale) == "3/4 spoonfuls")
-		#expect(FriendlyDoseConversionService.compactFriendlyText(0.675_70, using: cup, locale: Locale(identifier: "de_DE")) == "0,68 cups")
+		#expect(FriendlyDoseConversionService.compactFriendlyText(0.675_70, using: cup, locale: Locale(identifier: "de_DE")) == "0,7 cups")
 	}
 
 	@Test func differentOunceIdentitiesNeverCrossMassAndVolume() throws {

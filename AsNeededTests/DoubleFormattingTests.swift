@@ -21,12 +21,12 @@ struct DoubleFormattingTests {
         #expect(0.0.formattedAmount(locale: locale) == "0")
     }
 
-    @Test("Should round to max 2 decimal places")
+    @Test("Should round to max 1 decimal places")
     func decimalRounding() {
-        #expect(1.234567.formattedAmount(locale: locale) == "1.23")
-        #expect(1.235.formattedAmount(locale: locale) == "1.24") // Rounds up
+        #expect(1.234567.formattedAmount(locale: locale) == "1.2")
+        #expect(1.25.formattedAmount(locale: locale) == "1.3") // Rounds up
         #expect(1.999.formattedAmount(locale: locale) == "2") // Rounds to whole number
-        #expect(0.125.formattedAmount(locale: locale) == "0.13") // Rounds up
+        #expect(0.125.formattedAmount(locale: locale) == "0.1")
     }
 
     @Test("Should remove trailing zeros")
@@ -40,34 +40,34 @@ struct DoubleFormattingTests {
     @Test("Should handle small decimals correctly")
     func smallDecimals() {
         #expect(0.1.formattedAmount(locale: locale) == "0.1")
-        #expect(0.01.formattedAmount(locale: locale) == "0.01")
-        #expect(0.001.formattedAmount(locale: locale) == "0") // Rounds to 0
-        #expect(0.005.formattedAmount(locale: locale) == "0.01") // Rounds up
+        #expect(0.01.formattedAmount(locale: locale) == "<0.1")
+        #expect(0.001.formattedAmount(locale: locale) == "<0.1") // A nonzero value never displays as zero
+        #expect(0.005.formattedAmount(locale: locale) == "<0.1")
     }
 
     @Test("Should handle negative numbers")
     func negativeNumbers() {
         #expect((-1.0).formattedAmount(locale: locale) == "-1")
         #expect((-1.5).formattedAmount(locale: locale) == "-1.5")
-        #expect((-1.234).formattedAmount(locale: locale) == "-1.23")
-        #expect((-0.005).formattedAmount(locale: locale) == "-0.01")
+        #expect((-1.234).formattedAmount(locale: locale) == "-1.2")
+        #expect((-0.005).formattedAmount(locale: locale) == ">-0.1")
     }
 
     @Test("Should handle edge cases")
     func edgeCases() {
         #expect(0.99999.formattedAmount(locale: locale) == "1") // Rounds to 1
         #expect(1.004.formattedAmount(locale: locale) == "1") // Rounds down
-        #expect(1.005.formattedAmount(locale: locale) == "1") // Banker's rounding - rounds to even
-        #expect(1.025.formattedAmount(locale: locale) == "1.02") // Banker's rounding - rounds to even
-        #expect(1.126.formattedAmount(locale: locale) == "1.13") // Rounds up
+        #expect(1.005.formattedAmount(locale: locale) == "1") // Rounds down
+        #expect(1.025.formattedAmount(locale: locale) == "1") // Rounds down
+        #expect(1.126.formattedAmount(locale: locale) == "1.1") // Rounds up
         #expect(999.999.formattedAmount(locale: locale) == "1000") // Large number rounding
     }
 
 	@Test("Dose amounts use the requested decimal separator without grouping")
 	func localizedDecimalAmounts() {
 		#expect(1234.5.formattedAmount(locale: Locale(identifier: "de_DE")) == "1234,5")
-		#expect(0.125.formattedAmount(locale: Locale(identifier: "fr_FR")) == "0,13")
-		#expect((-0.005).formattedAmount(locale: Locale(identifier: "es_ES")) == "-0,01")
+		#expect(0.125.formattedAmount(locale: Locale(identifier: "fr_FR")) == "0,1")
+		#expect((-0.005).formattedAmount(locale: Locale(identifier: "es_ES")) == ">-0,1")
 	}
 
 	@Test("Localized decimal input validates the entire draft and retains fractional doses")
@@ -108,20 +108,37 @@ struct DoubleFormattingTests {
 	@Test("Ordinary native plural quantity rendering remains unchanged")
 	func ordinaryQuantityPresentation() {
 		let locale = Locale(identifier: "en_US")
-		for amount in [0.0, 1, 2, 0.5, 1.25, 1234.56, 99999999999999.5] {
+		for amount in [0.0, 1, 2, 0.5, 1.2, 1234.6, 99999999999999.5] {
 			let native = String(localized: "\(amount, specifier: "%.15g") tablets", locale: locale)
 			#expect(ANUnitConcept.tablet.localizedAmount(for: amount, locale: locale) == native)
 		}
 	}
 
-	@Test("Compact quantities preserve SI symbols, two-decimal rounding and ungrouped large values")
+	@Test("A repeating daily average rounds only for presentation")
+	func repeatingAverage() {
+		let average = 5.0 / 3.0
+		#expect(average.formattedAmount(locale: locale) == "1.7")
+		#expect(ANUnitConcept.tablet.localizedCompactAmount(for: average, locale: locale) == "1.7 tablets")
+		#expect(ANUnitConcept.milligram.localizedCompactAmount(for: average, locale: locale) == "1.7 mg")
+		#expect(average == 5.0 / 3.0)
+		#expect(ANUnitConcept.tablet.localizedCompactAmount(for: 0.003, locale: locale) == "<0.1 tablets")
+	}
+
+	@Test("Dose evidence can label approximate numbers without displaying more decimals")
+	func approximateEvidence() {
+		#expect((0.25).renderedAmount(approximately: true) { $0.formattedAmount(locale: locale) } == "≈0.3")
+		#expect((0.5).renderedAmount(approximately: true) { $0.formattedAmount(locale: locale) } == "0.5")
+		#expect((0.01).renderedAmount(approximately: true) { $0.formattedAmount(locale: locale) } == "<0.1")
+	}
+
+	@Test("Compact quantities preserve SI symbols, one-decimal rounding and ungrouped large values")
 	func compactSIQuantities() {
 		let locale = Locale(identifier: "en_US")
 		for (unit, symbol) in [(ANUnitConcept.milligram, "mg"), (.gram, "g"), (.microgram, "mcg"), (.milliliter, "mL"), (.liter, "L")] {
 			#expect(unit.localizedCompactAmount(for: 2.5, locale: locale) == "2.5 " + symbol)
 		}
-		#expect(ANUnitConcept.milligram.localizedCompactAmount(for: 0.125, locale: locale) == "0.13 mg")
-		#expect(ANUnitConcept.milliliter.localizedCompactAmount(for: 123456.789, locale: locale) == "123456.79 mL")
+		#expect(ANUnitConcept.milligram.localizedCompactAmount(for: 0.125, locale: locale) == "0.1 mg")
+		#expect(ANUnitConcept.milliliter.localizedCompactAmount(for: 123456.789, locale: locale) == "123456.8 mL")
 		#expect(ANUnitConcept.milligram.localizedCompactAmount(for: 2.5, locale: Locale(identifier: "de_DE")) == "2,5 mg")
 	}
 }

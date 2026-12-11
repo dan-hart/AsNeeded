@@ -40,7 +40,7 @@ struct MedicationDetailView: View {
 						Text("Quantity:")
 							.font(.caption)
 							.foregroundColor(.secondary)
-						Text(medication.quantity.formatted(.number.precision(.fractionLength(0...2))))
+						Text(medication.quantity.formattedAmount)
 							.font(.caption)
 							.fontWeight(.medium)
 						Spacer()

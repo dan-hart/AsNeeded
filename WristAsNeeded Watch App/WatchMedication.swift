@@ -118,8 +118,12 @@ struct WatchMedication: Identifiable, Codable {
 
 	/// Presentation only; selectors and sync payloads retain the original unit and amount.
 	static func localizedAmount(_ amount: Double, unit rawValue: String, locale: Locale = .current) -> String {
-		// Match the existing two-decimal presentation while keeping a numeric plural argument.
-		let displayedAmount = amount.truncatingRemainder(dividingBy: 1) == 0 ? amount : (amount * 100).rounded() / 100
+		amount.renderedAmount { displayedAmount in
+			localizedPluralAmount(displayedAmount, unit: rawValue, locale: locale)
+		}
+	}
+
+	private static func localizedPluralAmount(_ displayedAmount: Double, unit rawValue: String, locale: Locale) -> String {
 		let phrase: String
 		switch rawValue {
 		case "milligram", "mg": phrase = String(localized: "\(displayedAmount, specifier: "%.15g") milligrams", locale: locale)
@@ -153,7 +157,7 @@ struct WatchMedication: Identifiable, Codable {
 		case "bowl": phrase = String(localized: "\(displayedAmount, specifier: "%.15g") bowls", locale: locale)
 		case "joint": phrase = String(localized: "\(displayedAmount, specifier: "%.15g") joints", locale: locale)
 		case "dab": phrase = String(localized: "\(displayedAmount, specifier: "%.15g") dabs", locale: locale)
-		default: phrase = "\(displayedAmount.formatted(.number.precision(.fractionLength(0...2)).locale(locale))) \(rawValue)"
+		default: phrase = "\(displayedAmount.formattedAmount(locale: locale)) \(rawValue)"
 		}
 		return preservingCountPrecision(in: phrase, amount: displayedAmount, locale: locale)
 	}
@@ -170,7 +174,7 @@ struct WatchMedication: Identifiable, Codable {
 			return phrase
 		}
 		var result = phrase
-		result.replaceSubrange(range, with: amount.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...2))))
+		result.replaceSubrange(range, with: amount.formattedAmount(locale: locale))
 		return result
 	}
 

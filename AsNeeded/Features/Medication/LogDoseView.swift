@@ -121,9 +121,6 @@ struct LogDoseView: View {
 				let friendly = FriendlyDoseConversionService.compactFriendlyText(friendlyAmount, using: conversion, locale: locale)
 				quantity = String(localized: "\(friendly) (\(measured))", locale: locale,
 					comment: "The friendly dose amount followed by its measured equivalent in the log dose summary.")
-			} else if amount < 0.005 {
-				quantity = String(localized: "<\(unit.localizedCompactAmount(for: 0.01, locale: locale))", locale: locale,
-					comment: "A positive dose below the smallest amount shown in the compact unit format.")
 			} else {
 				quantity = unit.localizedCompactAmount(for: amount, locale: locale)
 			}

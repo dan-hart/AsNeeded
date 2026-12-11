@@ -51,5 +51,70 @@ class DriftFreshnessTests(unittest.TestCase):
 					self.assertFalse(unbound, f"{rule} {column} missing Drift bindings: {', '.join(sorted(unbound))}")
 
 
+class DisplayPrecisionPolicyTests(unittest.TestCase):
+	"""Catch new ad hoc floating-point formats on every app surface.
+
+	This is a source guard, not Swift type checking. Unit tests verify rounding,
+	locales, plural phrases, and preservation of exact editable inputs.
+	"""
+
+	float_format = re.compile(r'%\.[2-9]\d*[fge]|%\.1\d+[fge]|%[fge]')
+	fraction_length = re.compile(r'\.fractionLength\(\s*(?:(?:\d+)\s*\.\.\.\s*)?(\d+)')
+	unbounded_number = re.compile(r'(?:\.formatted\(\s*|format:\s*)\.(?:number|percent)\s*[,)]')
+	significant_digits = re.compile(r'\.significantDigits\(')
+
+	# Diagnostic-only outputs, and the exact number input round-trip.
+	diagnostic_files = {
+		"AsNeeded/Services/Persistence/DataStore.swift",
+		"AsNeeded/Extensions/DHLogger+Privacy.swift",
+	}
+	plural_renderers = {
+		"AsNeeded/Services/FriendlyDoseConversionService.swift",
+		"AsNeeded/Extensions/ANUnitConcept+Localization.swift",
+		"WristAsNeeded Watch App/WatchMedication.swift",
+	}
+	exact_input = "AsNeeded/Features/Medication/DoseAmountInput.swift"
+
+	def violations(self, relative, content):
+		for match in self.fraction_length.finditer(content):
+			if int(match.group(1)) > 1:
+				yield match.start(), "fractionLength greater than one"
+		for match in self.unbounded_number.finditer(content):
+			# Both values are integers in the common-fraction label.
+			line = content[content.rfind("\n", 0, match.start()) + 1:content.find("\n", match.start())]
+			if relative in self.plural_renderers and re.search(r'(?:numerator|denominator|whole)\.formatted', line):
+				continue
+			yield match.start(), "unbounded explicit number format"
+		for match in self.significant_digits.finditer(content):
+			if relative != self.exact_input:
+				yield match.start(), "significant-digits display format"
+		for match in self.float_format.finditer(content):
+			if relative in self.diagnostic_files or (relative in self.plural_renderers and match.group() == "%.15g"):
+				continue
+			yield match.start(), "unbounded or multi-decimal floating-point format"
+
+	def test_all_app_targets_use_the_shared_display_precision(self):
+		root = Path(__file__).resolve().parents[2]
+		failures = []
+		for target in ("AsNeeded", "AsNeededWidget", "WristAsNeeded Watch App"):
+			for path in sorted((root / target).rglob("*.swift")):
+				relative = path.relative_to(root).as_posix()
+				content = path.read_text()
+				for offset, reason in self.violations(relative, content):
+					failures.append(f"{relative}:{content.count(chr(10), 0, offset) + 1}: {reason}")
+		self.assertEqual(failures, [], "Use formattedAmount or the locale-aware unit formatter for display")
+
+	def test_source_guard_rejects_known_bypasses_and_allows_editing(self):
+		source = (
+			"value.formatted(.number)\n"
+			"value.formatted(.number.precision(\n.fractionLength(0...3)))\n"
+			'String(format: "%.17g", value)\n'
+			"value.formatted(.number.precision(.significantDigits(1...6)))"
+		)
+		self.assertEqual(len(list(self.violations("AsNeededWidget/Example.swift", source))), 4)
+		self.assertEqual(list(self.violations("AsNeeded/Example.swift", "amount.formattedAmount")), [])
+		self.assertEqual(list(self.violations(self.exact_input, ".precision(.significantDigits(1...17))")), [])
+
+
 if __name__ == "__main__":
 	unittest.main()

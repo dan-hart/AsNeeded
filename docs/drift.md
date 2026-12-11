@@ -38,7 +38,7 @@ drift link BUSINESS_RULES.md AsNeeded/Services/MedicationDoseGuidanceService.swi
 
 The maintained anchors cover business rules, architecture, the checker workflow, and the read-only doctor documentation. Business rule anchors include code, regression tests, upgrade fixtures, and supported localization catalogs. Use `drift status` to see the current bindings. The main strings catalog exceeds the pinned version’s file size limit and compiled resource tests verify representative strings and locale bundles. Use whole-file anchors for Swift. A formatting-only change may still trigger review.
 
-The CI workflow pins the setup action and binary version. The action verifies the release archive checksum. [The Drift tests](../scripts/tests/drift.test.py) check that every rule has a table row and that the implementation and regression references in each row have bindings. They also verify that editing a linked Swift fixture makes its document stale without refreshing the lock. Run it directly when Drift is available:
+The CI workflow pins the setup action and binary version. The action verifies the release archive checksum. [The Drift tests](../scripts/tests/drift.test.py) check that every rule has a table row and that the implementation and regression references in each row have bindings. The same check scans the iOS, widget, and watch Swift sources for common decimal-formatting bypasses of DISPLAY-001. It is a source guard, not a substitute for runtime formatter tests. The tests also verify that editing a linked Swift fixture makes its document stale without refreshing the lock. Run it directly when Drift is available:
 
 ```bash
 python3 scripts/tests/drift.test.py

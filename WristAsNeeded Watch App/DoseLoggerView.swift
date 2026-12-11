@@ -69,7 +69,7 @@ struct DoseLoggerView: View {
 										let quantity = medication.doseText(prescribedAmount, unit: medication.prescribedUnit ?? selectedUnit)
 										Text("Prescribed: \(quantity)")
 									} else {
-										Text("Prescribed: \(prescribedAmount, specifier: "%.1f")")
+										Text("Prescribed: \(prescribedAmount.approximateFormattedAmount)")
 									}
 								}
 								.font(.caption2)
@@ -258,7 +258,7 @@ struct DoseLoggerView: View {
 			let text = FriendlyDoseConversionService.text(for: .init(amount: doseAmount, unit: unit), mode: displayMode, using: conversion) {
 			return text
 		}
-		return doseAmount.formatted(.number.precision(.fractionLength(0...3)))
+		return doseAmount.approximateFormattedAmount
 	}
 
 	private func stepDose(by delta: Double) {

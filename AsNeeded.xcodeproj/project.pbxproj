@@ -48,6 +48,8 @@
 		A12900000000000000000007 /* FriendlyDoseConversionService.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000006 /* FriendlyDoseConversionService.swift */; };
 		A12900000000000000000008 /* FriendlyDoseConversionService.swift in Watch Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000006 /* FriendlyDoseConversionService.swift */; };
 		A12900000000000000000009 /* ANModelKit in Watch Frameworks */ = {isa = PBXBuildFile; productRef = A12900000000000000000010 /* ANModelKit */; };
+		A12900000000000000000012 /* Double+Formatting.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000011 /* Double+Formatting.swift */; };
+		A12900000000000000000013 /* Double+Formatting.swift in Watch Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000011 /* Double+Formatting.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -142,6 +144,7 @@
 		A12900000000000000000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AsNeeded/Localizable.xcstrings; sourceTree = SOURCE_ROOT; };
 		A12900000000000000000004 /* ANUnitConcept+Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AsNeeded/Extensions/ANUnitConcept+Localization.swift"; sourceTree = SOURCE_ROOT; };
 		A12900000000000000000006 /* FriendlyDoseConversionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsNeeded/Services/FriendlyDoseConversionService.swift; sourceTree = SOURCE_ROOT; };
+		A12900000000000000000011 /* Double+Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AsNeeded/Extensions/DoubleExtensions/Double+Formatting.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -479,6 +482,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A12900000000000000000007 /* FriendlyDoseConversionService.swift in Widget Sources */,
+				A12900000000000000000012 /* Double+Formatting.swift in Widget Sources */,
 				A12900000000000000000005 /* ANUnitConcept+Localization.swift in Sources */,
 				A12000000000000000000001 /* MedicationPersistenceTransactions.swift in Sources */,
 				A12000000000000000000405 /* View+NoTruncate.swift in Sources */,
@@ -502,6 +506,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A12900000000000000000008 /* FriendlyDoseConversionService.swift in Watch Sources */,
+				A12900000000000000000013 /* Double+Formatting.swift in Watch Sources */,
 				A13000000000000000000003 /* SharedPlatformContracts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

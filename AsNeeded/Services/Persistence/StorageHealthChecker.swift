@@ -64,7 +64,7 @@ public final class StorageHealthChecker {
 			report += "  Sufficient Disk Space: \(sufficientDiskSpace ? "✅" : "⚠️")\n"
 
 			if let diskSpace = diskSpaceMB {
-				report += "  Available Disk Space: \(String(format: "%.2f", diskSpace)) MB\n"
+				report += "  Available Disk Space: \(diskSpace.formattedAmount) MB\n"
 			}
 
 			if !errors.isEmpty {
@@ -160,10 +160,10 @@ public final class StorageHealthChecker {
 
 			if capacityMB >= StorageConstants.minimumDiskSpaceMB {
 				sufficientDiskSpace = true
-				logger.info("✅ Sufficient disk space: \(String(format: "%.2f", capacityMB)) MB")
+				logger.info("✅ Sufficient disk space: \(capacityMB.formattedAmount) MB")
 			} else {
 				// Low disk space is a WARNING, not an error - users should still access their data
-				let issue = String(localized: "Low disk space: \(String(format: "%.2f", capacityMB)) MB (minimum \(StorageConstants.minimumDiskSpaceMB) MB recommended)")
+				let issue = String(localized: "Low disk space: \(capacityMB.formattedAmount) MB (minimum \(StorageConstants.minimumDiskSpaceMB) MB recommended)")
 				issues.append(HealthIssue(message: issue, severity: .warning))
 				logger.warning("⚠️ \(issue)")
 				// Still mark as "sufficient" for health determination since it's non-blocking

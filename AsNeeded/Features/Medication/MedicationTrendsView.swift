@@ -470,7 +470,7 @@ struct MedicationTrendsView: View {
 		let avgText: String = {
 			guard average > 0 else { return "—" }
 			let amount = visibleDoseSeries.map { seriesAmount(average, in: $0) }
-				?? preferredUnit?.localizedCompactAmount(for: average) ?? average.formatted(.number)
+				?? preferredUnit?.localizedCompactAmount(for: average) ?? average.formattedAmount
 			return String(localized: "\(amount)/day", comment: "Daily average rate. The interpolation is a full quantity with a plural-aware unit.")
 		}()
 		let etaText: String = {
@@ -682,15 +682,12 @@ struct MedicationTrendsView: View {
 					AxisMarks(position: .leading) { value in
 						AxisGridLine()
 							.foregroundStyle(.secondary.opacity(0.2))
-						if demoMode.isEnabled, let amount = value.as(Double.self) {
+						if let amount = value.as(Double.self) {
 							AxisValueLabel {
-								Text(RecordedDoseGroup.original(.unit).text(for: amount))
+								Text(demoMode.isEnabled ? RecordedDoseGroup.original(.unit).text(for: amount) : amount.formattedAmount)
 									.font(.customFont(fontFamily, style: .caption))
 									.foregroundStyle(.secondary)
 							}
-						} else {
-							AxisValueLabel()
-								.foregroundStyle(.secondary)
 						}
 					}
 				}
@@ -764,7 +761,7 @@ struct MedicationTrendsView: View {
 		let date = point.day.formatted(date: .abbreviated, time: .omitted)
 		let amount = visibleDoseSeries.map { seriesAmount(point.total, in: $0) }
 			?? viewModel.preferredUnit.map { demoMode.displayUnit($0).localizedCompactAmount(for: point.total) }
-			?? point.total.formatted(.number)
+			?? point.total.formattedAmount
 		return String(localized: "\(date) · \(amount)")
 	}
 

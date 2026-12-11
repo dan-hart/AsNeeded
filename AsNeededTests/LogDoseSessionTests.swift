@@ -44,7 +44,7 @@ struct LogDoseSessionTests {
 			at: now
 		)
 
-		#expect(draft.previewText(at: now, locale: locale) == "<0.01 mg · now")
+		#expect(draft.previewText(at: now, locale: locale) == "<0.1 mg · now")
 		draft.amount = 0
 		#expect(draft.previewText(at: now, locale: locale) == nil)
 		draft.amount = .infinity

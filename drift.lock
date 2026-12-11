@@ -3,7 +3,7 @@ version = 1
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded.xcodeproj/project.pbxproj"
-sig = "4bf1c60c6271670d"
+sig = "339fc2371665d84f"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -28,7 +28,7 @@ sig = "e6008dec19daaa93"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Extensions/ANUnitConcept+Localization.swift"
-sig = "94b16e23443d0130"
+sig = "6cd8abef62604a74"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -39,6 +39,11 @@ sig = "b21d5c1c286ba28a"
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Extensions/Color+Contrast.swift"
 sig = "389e200209732b8d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Extensions/DoubleExtensions/Double+Formatting.swift"
+sig = "30f95cc943e6cc02"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -63,7 +68,7 @@ sig = "ed558ddeeeaa183d"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/HistoryDoseWarningView.swift"
-sig = "a503e634e2b1d9fe"
+sig = "5cf5927851ac5732"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -73,7 +78,7 @@ sig = "6790711bd2bdedd7"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/LogDoseView.swift"
-sig = "62bb775d2f8ae277"
+sig = "24716f25c21ab623"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -93,7 +98,7 @@ sig = "01ea1f3249d1513f"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationTrendsView.swift"
-sig = "5dc011077ae41dea"
+sig = "50650fe4057bc6f9"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -108,7 +113,7 @@ sig = "9a736814212e8b15"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/ViewModels/MedicationHistoryViewModel.swift"
-sig = "d9b10fa843212c63"
+sig = "1af4a96e81d572af"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -199,6 +204,11 @@ sig = "68b7fac5743014ea"
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/FontManager.swift"
 sig = "dcd1df9abbeb485a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/FriendlyDoseConversionService.swift"
+sig = "64f47219baba7340"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -293,7 +303,7 @@ sig = "1cba19566e5affb7"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/Persistence/StorageHealthChecker.swift"
-sig = "545ba1861783c75a"
+sig = "26675ba52a0f5f7c"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -462,6 +472,11 @@ sig = "6836e8ee868ecf55"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DoubleFormattingTests.swift"
+sig = "622aacfa4dfa6833"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/Fixtures/Upgrades/upgrade-export-v1-no-settings.json"
 sig = "6fa7543c13cb3a9d"
 
@@ -494,6 +509,11 @@ sig = "1d247f64ca61be4e"
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/FontManagerTests.swift"
 sig = "c74303e7c76b7487"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/FriendlyDoseConversionTests.swift"
+sig = "318866ec203cf096"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -533,7 +553,7 @@ sig = "88539d9cbd932073"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/LogDoseSessionTests.swift"
-sig = "6cf9ec2841ff000e"
+sig = "ba3475de7b9b545e"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -713,17 +733,27 @@ sig = "70af678cadb1d65f"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededWidget/WidgetExperienceViews.swift"
-sig = "55b8be4ae697eea0"
+sig = "3b9ea949ff4d935e"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "WristAsNeeded Watch App/DoseLoggerView.swift"
-sig = "db76d9d02fb0c18e"
+sig = "81bdd9d8ff37c502"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "WristAsNeeded Watch App/MedicationDetailView.swift"
+sig = "5bd312c22212d74a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "WristAsNeeded Watch App/MedicationListView.swift"
+sig = "92ece66dc1b0a0c0"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "WristAsNeeded Watch App/QuantityEditorView.swift"
-sig = "2376feb3421b13a4"
+sig = "5370e0432e88acd4"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -732,8 +762,18 @@ sig = "676812d4e1dde345"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "WristAsNeeded Watch App/WatchMedication.swift"
+sig = "7ef13b154737c983"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "scripts/interruption-rehearsal/TransactionInterruptionRehearsal.swift"
 sig = "d52a02b181c98435"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "scripts/tests/drift.test.py"
+sig = "c1c4ff5df32e7c91"
 
 [[bindings]]
 doc = "ai-rules/release-verification.md"
@@ -778,7 +818,7 @@ sig = "cda311ad626444cf"
 [[bindings]]
 doc = "docs/drift.md"
 target = "scripts/tests/drift.test.py"
-sig = "78f15bbcc7366ff7"
+sig = "c1c4ff5df32e7c91"
 
 [[bindings]]
 doc = "docs/maintenance/release-regression.md"
