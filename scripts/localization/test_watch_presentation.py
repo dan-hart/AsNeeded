@@ -38,7 +38,7 @@ import Foundation
 		precondition(WatchMedication.localizedAmount(2, unit: "tablet", locale: locale) == "2 tabletki")
 		precondition(WatchMedication.localizedAmount(5, unit: "tablet", locale: locale) == "5 tabletek")
 		let fractional = WatchMedication.localizedAmount(1.23456, unit: "tablet", locale: locale)
-		precondition(fractional.replacingOccurrences(of: ",", with: ".") == "1.23 tabletki")
+		precondition(fractional.replacingOccurrences(of: ",", with: ".") == "1.2 tabletki")
 		precondition(WatchMedication.localizedAmount(0.1, unit: "tablet", locale: locale).contains("tabletki"))
 		precondition(WatchMedication.localizedAmount(2.5, unit: "custom raw unit", locale: locale).hasSuffix(" custom raw unit"))
 		let identifier = UUID()
@@ -74,7 +74,7 @@ import Foundation
 	}
 }
 ''')
-			subprocess.run(["swiftc", "-module-cache-path", str(root / "module-cache"), str(model.parent.parent / "AsNeeded/Shared/SharedPlatformContracts.swift"), str(model), str(harness), "-o", str(binary)], check=True, capture_output=True, text=True)
+			subprocess.run(["swiftc", "-module-cache-path", str(root / "module-cache"), str(model.parent.parent / "AsNeeded/Shared/SharedPlatformContracts.swift"), str(model.parent.parent / "AsNeeded/Extensions/DoubleExtensions/Double+Formatting.swift"), str(model), str(harness), "-o", str(binary)], check=True, capture_output=True, text=True)
 			result = subprocess.run([str(binary), "-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL"], check=True, capture_output=True, text=True)
 			self.assertIn("Watch presentation proof passed", result.stdout)
 
@@ -112,23 +112,27 @@ import Foundation
 	static func main() {
 		let identifier = CommandLine.arguments[1]
 		let locale = Locale(identifier: identifier)
-		for amount in [0.0, 1, 2, 3, 5, 11, 100, 0.5, 1.25, 1234.56, 99999999999999.5, -2] {
-			let original = String(localized: "\(amount, specifier: "%.15g") tablets", locale: locale)
-			precondition(WatchMedication.localizedAmount(amount, unit: "tablet", locale: locale) == original, "Ordinary output changed")
+		for (stored, displayed): (Double, Double) in [(0, 0), (1, 1), (2, 2), (3, 3), (5, 5), (11, 11), (100, 100), (0.5, 0.5), (1.25, 1.3), (1234.56, 1234.6), (99999999999999.5, 99999999999999.5), (-2, -2)] {
+			let native = String(localized: "\(displayed, specifier: "%.15g") tablets", locale: locale)
+			precondition(WatchMedication.localizedAmount(stored, unit: "tablet", locale: locale) == native, "Unexpected rounded plural: \(stored)")
 		}
+		let small = 0.1
+		let smallestVisible = String(localized: "\(small, specifier: "%.15g") tablets", locale: locale)
+		precondition(WatchMedication.localizedAmount(0.01, unit: "tablet", locale: locale) == "<" + smallestVisible, "Tiny nonzero amount appeared as zero")
 		let threshold = 10000000000000.01
-		let thresholdText = threshold.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...2)))
-		precondition(WatchMedication.localizedAmount(threshold, unit: "tablet", locale: locale).contains(thresholdText), "Threshold fraction lost")
+		let roundedThreshold = 10000000000000.0
+		let thresholdText = String(localized: "\(roundedThreshold, specifier: "%.15g") tablets", locale: locale)
+		precondition(WatchMedication.localizedAmount(threshold, unit: "tablet", locale: locale) == thresholdText, "One-decimal limit lost at precision threshold")
 		let separator = identifier.hasPrefix("ja") ? "" : " "
 		let suffix = identifier.hasPrefix("de") ? "Tabletten" : identifier.hasPrefix("ar") ? "قرص" : identifier.hasPrefix("ja") ? "錠" : identifier.hasPrefix("ru") ? "таблетки" : "tablets"
 		for amount in [100000000000000.5, -100000000000000.5] {
-			let full = amount.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...2)))
+			let full = amount.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...1)))
 			let actual = WatchMedication.localizedAmount(amount, unit: "tablet", locale: locale)
 			precondition(actual == full + separator + suffix, "Extreme fraction lost: " + actual)
 			precondition(WatchMedication.localizedAmount(amount, unit: "capsule", locale: locale) == "literal 2026 / capsules " + full, "Reordered numeric replacement failed")
 		}
 		let largest = Double.greatestFiniteMagnitude
-		let full = largest.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...2)))
+		let full = largest.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...1)))
 		precondition(WatchMedication.localizedAmount(largest, unit: "tablet", locale: locale).hasPrefix(full), "Largest finite quantity lost precision")
 		if identifier == "en_US" {
 			let amount = 100000000000000.5
@@ -139,7 +143,7 @@ import Foundation
 	}
 }
 ''')
-			subprocess.run(["swiftc", "-module-cache-path", str(root / "module-cache"), str(model.parent.parent / "AsNeeded/Shared/SharedPlatformContracts.swift"), str(model), str(harness), "-o", str(binary)], check=True, capture_output=True, text=True)
+			subprocess.run(["swiftc", "-module-cache-path", str(root / "module-cache"), str(model.parent.parent / "AsNeeded/Shared/SharedPlatformContracts.swift"), str(model.parent.parent / "AsNeeded/Extensions/DoubleExtensions/Double+Formatting.swift"), str(model), str(harness), "-o", str(binary)], check=True, capture_output=True, text=True)
 			for language, locale in [("en", "en_US"), ("de", "de_DE"), ("ar", "ar_EG"), ("ar", "ar_SA"), ("ja", "ja_JP"), ("ru", "ru_RU")]:
 				with self.subTest(locale=locale):
 					result = subprocess.run([str(binary), locale, "-AppleLanguages", "(" + language + ")", "-AppleLocale", locale], capture_output=True, text=True)

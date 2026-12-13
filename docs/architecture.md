@@ -29,7 +29,7 @@ The Watch app does not open the phone's Boutique databases. It sends identified 
 
 Notification action handling and widget intents are platform-discovered entry points. A lack of direct Swift callers is not grounds for removing their identity. Background Log actions use the recording policy and an idempotent event identity; paths needing review navigate to the medication form instead. Home Screen widgets favor navigation to app review.
 
-Friendly units use optional ANModelKit metadata on the medication and an independent snapshot on the event. The shared conversion service projects quantities for display and translates entry into the existing tracked dose unit. The dose transaction validates an explicitly supplied snapshot against the committed medication before saving a new event. Watch replies can associate a stale conversion result with the event ID.
+Friendly units use optional ANModelKit metadata on the medication and an independent snapshot on the event. The shared conversion service projects quantities for display and translates entry into the existing tracked dose unit. The dose transaction validates an explicitly supplied snapshot against the committed medication before saving a new event. For a friendly-dose request, the Watch sends the conversion snapshot and opts into an event-ID-correlated save status. The phone preserves the legacy saved/failed fields for older Watch clients. If the conversion no longer matches, the phone sends the updated medication instead of recording the stale draft.
 
 ## Changes and verification
 

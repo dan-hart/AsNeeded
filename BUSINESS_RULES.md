@@ -26,7 +26,7 @@ Implementation: [DataStore](AsNeeded/Services/Persistence/DataStore.swift), [tra
 
 ## Friendly dose units
 
-A medication can have one optional conversion, such as one pill equaling 500 mg. The user defines it. The app only scales within explicitly supported measured units or through a confirmed relationship with that medication's tracked unit. Logging uses the existing tracked unit for stock and guidance and saves the applicable conversion with the event. Changes to a conversion apply to new logs. Older records without a snapshot retain their stored amounts and units. In History, Friendly mode can show a compatible measured record in friendly units using the medication’s current conversion. Older count-based records without a saved strength remain in their original units. Recall, review, and display changes leave the stored dose intact.
+A medication can have one optional conversion, such as one pill equaling 500 mg. The user defines it. The app only scales within explicitly supported measured units or through a confirmed relationship with that medication's tracked unit. Logging uses the existing tracked unit for stock and guidance and saves the applicable conversion with the event. Changes to a conversion apply to new logs. Older records without a snapshot retain their stored amounts and units. In History, Friendly mode can show a compatible measured record in friendly units using the medication’s current conversion. Older count-based records without a saved strength remain in their original units. Recall, review, and display changes leave the stored dose intact. Confirmations for Intents, notification actions, and quick logs can present the recorded conversion without changing the saved quantity or stock.
 
 History, Trends, and Medication Detail remember their own dose display choice. Totals keep incompatible quantities separate. Friendly totals distinguish strengths, and measured totals can combine equivalent amounts within the same dimension. History daily totals show friendly and measured amounts together when conversions are available. In entries and daily totals, friendly amounts use common fractions when possible and otherwise display up to one decimal place. The app uses the original flows when a medication and its records have no friendly unit.
 
@@ -146,11 +146,13 @@ Implementation: [transactions](AsNeeded/Services/Persistence/MedicationPersisten
 
 <a id="widget-002"></a>
 
-**WIDGET-002 — Scope and name visibility.** Widget configuration carries the selected medication and name visibility into the projection. An unavailable explicit selection stays unavailable. Usage totals use complete local days and only combine compatible amounts.
+**WIDGET-002 — Scope and name visibility.** Widget configuration carries the selected medication and name visibility into the projection. An unavailable explicit selection stays unavailable. Usage totals use complete local days and only combine compatible amounts. The widget omits medication-specific supply conversion details when names are hidden.
 
 <a id="watch-001"></a>
 
 **WATCH-001 — Acknowledged saves.** The Watch distinguishes a queued transfer from a confirmed save. Dose and quantity actions show success only after the phone acknowledges persistence. Dose retries from the same form preserve the event identity and timestamp.
+
+A friendly-dose request carries the selected conversion snapshot and correlates the save result to its event ID. A stale conversion does not save a dose; the Watch refreshes the medication so the user can review it again. Older Watch clients can continue to use saved/failed acknowledgements.
 
 An acknowledged Watch event ID stays consumed after its dose is deleted, including across relaunch. A delayed replay leaves history and stock intact.
 

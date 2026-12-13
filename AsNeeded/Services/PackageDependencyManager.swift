@@ -16,8 +16,8 @@ final class PackageDependencyManager: Sendable {
                 name: "ANModelKit",
                 description: String(localized: "Domain models and business logic for medication tracking"),
                 repositoryURL: URL(string: "https://github.com/dan-hart/ANModelKit")!,
-                versionInfo: .revision("674c704aed2fb5f37a2440a326e74a13d74e13c0"),
-                commitHash: "674c704aed2fb5f37a2440a326e74a13d74e13c0",
+                versionInfo: .revision("a1967f3b06dbbc1826779bf9066c0d238ad33c52"),
+                commitHash: "a1967f3b06dbbc1826779bf9066c0d238ad33c52",
                 license: .gpl3,
                 isDirect: true
             ),
