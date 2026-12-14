@@ -4,13 +4,13 @@ Drift flags changes to source/test files linked from a maintained document. It p
 
 ## Required human review
 
-A stale Drift binding or a proposed change to a business rule, its bindings, or the checks that enforce them requires a pull request and an explicit decision from a human maintainer before merge. A green check after refreshing or removing a binding does not count as approval.
+A stale Drift binding or a proposed change to a business rule, its bindings, or the checks that enforce them requires an explicit, recorded decision from a human maintainer before it lands on the target branch. A pull request is one way to record that decision, not a requirement of the Drift policy. A green check after refreshing or removing a binding does not count as approval.
 
-1. In the PR, list the affected rule IDs or documents. Explain what changed, whether the behavior is intentional, and which regression evidence supports it.
-2. A human maintainer reviews the current diff and records **Approve** or **Request changes** in the PR. An approval may accept a refreshed binding for unchanged behavior or approve an intentional rule change with updated documentation and regression evidence.
-3. Keep the change out of the target branch while review is pending or changes are requested. Fix rejected changes and ask for a new decision. Get a fresh approval if the relevant code, rule, tests, or lock changes after approval. Automated reviews, CI results, and unrecorded decisions do not substitute for human approval.
+1. Share the current diff or identify its exact scope for review. List the affected rule IDs or documents, explain what changed and whether it is intentional, and include regression evidence.
+2. A human maintainer reviews that scope and records **Approve** or **Request changes** in the PR, or in a task or chat tied to the reviewed change. For a direct push, the record must explicitly authorize landing that scope on the named target branch. Approval can cover a refreshed binding for unchanged behavior or an intentional rule change with updated documentation and regression evidence.
+3. Run the same applicable Drift and regression checks for either path. Keep the change out of the target branch while approval is pending or changes are requested. Request fresh approval if relevant code, rules, tests, or the lock change outside the approved scope. Automated reviews, CI results, and unrecorded decisions do not substitute for human approval.
 
-GitHub uses the base branch’s [CODEOWNERS](../.github/CODEOWNERS) to request review of changes to the rules, lock, and review controls. Branches that enforce this at merge time need required code owner review and a required Drift status check. GitHub does not let PR authors approve their own PRs.
+Do not bypass branch protection or required checks. Where GitHub requires a PR, follow that requirement and use the base branch’s [CODEOWNERS](../.github/CODEOWNERS) and applicable required review and Drift checks. GitHub does not let PR authors approve their own PRs.
 
 ## Local workflow
 
