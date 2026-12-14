@@ -246,7 +246,7 @@ struct MedicationListView: View {
 
 	private var primaryLogDoseButton: some View {
 		let medication = floatingQuickLogMedication
-		return FloatingLogDoseButton(quickLogMedication: medication, tint: .accent, scrollState: floatingLogDoseScroll, onChoose: {
+		return FloatingLogDoseButton(quickLogMedication: medication, scrollState: floatingLogDoseScroll, onChoose: {
 			pendingPickerMedication = nil
 			logDoseSearchQuery = ""
 			showLogDosePicker = true

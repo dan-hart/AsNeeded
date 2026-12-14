@@ -63,6 +63,19 @@ class DosePickerWiringTests(unittest.TestCase):
 		self.assertIn("recognizer.allowableMovement = 10", picker)
 		self.assertNotIn("DragGesture(minimumDistance: 0)", picker)
 
+	def test_floating_dose_picker_keeps_the_shared_app_accent(self):
+		root = Path(__file__).resolve().parents[2]
+		button = (root / "AsNeeded/Views/Components/FloatingLogDoseButton.swift").read_text()
+		self.assertIn("Color.accent.filledButtonColors(for: colorScheme, contrast: contrast)", button)
+		self.assertIn(".background(palette.background, in: Capsule())", button)
+		for tab in ("MedicationListView", "MedicationHistoryView", "MedicationTrendsView"):
+			with self.subTest(tab=tab):
+				source = (root / f"AsNeeded/Features/Medication/{tab}.swift").read_text()
+				wiring = source.split("private var primaryLogDoseButton:", 1)[1].split("private func quickLog(", 1)[0]
+				self.assertIn("FloatingLogDoseButton(", wiring)
+				self.assertIn("showLogDosePicker = true", wiring)
+				self.assertNotIn("tint:", wiring)
+				self.assertNotIn("displayColor", wiring)
 
 
 class DisplayPrecisionPolicyTests(unittest.TestCase):

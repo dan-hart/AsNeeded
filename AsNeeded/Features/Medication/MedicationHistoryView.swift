@@ -806,7 +806,7 @@ struct MedicationHistoryView: View {
 
 	private var primaryLogDoseButton: some View {
 		let medication = floatingQuickLogMedication.flatMap { QuickLogHintPolicy.canQuickLog($0) ? $0 : nil }
-		return FloatingLogDoseButton(quickLogMedication: medication, tint: viewModel.selectedMedication?.displayColor ?? .accent, scrollState: floatingLogDoseScroll, onChoose: {
+		return FloatingLogDoseButton(quickLogMedication: medication, scrollState: floatingLogDoseScroll, onChoose: {
 			pendingPickerMedication = nil
 			pickerQuery = ""
 			showLogDosePicker = true

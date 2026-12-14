@@ -3,11 +3,10 @@ import SFSafeSymbols
 import SwiftUI
 import TipKit
 
-/// The same chooser and context-specific quick-log action on each logging tab.
+/// The same app-accent chooser and context-specific quick-log action on each logging tab.
 struct FloatingLogDoseButton: View {
 	@ObservedObject private var demoMode = DemoModeState.shared
 	let quickLogMedication: ANMedicationConcept?
-	var tint: Color = .accent
 	let scrollState: FloatingLogDoseScrollState
 	let onChoose: () -> Void
 	let onQuickLog: (() async -> Bool)?
@@ -23,7 +22,7 @@ struct FloatingLogDoseButton: View {
 
 	var body: some View {
 		let isCollapsed = scrollState.isCollapsed
-		let palette = tint.filledButtonColors(for: colorScheme, contrast: contrast)
+		let palette = Color.accent.filledButtonColors(for: colorScheme, contrast: contrast)
 		Button(action: choose) {
 			FloatingLogDoseLabel(expansion: isCollapsed ? 0 : 1, minimumSize: iconButtonSize)
 			.font(.customFont(fontFamily, style: .headline, weight: .semibold))
