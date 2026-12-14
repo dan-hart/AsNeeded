@@ -51,6 +51,20 @@ class DriftFreshnessTests(unittest.TestCase):
 					self.assertFalse(unbound, f"{rule} {column} missing Drift bindings: {', '.join(sorted(unbound))}")
 
 
+class DosePickerWiringTests(unittest.TestCase):
+	def test_scrollable_picker_uses_nonexclusive_dose_press(self):
+		root = Path(__file__).resolve().parents[2]
+		picker = (root / "AsNeeded/Views/Components/LogDosePickerSheet.swift").read_text()
+		self.assertIn("ScrollView {", picker)
+		self.assertIn(".demoMedicationSearch(query: $query)", picker)
+		self.assertIn(".presentationContentInteraction(.scrolls)", picker)
+		self.assertIn(".gesture(PickerQuickLogGesture", picker)
+		self.assertIn("Recognizer: UILongPressGestureRecognizer", picker)
+		self.assertIn("recognizer.allowableMovement = 10", picker)
+		self.assertNotIn("DragGesture(minimumDistance: 0)", picker)
+
+
+
 class DisplayPrecisionPolicyTests(unittest.TestCase):
 	"""Catch new ad hoc floating-point formats on every app surface.
 

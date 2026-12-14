@@ -5,6 +5,22 @@ import Testing
 
 @Suite("Log Dose Picker")
 struct LogDosePickerModelTests {
+
+	@Test("Compact pickers fit measured rows and their search controls")
+	func compactPickerFits() {
+		#expect(LogDosePickerModel.fittingHeight(contentHeight: 138.2, chromeHeight: 112, availableHeight: 754) == 251)
+		#expect(LogDosePickerModel.fittingHeight(contentHeight: 72, chromeHeight: 112, availableHeight: 754) == 184)
+	}
+
+	@Test("Overflow or unavailable measurements use the native full-height sheet")
+	func overflowUsesFullHeight() {
+		#expect(LogDosePickerModel.fittingHeight(contentHeight: 700, chromeHeight: 112, availableHeight: 754) == nil)
+		#expect(LogDosePickerModel.fittingHeight(contentHeight: 642, chromeHeight: 112, availableHeight: 754) == nil)
+		#expect(LogDosePickerModel.fittingHeight(contentHeight: 0, chromeHeight: 112, availableHeight: 754) == nil)
+		#expect(LogDosePickerModel.fittingHeight(contentHeight: 72, chromeHeight: 112, availableHeight: 0) == nil)
+		#expect(LogDosePickerModel.fittingHeight(contentHeight: .infinity, chromeHeight: 112, availableHeight: 754) == nil)
+	}
+
 	@Test("Widget dose links select only the exact active medication")
 	func deepLinkSelection() {
 		let first = ANMedicationConcept(clinicalName: "Synthetic first")

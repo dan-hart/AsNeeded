@@ -4,6 +4,14 @@ import Foundation
 /// Selection/search rules adapted from the earlier picker in commit 8fab48f.
 /// Preserve the person's list order and exclude archived medications.
 enum LogDosePickerModel {
+	/// A native full-height sheet is the fallback when the measured list and search controls won't fit.
+	static func fittingHeight(contentHeight: CGFloat, chromeHeight: CGFloat, availableHeight: CGFloat) -> CGFloat? {
+		guard contentHeight.isFinite, contentHeight > 0, chromeHeight.isFinite, chromeHeight > 0,
+			availableHeight.isFinite, availableHeight > 0 else { return nil }
+		let height = (contentHeight + chromeHeight).rounded(.up)
+		return height < availableHeight ? height : nil
+	}
+
 	/// An unavailable explicit filter must never silently switch to the last logged medication.
 	static func quickLogMedication(selectedID: UUID?, useLastLogged: Bool,
 		lastLoggedID: UUID?, from medications: [ANMedicationConcept]) -> ANMedicationConcept? {
