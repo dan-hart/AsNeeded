@@ -312,6 +312,8 @@ public enum UserDefaultsKeys {
 
     /// Keys that should not be touched during reset (handled specially)
     public static let keysToSkip: Set<String> = [
+		didSeedLegacyDoseSteps, // Reset must not repeat the one-time compatibility backfill.
+		hasSeenDoseStepTip, // Reset preferences without replaying onboarding.
         hasSeenWelcome, // Don't reset immediately, handled by shouldShowWelcomeOnNextLaunch
 		storageSchemaVersion, // Storage state is independent of user preferences
 		stockExcludedEventIDs, // Owned by medication history, including across settings reset.

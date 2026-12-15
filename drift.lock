@@ -23,7 +23,7 @@ sig = "2355c9ae3e75926b"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Constants/UserDefaultsKeys.swift"
-sig = "bb1c4a7b4f62eb25"
+sig = "c0a4daccfbd3dbb3"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
