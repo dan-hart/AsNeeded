@@ -304,6 +304,10 @@ struct MedicationDetailView: View {
         VStack(spacing: cardSpacing) {
             medicationInfoCard
 
+			DoseStepPreferencesLink(medicationID: medicationId)
+				.padding(adaptiveCardPadding)
+				.background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: cardCornerRadius))
+
             if medication.quantity != nil || medication.lastRefillDate != nil || medication.nextRefillDate != nil {
                 refillInfoCard
             }

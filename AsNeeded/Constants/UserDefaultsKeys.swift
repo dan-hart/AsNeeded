@@ -58,6 +58,9 @@ public enum UserDefaultsKeys {
 	static let detailDoseDisplayMode = "detailDoseDisplayMode"
 	static let defaultHistoryShowsDailyTotals = false
 	static let disabledMedicationReflectionIDs = "disabledMedicationReflectionIDs"
+	static let doseStepPreferences = "doseStepPreferences"
+	static let didSeedLegacyDoseSteps = "didSeedLegacyDoseSteps"
+	static let hasSeenDoseStepTip = "hasSeenDoseStepTip"
 
     /// Whether to hide support banners
     static let hideSupportBanners = "hideSupportBanners"
@@ -206,6 +209,9 @@ public enum UserDefaultsKeys {
         trendsDaysWindow,
 		historyShowsDailyTotals,
 		disabledMedicationReflectionIDs,
+		doseStepPreferences,
+		didSeedLegacyDoseSteps,
+		hasSeenDoseStepTip,
         hideSupportBanners,
         medicationSafetyProfiles,
         showMedicationNamesInNotifications,
@@ -281,6 +287,7 @@ public enum UserDefaultsKeys {
     /// Keys that should be removed (not set to a default) when resetting
     public static let keysToRemove: Set<String> = [
 		disabledMedicationReflectionIDs,
+		doseStepPreferences,
 		lastLoggedDoseEventIDs,
 		medicationNotificationUrgency,
         historySelectedMedicationID,
@@ -360,6 +367,9 @@ public enum UserDefaultsKeys {
 		hasDiscoveredQuickLog, // Gesture discovery is device-local.
 		quickLogHintImpressions,
 		medicationNotificationUrgency, // Delivery preferences belong to this device.
+		didSeedLegacyDoseSteps, // Upgrade marker and onboarding belong to this device.
+		hasSeenDoseStepTip,
+		doseStepPreferences, // Log Dose stepper preferences belong to this device.
 		disabledMedicationReflectionIDs, // Reflection prompts are a device-local display preference.
         // Security-scoped bookmarks (device-specific, won't work on other devices)
         automaticBackupLocationBookmark,

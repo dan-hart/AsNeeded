@@ -10,6 +10,7 @@ struct AppPreferencesView: View {
     @AppStorage(UserDefaultsKeys.hideSupportBanners) private var hideSupportBanners = false
     @AppStorage(UserDefaultsKeys.selectedFontFamily) private var selectedFontFamily: String = FontFamily.system.rawValue
     @AppStorage(UserDefaultsKeys.importSettingsDefaultBehavior) private var importSettingsDefaultBehavior: String = "keep"
+	@AppStorage(UserDefaultsKeys.doseStepPreferences) private var doseSteps = DoseStepPreferences()
     @State private var showingResetConfirmation = false
 	private let sectionSpacing: CGFloat = 32
 	private let itemSpacing: CGFloat = 16
@@ -28,6 +29,8 @@ struct AppPreferencesView: View {
                 // MARK: - Header
 
                 headerSection
+
+				doseLoggingSection
 
                 // MARK: - Notifications
 
@@ -86,6 +89,18 @@ struct AppPreferencesView: View {
                 .foregroundStyle(.secondary)
         }
     }
+
+	private var doseLoggingSection: some View {
+		VStack(alignment: .leading, spacing: itemSpacing) {
+			Label("Dose Logging", systemSymbol: .pills)
+				.font(.customFont(fontFamily, style: .title3, weight: .semibold))
+				.foregroundStyle(.accent)
+				.accessibilityAddTraits(.isHeader)
+			DoseStepPreferencesLink()
+				.padding(padding)
+				.background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: cornerRadius))
+		}
+	}
 
     private var notificationsSection: some View {
         VStack(alignment: .leading, spacing: itemSpacing) {
@@ -341,6 +356,8 @@ struct AppPreferencesView: View {
     // MARK: - Actions
 
     private func resetAllPreferences() {
+		doseSteps.setFallback(DoseStepPreferences.initialStep)
+
         // Reset notification preferences
         showMedicationNames = false
         notificationManager.showMedicationNames = false

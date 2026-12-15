@@ -135,15 +135,22 @@ enum FriendlyDoseConversionService {
 		return .init(amount: amount, unit: scale.baseUnit)
 	}
 
-	static func text(for dose: ANDoseConcept, mode: DoseDisplayMode, using mapping: Mapping?, locale: Locale = .current) -> String? {
+	static func text(for dose: ANDoseConcept, mode: DoseDisplayMode, using mapping: Mapping?, locale: Locale = .current, exactDraft: Bool = false) -> String? {
 		guard let mapping, let amount = amount(for: dose, mode: mode, using: mapping) else { return nil }
-		return text(amount, mode: mode, using: mapping, locale: locale)
+		return text(amount, mode: mode, using: mapping, locale: locale, exactDraft: exactDraft)
 	}
 
-	static func text(_ amount: Double, mode: DoseDisplayMode, using mapping: Mapping, locale: Locale = .current) -> String {
+	static func text(_ amount: Double, mode: DoseDisplayMode, using mapping: Mapping, locale: Locale = .current, exactDraft: Bool = false) -> String {
 		if mode == .measured {
-			let quantity = number(amount, locale: locale)
+			let quantity = exactDraft ? String(format: "%.15g", locale: locale, amount) : number(amount, locale: locale)
 			return String(localized: "\(quantity) \(mapping.measuredUnit.symbol)", locale: locale)
+		}
+		if exactDraft {
+			if mapping.friendlyUnit == .custom {
+				let quantity = String(format: "%.15g", locale: locale, amount)
+				return String(localized: "\(quantity) \(customName(for: mapping, amount: amount, locale: locale))", locale: locale)
+			}
+			return pluralQuantity(amount, using: mapping, locale: locale)
 		}
 		return amount.renderedAmount { pluralQuantity($0, using: mapping, locale: locale) }
 	}
@@ -166,12 +173,12 @@ enum FriendlyDoseConversionService {
 		}
 	}
 
-	static func compactFriendlyText(_ amount: Double, using mapping: Mapping, locale: Locale = .current) -> String {
+	static func compactFriendlyText(_ amount: Double, using mapping: Mapping, locale: Locale = .current, exactDraft: Bool = false) -> String {
 		guard amount.isFinite, amount > 0, amount != amount.rounded(.towardZero) else {
-			return text(amount, mode: .friendly, using: mapping, locale: locale)
+			return text(amount, mode: .friendly, using: mapping, locale: locale, exactDraft: exactDraft)
 		}
 		guard let fraction = commonFraction(amount, locale: locale) else {
-			return text(amount, mode: .friendly, using: mapping, locale: locale)
+			return text(amount, mode: .friendly, using: mapping, locale: locale, exactDraft: exactDraft)
 		}
 
 		if mapping.friendlyUnit == .custom {
@@ -182,7 +189,7 @@ enum FriendlyDoseConversionService {
 		var phrase = pluralQuantity(amount, using: mapping, locale: locale)
 		let renderedAmount = String(format: "%.15g", locale: locale, amount)
 		guard let range = phrase.range(of: renderedAmount, options: .literal) else {
-			return text(amount, mode: .friendly, using: mapping, locale: locale)
+			return text(amount, mode: .friendly, using: mapping, locale: locale, exactDraft: exactDraft)
 		}
 		phrase.replaceSubrange(range, with: fraction)
 		return phrase

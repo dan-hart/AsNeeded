@@ -109,13 +109,13 @@ extension ANUnitConcept {
 		}
 	}
 	/// Preserve compact SI symbols; counted non-SI units need native plural selection.
-	func localizedCompactAmount(for amount: Double, locale: Locale = .current) -> String {
+	func localizedCompactAmount(for amount: Double, locale: Locale = .current, exactDraft: Bool = false) -> String {
 		switch self {
 		case .milligram, .gram, .microgram, .milliliter, .liter:
-			let quantity = amount.formattedAmount(locale: locale)
+			let quantity = exactDraft ? String(format: "%.15g", locale: locale, amount) : amount.formattedAmount(locale: locale)
 			return String(localized: "\(quantity) \(localizedAbbreviation)", locale: locale)
 		default:
-			return localizedAmount(for: amount, locale: locale)
+			return exactDraft ? localizedPluralAmount(amount, locale: locale) : localizedAmount(for: amount, locale: locale)
 		}
 	}
 

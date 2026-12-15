@@ -89,6 +89,128 @@ struct LogDoseSessionTests {
 		#expect(draft.previewText(at: now, locale: locale, displayUnit: .unit) == "20 units · now")
 	}
 
+	@Test("Log Dose steps by one by default and preserves typed fractions")
+	func defaultDoseStepping() {
+		let draft = LogDoseView.Draft(
+			medication: ANMedicationConcept(clinicalName: "Example", prescribedUnit: .tablet, prescribedDoseAmount: 2)
+		)
+		#expect(draft.steppedAmount(in: .increase, usesFriendlyUnit: false) == 3)
+		#expect(draft.steppedAmount(in: .decrease, usesFriendlyUnit: false) == 1)
+		draft.amount = 1.5
+		#expect(draft.steppedAmount(in: .increase, usesFriendlyUnit: false) == 2.5)
+		#expect(draft.steppedAmount(in: .decrease, usesFriendlyUnit: false) == 0.5)
+		draft.amount = 1
+		#expect(draft.steppedAmount(in: .decrease, usesFriendlyUnit: false) == nil)
+		draft.amount = 99.5
+		#expect(draft.steppedAmount(in: .increase, usesFriendlyUnit: false) == nil)
+	}
+
+	@Test("Log Dose step settings inherit, override, validate and round-trip")
+	func doseStepSettings() {
+		let medication = UUID()
+		let otherMedication = UUID()
+		var preferences = DoseStepPreferences()
+		#expect(preferences.step(for: medication) == 1)
+		preferences.setFallback(2)
+		preferences.setOverride(0.25, for: medication)
+		preferences.setFallback(.infinity)
+		preferences.setOverride(-0.5, for: medication)
+		#expect(preferences.step(for: medication) == 0.25)
+		#expect(preferences.step(for: otherMedication) == 2)
+		#expect(DoseStepPreferences(rawValue: preferences.rawValue) == preferences)
+		#expect(DoseStepPreferences(rawValue: "broken") == nil)
+		preferences.setFallback(0.5)
+		#expect(preferences.step(for: medication) == 0.25)
+		preferences.setOverride(nil, for: medication)
+		#expect(preferences.step(for: medication) == 0.5)
+		#expect(DoseAmountInput.value(from: "0,25", locale: Locale(identifier: "de_DE")) == 0.25)
+		#expect(UserDefaultsKeys.keysToRemove.contains(UserDefaultsKeys.doseStepPreferences))
+		#expect(UserDefaultsKeys.keysToNeverExport.contains(UserDefaultsKeys.doseStepPreferences))
+	}
+
+	@Test("Upgrade seeds half steps for existing medications once, preserving explicit choices")
+	func legacyStepMigration() throws {
+		let suite = "asneeded.dose-step-upgrade." + UUID().uuidString
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let existing = UUID()
+		let preconfigured = UUID()
+		let new = UUID()
+		var stored = DoseStepPreferences()
+		stored.setOverride(0.25, for: preconfigured)
+		defaults.set(stored.rawValue, forKey: UserDefaultsKeys.doseStepPreferences)
+
+		DoseStepPreferences.seedLegacySteps(for: [existing, preconfigured], defaults: defaults)
+		let seededRaw = try #require(defaults.string(forKey: UserDefaultsKeys.doseStepPreferences))
+		var seeded = try #require(DoseStepPreferences(rawValue: seededRaw))
+		#expect(seeded.step(for: existing) == 0.5)
+		#expect(seeded.step(for: preconfigured) == 0.25)
+		#expect(seeded.step(for: new) == 1)
+
+		seeded.setOverride(nil, for: existing)
+		seeded.setFallback(2)
+		defaults.set(seeded.rawValue, forKey: UserDefaultsKeys.doseStepPreferences)
+		DoseStepPreferences.seedLegacySteps(for: [existing, preconfigured, new], defaults: defaults)
+		#expect(defaults.string(forKey: UserDefaultsKeys.doseStepPreferences) == seeded.rawValue)
+		#expect(seeded.step(for: existing) == 2)
+	}
+
+	@Test("An empty first launch leaves newly added medications on the app default")
+	func freshStepMigration() throws {
+		let suite = "asneeded.dose-step-fresh." + UUID().uuidString
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		DoseStepPreferences.seedLegacySteps(for: [], defaults: defaults)
+		let new = UUID()
+		DoseStepPreferences.seedLegacySteps(for: [new], defaults: defaults)
+		let rawValue = try #require(defaults.string(forKey: UserDefaultsKeys.doseStepPreferences))
+		let preferences = try #require(DoseStepPreferences(rawValue: rawValue))
+		#expect(preferences.override(for: new) == nil)
+		#expect(preferences.step(for: new) == 1)
+		#expect(!UserDefaultsKeys.keysToRemove.contains(UserDefaultsKeys.didSeedLegacyDoseSteps))
+		#expect(UserDefaultsKeys.keysToNeverExport.contains(UserDefaultsKeys.hasSeenDoseStepTip))
+	}
+
+	@Test("Sub-unit steps remain exact and work in both dose presentations")
+	func customDoseStepping() throws {
+		let draft = LogDoseView.Draft(
+			medication: ANMedicationConcept(clinicalName: "Example", prescribedUnit: .tablet, prescribedDoseAmount: 0.2)
+		)
+		#expect(draft.steppedAmount(in: .increase, increment: 0.1, usesFriendlyUnit: false) == 0.3)
+		#expect(draft.steppedAmount(in: .increase, increment: .nan, usesFriendlyUnit: false) == nil)
+		let conversion = try #require(ANFriendlyDoseConversion(
+			friendlyUnit: .pill, measuredAmount: 500, measuredUnit: .milligram))
+		let converted = LogDoseView.Draft(medication: ANMedicationConcept(
+			clinicalName: "Example", prescribedUnit: .milligram, prescribedDoseAmount: 500,
+			friendlyDoseConversion: conversion
+		))
+		#expect(converted.steppedAmount(in: .increase, increment: 0.25, usesFriendlyUnit: true) == 625)
+		converted.displayMode = .measured
+		#expect(converted.steppedAmount(in: .decrease, increment: 0.25, usesFriendlyUnit: true) == 375)
+	}
+
+	@Test("A fine step keeps its exact active dose preview without changing normal rounding")
+	func preciseDraftPreview() throws {
+		let locale = Locale(identifier: "en_US")
+		let now = Date(timeIntervalSince1970: 1_700_582_400)
+		let draft = LogDoseView.Draft(medication: ANMedicationConcept(
+			clinicalName: "Example", prescribedUnit: .tablet, prescribedDoseAmount: 1.25
+		))
+		#expect(DoseStepPreferences.needsExactDraft(0.25))
+		#expect(!DoseStepPreferences.needsExactDraft(0.5))
+		#expect(draft.previewText(at: now, locale: locale, exactDraft: true) == "1.25 tablets · now")
+		#expect(draft.previewText(at: now, locale: locale) == "1.3 tablets · now")
+		let conversion = try #require(ANFriendlyDoseConversion(
+			friendlyUnit: .cup, measuredAmount: 1, measuredUnit: .milliliter
+		))
+		let converted = LogDoseView.Draft(medication: ANMedicationConcept(
+			clinicalName: "Example", prescribedUnit: .milliliter, prescribedDoseAmount: 1.25,
+			friendlyDoseConversion: conversion
+		))
+		#expect(converted.previewText(at: now, locale: locale, showsConversion: true, exactDraft: true)
+			== "1 1/4 cups (1.25 mL) · now")
+	}
+
 	@Test("Converted dose steppers work above the legacy amount ceiling")
 	func convertedDoseStepping() throws {
 		let conversion = try #require(ANFriendlyDoseConversion(
@@ -97,15 +219,15 @@ struct LogDoseSessionTests {
 			friendlyDoseConversion: conversion)
 		let draft = LogDoseView.Draft(medication: medication)
 
-		#expect(draft.steppedAmount(by: 0.5, usesFriendlyUnit: true) == 750)
+		#expect(draft.steppedAmount(in: .increase, increment: 0.5, usesFriendlyUnit: true) == 750)
 		draft.displayMode = .measured
-		#expect(draft.steppedAmount(by: -0.5, usesFriendlyUnit: true) == 250)
-		#expect(draft.steppedAmount(by: 0.5, usesFriendlyUnit: false) == nil)
+		#expect(draft.steppedAmount(in: .decrease, increment: 0.5, usesFriendlyUnit: true) == 250)
+		#expect(draft.steppedAmount(in: .increase, increment: 0.5, usesFriendlyUnit: false) == nil)
 
 		draft.amount = 250
-		#expect(draft.steppedAmount(by: -0.5, usesFriendlyUnit: true) == nil)
+		#expect(draft.steppedAmount(in: .decrease, increment: 0.5, usesFriendlyUnit: true) == nil)
 		draft.amount = 0
-		#expect(draft.steppedAmount(by: 0.5, usesFriendlyUnit: true) == 250)
+		#expect(draft.steppedAmount(in: .increase, increment: 0.5, usesFriendlyUnit: true) == 250)
 	}
 
 	@Test("A rehosted dose form retains inputs and its in-flight save guard")

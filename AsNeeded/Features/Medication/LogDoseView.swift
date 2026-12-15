@@ -8,6 +8,16 @@ import SwiftUI
 import TipKit
 
 struct LogDoseView: View {
+	@AppStorage(UserDefaultsKeys.doseStepPreferences) private var stepPreferences = DoseStepPreferences()
+	@AppStorage(UserDefaultsKeys.hasSeenDoseStepTip) private var hasSeenDoseStepTip = false
+	@State private var showingDoseStepTip = false
+	@State private var showingDoseStepEditor = false
+
+	enum StepDirection {
+		case decrease
+		case increase
+	}
+
 	@AppStorage(UserDefaultsKeys.disabledMedicationReflectionIDs) private var reflectionPreferences = MedicationReflectionPreferences()
 	@ObservedObject private var demoMode = DemoModeState.shared
 	private enum ScrollTarget {
@@ -92,37 +102,41 @@ struct LogDoseView: View {
 			selectedQuickOption != "Now" && selectedDate < date
 		}
 
-		func steppedAmount(by step: Double, usesFriendlyUnit: Bool) -> Double? {
+		func steppedAmount(in direction: StepDirection, increment: Double = DoseStepPreferences.initialStep,
+			usesFriendlyUnit: Bool) -> Double? {
+			guard let increment = DoseStepPreferences.validated(increment) else { return nil }
+			let step = direction == .increase ? increment : -increment
 			if usesFriendlyUnit, let conversion {
 				// Both presentations use the same physical increment in the stored unit.
 				let dose = ANDoseConcept(amount: amount, unit: selectedUnit)
 				let friendlyAmount = amount == 0
 					? 0 : FriendlyDoseConversionService.amount(for: dose, mode: .friendly, using: conversion)
-				guard let friendlyAmount,
-					let stepped = FriendlyDoseConversionService.dose(friendlyAmount + step, mode: .friendly,
+				guard let friendlyAmount, let next = DoseStepPreferences.adding(step, to: friendlyAmount),
+					let stepped = FriendlyDoseConversionService.dose(next, mode: .friendly,
 						using: conversion, storedUnit: selectedUnit), stepped.amount != amount else { return nil }
 				return stepped.amount
 			}
 
 			// Preserve the original limits for the manual unit selector.
-			guard step < 0 ? amount > -step : amount < 100 else { return nil }
-			return amount + step
+			guard let next = DoseStepPreferences.adding(step, to: amount),
+				direction == .decrease || next <= 100 else { return nil }
+			return next
 		}
 
 		func previewText(at now: Date, calendar: Calendar = .current, locale: Locale = .current,
-			displayUnit: ANUnitConcept? = nil, showsConversion: Bool = false) -> String? {
+			displayUnit: ANUnitConcept? = nil, showsConversion: Bool = false, exactDraft: Bool = false) -> String? {
 			guard amount.isFinite, amount > 0 else { return nil }
 			let unit = displayUnit ?? selectedUnit
 			let quantity: String
 			let dose = ANDoseConcept(amount: amount, unit: selectedUnit)
 			if showsConversion, let conversion,
 				let friendlyAmount = FriendlyDoseConversionService.amount(for: dose, mode: .friendly, using: conversion),
-				let measured = FriendlyDoseConversionService.text(for: dose, mode: .measured, using: conversion, locale: locale) {
-				let friendly = FriendlyDoseConversionService.compactFriendlyText(friendlyAmount, using: conversion, locale: locale)
+				let measured = FriendlyDoseConversionService.text(for: dose, mode: .measured, using: conversion, locale: locale, exactDraft: exactDraft) {
+				let friendly = FriendlyDoseConversionService.compactFriendlyText(friendlyAmount, using: conversion, locale: locale, exactDraft: exactDraft)
 				quantity = String(localized: "\(friendly) (\(measured))", locale: locale,
 					comment: "The friendly dose amount followed by its measured equivalent in the log dose summary.")
 			} else {
-				quantity = unit.localizedCompactAmount(for: amount, locale: locale)
+				quantity = unit.localizedCompactAmount(for: amount, locale: locale, exactDraft: exactDraft)
 			}
 
 			let timing = previewTime(at: now, calendar: calendar, locale: locale)
@@ -516,7 +530,7 @@ struct LogDoseView: View {
 	private var dosePreview: some View {
 		TimelineView(.everyMinute) { _ in
 			DoseLogPreview(summary: draft.previewText(at: .now, locale: locale, displayUnit: displayedUnit,
-				showsConversion: presentedConversion != nil))
+				showsConversion: presentedConversion != nil, exactDraft: showsExactDraftAmount))
 		}
 	}
 
@@ -545,18 +559,23 @@ struct LogDoseView: View {
 		return FriendlyDoseConversionService.friendlyName(for: conversion, amount: presentedDoseAmount ?? 1, locale: locale)
 	}
 
+	private var showsExactDraftAmount: Bool {
+		DoseStepPreferences.needsExactDraft(stepPreferences.step(for: medication.id))
+	}
+
 	private var doseStepperValue: String {
 		guard let conversion = presentedConversion, let mode = presentedDisplayMode else {
-			return displayedUnit.localizedCompactAmount(for: draft.amount)
+			return displayedUnit.localizedCompactAmount(for: draft.amount, locale: locale, exactDraft: showsExactDraftAmount)
 		}
-		return FriendlyDoseConversionService.text(for: proposedDose, mode: mode, using: conversion, locale: locale)
+		return FriendlyDoseConversionService.text(for: proposedDose, mode: mode, using: conversion, locale: locale, exactDraft: showsExactDraftAmount)
 			?? FriendlyDoseConversionService.text(0, mode: mode, using: conversion, locale: locale)
 	}
 
-	private func amountStepButton(symbol: SFSymbol, label: LocalizedStringKey, step: Double) -> some View {
-		let canStep = draft.steppedAmount(by: step, usesFriendlyUnit: presentedDisplayMode != nil) != nil
+	private func amountStepButton(symbol: SFSymbol, label: LocalizedStringKey, direction: StepDirection) -> some View {
+		let increment = stepPreferences.step(for: medication.id)
+		let canStep = draft.steppedAmount(in: direction, increment: increment, usesFriendlyUnit: presentedDisplayMode != nil) != nil
 		return Button {
-			guard let nextAmount = draft.steppedAmount(by: step, usesFriendlyUnit: presentedDisplayMode != nil) else { return }
+			guard let nextAmount = draft.steppedAmount(in: direction, increment: increment, usesFriendlyUnit: presentedDisplayMode != nil) else { return }
 			amountIsFocused = false
 			amountInput = nil
 			draft.amount = nextAmount
@@ -576,6 +595,50 @@ struct LogDoseView: View {
 		.accessibilityValue(doseStepperValue)
 	}
 
+	private var doseStepControls: some View {
+		VStack(alignment: .leading, spacing: showingDoseStepTip ? 8 : 0) {
+			if showingDoseStepTip {
+				HStack(alignment: .top, spacing: 8) {
+					VStack(alignment: .leading, spacing: 4) {
+						Label("Make the step yours", systemSymbol: .lightbulb)
+							.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+							.accessibilityAddTraits(.isHeader)
+						Text("Choose how much + and − change the amount for this medication.")
+							.font(.customFont(fontFamily, style: .subheadline))
+							.foregroundStyle(.secondary)
+							.fixedSize(horizontal: false, vertical: true)
+					}
+					.frame(maxWidth: .infinity, alignment: .leading)
+					Button {
+						showingDoseStepTip = false
+					} label: {
+						Image(systemSymbol: .xmark)
+							.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+							.frame(width: 44, height: 44)
+							.contentShape(Rectangle())
+					}
+					.buttonStyle(.plain)
+					.accessibilityLabel("Dismiss dose step tip")
+				}
+			}
+			Button {
+				amountIsFocused = false
+				showingDoseStepTip = false
+				showingDoseStepEditor = true
+			} label: {
+				DoseStepRow(title: "Dose Step", amount: stepPreferences.override(for: medication.id),
+					fallback: stepPreferences.fallback, symbol: .pencil)
+			}
+			.buttonStyle(.plain)
+			.disabled(draft.isLogging)
+			.accessibilityHint("Change how much the plus and minus buttons adjust")
+		}
+		.padding(.horizontal, 12)
+		.padding(.vertical, 6)
+		.background(showingDoseStepTip ? Color.accent.opacity(0.10) : Color(.tertiarySystemFill),
+			in: RoundedRectangle(cornerRadius: 14))
+	}
+
     private var doseSection: some View {
         VStack(alignment: .leading, spacing: sectionSpacing) {
             Label("Dose Amount", systemSymbol: .pills)
@@ -591,7 +654,7 @@ struct LogDoseView: View {
 					? AnyLayout(VStackLayout(spacing: stepperSpacing))
 					: AnyLayout(HStackLayout(spacing: stepperSpacing))
 				amountLayout {
-					amountStepButton(symbol: .minus, label: "Decrease dose amount", step: -0.5)
+					amountStepButton(symbol: .minus, label: "Decrease dose amount", direction: .decrease)
 
 					VStack(spacing: smallSpacing) {
 						TextField("Amount", text: amountText)
@@ -615,9 +678,11 @@ struct LogDoseView: View {
 							.fill(medication.displayColor.opacity(0.1))
 					)
 
-					amountStepButton(symbol: .plus, label: "Increase dose amount", step: 0.5)
+					amountStepButton(symbol: .plus, label: "Increase dose amount", direction: .increase)
 				}
 				.accessibilityElement(children: .contain)
+
+				doseStepControls
 
 				if !demoMode.isEnabled, presentedDisplayMode == nil {
 					// Unit Selector
@@ -706,7 +771,7 @@ struct LogDoseView: View {
                 .accessibilityLabel("Dose time")
                 .accessibilityValue(doseDate.formatted(date: .abbreviated, time: .shortened))
                 .accessibilityHint("Tap to show or hide the date picker")
-				.popoverTip(AppTips.isConfigured ? DoseTimeTip() : nil)
+				.popoverTip(AppTips.isConfigured && !showingDoseStepTip ? DoseTimeTip() : nil)
 
                 if draft.showingDatePicker {
                     DatePicker(
@@ -1132,6 +1197,19 @@ struct LogDoseView: View {
 				}
             }
             .tint(medication.displayColor)
+			.onAppear {
+				guard !demoMode.isEnabled, !hasSeenDoseStepTip else { return }
+				showingDoseStepTip = true
+				hasSeenDoseStepTip = true
+			}
+			.sheet(isPresented: $showingDoseStepEditor) {
+				NavigationStack {
+					DoseStepEditor(title: "Dose Step", value: stepPreferences.override(for: medication.id),
+						fallback: stepPreferences.fallback, allowsDefault: true, isSheet: true) { value in
+						stepPreferences.setOverride(value, for: medication.id)
+					}
+				}
+			}
 			.onChange(of: demoMode.isEnabled) { _, isEnabled in
 				amountInput = nil
 				if isEnabled {

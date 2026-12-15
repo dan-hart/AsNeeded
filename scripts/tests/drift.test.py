@@ -63,6 +63,25 @@ class DosePickerWiringTests(unittest.TestCase):
 		self.assertIn("recognizer.allowableMovement = 10", picker)
 		self.assertNotIn("DragGesture(minimumDistance: 0)", picker)
 
+	def test_dose_buttons_use_the_tested_default_step_directions(self):
+		root = Path(__file__).resolve().parents[2]
+		source = (root / "AsNeeded/Features/Medication/LogDoseView.swift").read_text()
+		self.assertIn('label: "Decrease dose amount", direction: .decrease)', source)
+		self.assertIn('label: "Increase dose amount", direction: .increase)', source)
+		self.assertEqual(source.count("draft.steppedAmount(in: direction,"), 2)
+
+	def test_legacy_dose_steps_seed_before_ui_and_editor_is_reachable(self):
+		root = Path(__file__).resolve().parents[2]
+		coordinator = (root / "AsNeeded/Services/MigrationCoordinator.swift").read_text()
+		startup = coordinator.split("try await MedicationDoseLimitMigration()", 1)[1].split("isComplete = true", 1)[0]
+		self.assertIn("DoseStepPreferences.seedLegacySteps", startup)
+		log = (root / "AsNeeded/Features/Medication/LogDoseView.swift").read_text()
+		self.assertIn("doseStepControls", log)
+		self.assertIn(".sheet(isPresented: $showingDoseStepEditor)", log)
+		edit = (root / "AsNeeded/Features/Medication/MedicationEditView.swift").read_text()
+		self.assertIn(".sheet(isPresented: $showingDoseStepEditor)", edit)
+		self.assertLess(edit.index("guard await onSave(updated)"), edit.index("doseSteps.setOverride"))
+
 	def test_floating_dose_picker_keeps_the_shared_app_accent(self):
 		root = Path(__file__).resolve().parents[2]
 		button = (root / "AsNeeded/Views/Components/FloatingLogDoseButton.swift").read_text()

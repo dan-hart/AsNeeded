@@ -23,12 +23,12 @@ sig = "2355c9ae3e75926b"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Constants/UserDefaultsKeys.swift"
-sig = "e6008dec19daaa93"
+sig = "bb1c4a7b4f62eb25"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Extensions/ANUnitConcept+Localization.swift"
-sig = "6cd8abef62604a74"
+sig = "7e12db06e1493df1"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -78,12 +78,17 @@ sig = "ec0dd90050d5f377"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/LogDoseView.swift"
-sig = "24716f25c21ab623"
+sig = "3b38847bd1d42e40"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationDetailView.swift"
-sig = "51acf67173ad4e92"
+sig = "69cd7b8073049624"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationEditView.swift"
+sig = "ad2542f8757ed06d"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -137,6 +142,11 @@ sig = "4d722998764e26f9"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Settings/AppPreferencesView.swift"
+sig = "67fae5b8f3997b2b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Settings/AutomaticBackupView.swift"
 sig = "0582ab165bc24638"
 
@@ -177,6 +187,11 @@ sig = "1340fe7b02b3afac"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Models/DoseStepPreferences.swift"
+sig = "9ee83848511c03c8"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Models/MedicationReflectionPreferences.swift"
 sig = "404db40e25fb986e"
 
@@ -208,7 +223,7 @@ sig = "dcd1df9abbeb485a"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/FriendlyDoseConversionService.swift"
-sig = "64f47219baba7340"
+sig = "e336bede01d44402"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -273,7 +288,7 @@ sig = "3815f21c5c01b674"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/MigrationCoordinator.swift"
-sig = "7c1310d20f2b4da1"
+sig = "779797f061267674"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -359,6 +374,11 @@ sig = "5fd856ee09aa1b9b"
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/DoseReviewButton.swift"
 sig = "1418343efd06c1c8"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/DoseStepPreferencesLink.swift"
+sig = "284583737aba3c6e"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -553,7 +573,7 @@ sig = "59bd7729447ab9cd"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/LogDoseSessionTests.swift"
-sig = "ba3475de7b9b545e"
+sig = "c20b9cfc4eea0c87"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -773,7 +793,7 @@ sig = "d52a02b181c98435"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "scripts/tests/drift.test.py"
-sig = "21cc593ca7d0570b"
+sig = "1104830b896107f5"
 
 [[bindings]]
 doc = "ai-rules/release-verification.md"
@@ -818,7 +838,7 @@ sig = "cda311ad626444cf"
 [[bindings]]
 doc = "docs/drift.md"
 target = "scripts/tests/drift.test.py"
-sig = "21cc593ca7d0570b"
+sig = "1104830b896107f5"
 
 [[bindings]]
 doc = "docs/maintenance/release-regression.md"

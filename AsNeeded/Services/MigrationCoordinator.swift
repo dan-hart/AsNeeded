@@ -146,6 +146,8 @@ public final class MigrationCoordinator {
 				logger.info("Updated storage schema version: \(currentVersion) → \(targetVersion)")
 			}
 
+			DoseStepPreferences.seedLegacySteps(for: DataStore.shared.medications.map(\.id))
+
 			let duration = Date().timeIntervalSince(migrationStartTime ?? Date())
 			logger.info("Migration completed successfully in \(String(format: "%.1f", duration))s")
 			isComplete = true

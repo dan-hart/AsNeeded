@@ -29,6 +29,27 @@ struct QuickDateButton: ButtonStyle {
 
 struct MedicationEditView: View {
 	@ObservedObject private var demoMode = DemoModeState.shared
+	@AppStorage(UserDefaultsKeys.doseStepPreferences) private var doseSteps = DoseStepPreferences()
+	@State private var stagedDoseStep: StagedDoseStep?
+	@State private var showingDoseStepEditor = false
+
+	private enum StagedDoseStep {
+		case useDefault, override(Double)
+
+		var amount: Double? {
+			if case .override(let amount) = self { return amount }
+			return nil
+		}
+	}
+
+	private var savedDoseStep: Double? {
+		medication.flatMap { doseSteps.override(for: $0.id) }
+	}
+
+	private var effectiveDoseStep: Double? {
+		if let stagedDoseStep { return stagedDoseStep.amount }
+		return savedDoseStep
+	}
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @StateObject private var viewModel: MedicationEditViewModel
 	@ObservedObject private var notificationManager = NotificationManager.shared
@@ -126,7 +147,7 @@ struct MedicationEditView: View {
 	}
 
 	private var hasChanges: Bool {
-		viewModel.originalDraft.map { $0 != draftValues } ?? false
+		(viewModel.originalDraft.map { $0 != draftValues } ?? false) || effectiveDoseStep != savedDoseStep
 	}
 
 	private var quantityLimitReviewMessage: String {
@@ -160,12 +181,39 @@ struct MedicationEditView: View {
         withAnimation(reduceMotion ? nil : .spring(response: 0.3)) {
             hideKeyboard()
         }
-		if await viewModel.saveMedication(using: onSave) {
+		let saved = await viewModel.saveMedication { updated in
+			guard await onSave(updated) else { return false }
+			if let stagedDoseStep {
+				doseSteps.setOverride(stagedDoseStep.amount, for: updated.id)
+			}
+			return true
+		}
+		if saved {
 			hapticsManager.medicationAdded()
 		} else {
 			viewModel.showingSaveError = true
 		}
     }
+
+	private var doseStepSetting: some View {
+		VStack(alignment: .leading, spacing: 4) {
+			Button {
+				focusedField = nil
+				showingDoseStepEditor = true
+			} label: {
+				DoseStepRow(title: "Dose Step", amount: effectiveDoseStep,
+					fallback: doseSteps.fallback, symbol: .pencil)
+			}
+			.buttonStyle(.plain)
+			Text("Controls the + and − buttons in Log Dose. It doesn’t change the prescribed dose.")
+				.font(.customFont(fontFamily, style: .caption))
+				.foregroundStyle(.secondary)
+				.fixedSize(horizontal: false, vertical: true)
+		}
+		.padding(largePadding)
+		.background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+		.padding(.horizontal)
+	}
 
     // MARK: - Hero Section
 
@@ -1125,6 +1173,7 @@ struct MedicationEditView: View {
 						.padding(.horizontal)
                     medicationInfoSection
                     prescribedDoseSection
+					doseStepSetting
 					if demoMode.isEnabled {
 						Text("Dose guidance settings are hidden in Demo Mode.")
 							.font(.customFont(fontFamily, style: .subheadline))
@@ -1243,6 +1292,14 @@ struct MedicationEditView: View {
 					Button("Keep Editing", role: .cancel) {}
 				}
                 .scrollDismissesKeyboard(.interactively)
+				.sheet(isPresented: $showingDoseStepEditor) {
+					NavigationStack {
+						DoseStepEditor(title: "Dose Step", value: effectiveDoseStep,
+							fallback: doseSteps.fallback, allowsDefault: true, isSheet: true, confirmationTitle: "Done") { value in
+							stagedDoseStep = value.map(StagedDoseStep.override) ?? .useDefault
+						}
+					}
+				}
                 .sheet(isPresented: $showingDatePicker) {
                     datePickerSheet
                 }
