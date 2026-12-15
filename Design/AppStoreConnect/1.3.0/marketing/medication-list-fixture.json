@@ -1,0 +1,38 @@
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "clinicalName": "Ibuprofen",
+    "displayColorHex": "#A83864",
+    "symbolInfo": {
+      "name": "cross.case.fill"
+    },
+    "quantity": 28,
+    "initialQuantity": 28,
+    "prescribedUnit": "tablet",
+    "isArchived": false
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000002",
+    "clinicalName": "Cetirizine",
+    "displayColorHex": "#087D78",
+    "symbolInfo": {
+      "name": "leaf.fill"
+    },
+    "quantity": 19,
+    "initialQuantity": 19,
+    "prescribedUnit": "tablet",
+    "isArchived": false
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000003",
+    "clinicalName": "Calcium Carbonate",
+    "displayColorHex": "#6352AA",
+    "symbolInfo": {
+      "name": "circle.grid.2x2.fill"
+    },
+    "quantity": 36,
+    "initialQuantity": 36,
+    "prescribedUnit": "tablet",
+    "isArchived": false
+  }
+]
