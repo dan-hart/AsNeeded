@@ -23,6 +23,11 @@ struct LogDoseView: View {
 	private enum ScrollTarget {
 		case guidance
 	}
+	enum PerDoseWarning: Equatable {
+		case exceeded(maximum: Double, unit: ANUnitConcept)
+		case incompatibleUnit(ANUnitConcept)
+	}
+
 	@MainActor
 	final class Draft: ObservableObject {
 		@Published var amount: Double
@@ -123,6 +128,15 @@ struct LogDoseView: View {
 			return next
 		}
 
+		/// Compare the stored amount, not the friendly or measured text being displayed.
+		func perDoseWarning(for medication: ANMedicationConcept) -> PerDoseWarning? {
+			guard amount.isFinite, amount > 0,
+				let maximum = medication.maximumDoseAmount, maximum.isFinite, maximum > 0,
+				let savedUnit = medication.prescribedUnit else { return nil }
+			guard selectedUnit == savedUnit else { return .incompatibleUnit(savedUnit) }
+			return SavedDoseLimits.quantityFits(amount, maximum: maximum) ? nil : .exceeded(maximum: maximum, unit: savedUnit)
+		}
+
 		func previewText(at now: Date, calendar: Calendar = .current, locale: Locale = .current,
 			displayUnit: ANUnitConcept? = nil, showsConversion: Bool = false, exactDraft: Bool = false) -> String? {
 			guard amount.isFinite, amount > 0 else { return nil }
@@ -201,6 +215,7 @@ struct LogDoseView: View {
 	@StateObject private var draft: Draft
 	@State private var amountInput: (text: String, demoModeEnabled: Bool)?
 	@FocusState private var amountIsFocused: Bool
+	@AccessibilityFocusState private var warningsHeadingIsFocused: Bool
     let medication: ANMedicationConcept
     let source: String
     var onLog: (ANDoseConcept, ANEventConcept, UUID, Bool) async -> Bool
@@ -257,8 +272,6 @@ struct LogDoseView: View {
     private let sectionShadowRadius: CGFloat = 8
     private let sectionShadowY: CGFloat = 2
 	@ScaledMetric private var quickTimeOptionMinWidth: CGFloat = 100
-    private let guidanceBadgePaddingH: CGFloat = 10
-    private let guidanceBadgePaddingV: CGFloat = 6
     @ScaledMetric private var scaleButtonMinWidth: CGFloat = 36
 
 	static let quickTimeSelections: [(label: String, secondsAgo: TimeInterval)] = [
@@ -345,7 +358,8 @@ struct LogDoseView: View {
             proposedDose: proposedDose,
             at: doseDate,
             events: dataStore.events,
-            profile: safetyProfile
+            profile: safetyProfile,
+            useLogDoseWarningCopy: true
         )
     }
 
@@ -445,17 +459,6 @@ struct LogDoseView: View {
         value == 0 ? nil : value
     }
 
-    private func tintColor(for severity: MedicationDoseGuidanceService.Severity) -> Color {
-        switch severity {
-        case .clear:
-            return .guidanceGreen(for: colorScheme)
-        case .caution:
-            return .orange
-        case .warning:
-            return .red
-        }
-    }
-
 	private func dailyGuidanceText(maximum: Double) -> String {
 		let total = assessment.projectedDailyTotal
 		if let unit = medication.prescribedUnit, let conversion = presentedConversion, let mode = draft.displayMode,
@@ -477,21 +480,6 @@ struct LogDoseView: View {
 		let limitUnit = presentedConversion.flatMap { _ in medication.prescribedUnit } ?? displayedUnit
 		return String(localized: "Daily total would be \(total.formattedAmount) out of \(limitUnit.localizedCompactAmount(for: maximum)).")
 	}
-
-    private var guidanceAccessibilityLabel: String {
-        var parts = [assessment.headline, assessment.detail]
-
-        if let nextEligibleDate = assessment.nextEligibleDate, nextEligibleDate > doseDate {
-            parts.append(String(localized: "Next saved interval opens \(nextEligibleDate.formatted(date: .omitted, time: .shortened))."))
-        }
-
-        if let maxDailyAmount = assessment.maxDailyAmount {
-            parts.append(dailyGuidanceText(maximum: maxDailyAmount))
-        }
-
-        parts.append(contentsOf: assessment.reasons)
-        return parts.joined(separator: " ")
-    }
 
     // MARK: - View Components
 
@@ -523,6 +511,77 @@ struct LogDoseView: View {
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
+	}
+
+	private var perDoseWarning: PerDoseWarning? {
+		guard !demoMode.isEnabled else { return nil }
+		let latestMedication = dataStore.medications.first { $0.id == medication.id } ?? medication
+		return draft.perDoseWarning(for: latestMedication)
+	}
+
+	struct WarningNotice: Equatable {
+		let title: String
+		let detail: String?
+	}
+
+	struct WarningPresentation: Equatable {
+		let notices: [WarningNotice]
+		var inline: WarningNotice? { notices.first }
+		var review: [WarningNotice] { notices.count > 1 ? notices : [] }
+	}
+
+	static func warningPresentation(
+		perDoseWarning: PerDoseWarning?,
+		guidanceReasons: [String],
+		isBackdated: Bool,
+		isDemoMode: Bool,
+		locale: Locale
+	) -> WarningPresentation {
+		guard !isDemoMode else { return WarningPresentation(notices: []) }
+		var notices = isBackdated ? [] : guidanceReasons.map { WarningNotice(title: $0, detail: nil) }
+		switch perDoseWarning {
+		case let .exceeded(maximum, unit):
+			// Like the editable dose preview, the threshold must not round up or down.
+			let amount = unit.localizedCompactAmount(for: maximum, locale: locale, exactDraft: true)
+			notices.insert(WarningNotice(
+				title: String(localized: "Check the dose amount"),
+				detail: String(localized: "Logging this amount would exceed your per-dose limit of \(amount).")
+			), at: 0)
+		case let .incompatibleUnit(unit):
+			notices.append(WarningNotice(
+				title: String(localized: "Per-dose limit could not be checked"),
+				detail: String(localized: "Your saved limit uses \(unit.localizedDisplayName).")
+			))
+		case nil:
+			break
+		}
+		return WarningPresentation(notices: notices)
+	}
+
+	private var warningAccent: Color {
+		colorScheme == .dark ? .yellow : Color(red: 0.43, green: 0.30, blue: 0.02)
+	}
+
+	private func warningRow(_ warning: WarningNotice) -> some View {
+		HStack(alignment: .top, spacing: mediumSpacing) {
+			Image(systemSymbol: .exclamationmarkTriangleFill)
+				.foregroundStyle(warningAccent)
+				.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: smallSpacing) {
+				Text(warning.title)
+					.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+				if let detail = warning.detail {
+					Text(detail)
+						.font(.customFont(fontFamily, style: .footnote))
+				}
+			}
+			.fixedSize(horizontal: false, vertical: true)
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.padding(standardPadding)
+		.background(Color.yellow.opacity(colorScheme == .dark ? 0.20 : 0.24),
+			in: RoundedRectangle(cornerRadius: amountCornerRadius))
+		.accessibilityElement(children: .combine)
 	}
 
 	private var displayedUnit: ANUnitConcept { demoMode.displayUnit(draft.selectedUnit) }
@@ -639,7 +698,7 @@ struct LogDoseView: View {
 			in: RoundedRectangle(cornerRadius: 14))
 	}
 
-    private var doseSection: some View {
+    private func doseSection(warnings: WarningPresentation, proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: sectionSpacing) {
             Label("Dose Amount", systemSymbol: .pills)
                 .font(.customFont(fontFamily, style: .headline))
@@ -681,6 +740,17 @@ struct LogDoseView: View {
 					amountStepButton(symbol: .plus, label: "Increase dose amount", direction: .increase)
 				}
 				.accessibilityElement(children: .contain)
+
+				if let warning = warnings.inline {
+					VStack(alignment: .leading, spacing: smallSpacing) {
+						warningRow(warning)
+						if !warnings.review.isEmpty {
+							reviewGuidanceButton(count: warnings.review.count, proxy: proxy)
+						}
+					}
+				} else if demoMode.isEnabled && showsGuidanceWarning {
+					demoGuidanceWarning
+				}
 
 				doseStepControls
 
@@ -841,124 +911,72 @@ struct LogDoseView: View {
 			: AnyLayout(HStackLayout())
 	}
 
-    private var guidanceSection: some View {
-        let tint = tintColor(for: assessment.severity)
+	private func guidanceSection(warnings: WarningPresentation, assessment: MedicationDoseGuidanceService.Assessment,
+		hasPerDoseIssue: Bool) -> some View {
+		VStack(alignment: .leading, spacing: sectionSpacing) {
+			if !warnings.review.isEmpty {
+				Label("All dose warnings", systemSymbol: .exclamationmarkTriangleFill)
+					.font(.customFont(fontFamily, style: .headline))
+					.accessibilityAddTraits(.isHeader)
+					.accessibilityFocused($warningsHeadingIsFocused)
+				ForEach(Array(warnings.review.enumerated()), id: \.offset) { entry in
+					warningRow(entry.element)
+				}
+			} else {
+				Label("Dose Check", systemSymbol: .crossCaseFill)
+					.font(.customFont(fontFamily, style: .headline))
+					.accessibilityAddTraits(.isHeader)
+				if warnings.inline == nil && assessment.severity == .clear {
+					Text(assessment.headline)
+						.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+					Text(assessment.detail)
+						.font(.customFont(fontFamily, style: .footnote))
+						.foregroundStyle(.secondary)
+				}
+			}
+			// Waiting cannot resolve an individual amount or a unit mismatch.
+			if !hasPerDoseIssue, !isBackdated, let nextEligibleDate = assessment.nextEligibleDate, nextEligibleDate > doseDate {
+				Label("Next time within saved limits: \(nextEligibleDate.formatted(date: .abbreviated, time: .shortened)).",
+					systemSymbol: .clockBadgeExclamationmark)
+					.font(.customFont(fontFamily, style: .footnote))
+					.foregroundStyle(.secondary)
+			}
+			if !isBackdated, let maximum = assessment.maxDailyAmount {
+				Label(dailyGuidanceText(maximum: maximum), systemSymbol: .chartBarFill)
+					.font(.customFont(fontFamily, style: .footnote))
+					.foregroundStyle(.secondary)
+			}
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.fixedSize(horizontal: false, vertical: true)
+		.padding(sectionPadding)
+		.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: sectionCornerRadius))
+		.padding(.horizontal)
+	}
 
-        return VStack(alignment: .leading, spacing: sectionSpacing) {
-            sectionHeaderLayout {
-                Label("Dose Check", systemSymbol: .crossCaseFill)
-                    .font(.customFont(fontFamily, style: .headline))
-                    .foregroundStyle(.primary)
-
-				if !dynamicTypeSize.isAccessibilitySize { Spacer() }
-
-                Text(assessment.severity == .clear ? String(localized: "Saved Guidance") : String(localized: "Review"))
-                    .font(.customFont(fontFamily, style: .caption, weight: .medium))
-                    .foregroundStyle(tint)
-                    .padding(.horizontal, guidanceBadgePaddingH)
-                    .padding(.vertical, guidanceBadgePaddingV)
-                    .background(
-                        Capsule()
-                            .fill(tint.opacity(0.12))
-                    )
-            }
-
-            VStack(alignment: .leading, spacing: mediumSpacing) {
-                Text(assessment.headline)
-                    .font(.customFont(fontFamily, style: .title3, weight: .semibold))
-                    .foregroundStyle(.primary)
-
-                Text(assessment.detail)
-                    .font(.customFont(fontFamily, style: .subheadline))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if let nextEligibleDate = assessment.nextEligibleDate, nextEligibleDate > doseDate {
-                HStack(alignment: .top, spacing: mediumSpacing) {
-                    Image(systemSymbol: .clockBadgeExclamationmark)
-                        .foregroundStyle(tint)
-                        .padding(.top, smallSpacing)
-
-                    Text("Next saved interval opens \(nextEligibleDate.formatted(date: .omitted, time: .shortened)).")
-                        .font(.customFont(fontFamily, style: .caption))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            if let maxDailyAmount = assessment.maxDailyAmount {
-                HStack(alignment: .top, spacing: mediumSpacing) {
-                    Image(systemSymbol: .chartBarFill)
-                        .foregroundStyle(tint)
-                        .padding(.top, smallSpacing)
-
-                    Text(dailyGuidanceText(maximum: maxDailyAmount))
-                        .font(.customFont(fontFamily, style: .caption))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            if !assessment.reasons.isEmpty {
-                VStack(alignment: .leading, spacing: smallSpacing) {
-                    ForEach(assessment.reasons, id: \.self) { guidanceReason in
-                        HStack(alignment: .top, spacing: smallSpacing) {
-                            Image(systemSymbol: .circleFill)
-                                .font(.customFont(fontFamily, style: .caption2))
-                                .foregroundStyle(tint)
-                                .padding(.top, smallSpacing)
-
-                            Text(guidanceReason)
-                                .font(.customFont(fontFamily, style: .caption))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(sectionPadding)
-        .background(
-            RoundedRectangle(cornerRadius: sectionCornerRadius, style: .continuous)
-                .fill(tint.opacity(colorScheme == .dark ? 0.14 : 0.08))
-                .overlay(
-                    RoundedRectangle(cornerRadius: sectionCornerRadius, style: .continuous)
-                        .strokeBorder(tint.opacity(0.14), lineWidth: borderWidth)
-                )
-        )
-        .padding(.horizontal)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(guidanceAccessibilityLabel)
-    }
-
-	private func reviewGuidanceButton(proxy: ScrollViewProxy) -> some View {
+	private func reviewGuidanceButton(count: Int, proxy: ScrollViewProxy) -> some View {
 		Button {
 			amountIsFocused = false
 			UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 			withAnimation(reduceMotion ? nil : .easeInOut) {
 				proxy.scrollTo(ScrollTarget.guidance, anchor: .top)
 			}
+			warningsHeadingIsFocused = true
 		} label: {
-			HStack(spacing: 12) {
-				Image(systemSymbol: .exclamationmarkTriangleFill)
-					.accessibilityHidden(true)
-				Text("Review before logging")
-					.font(.customFont(fontFamily, style: .headline, weight: .semibold))
+			HStack(spacing: mediumSpacing) {
+				Text("View all \(count) warnings")
+					.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
 					.noTruncate()
-				Spacer(minLength: 0)
 				Image(systemSymbol: .arrowDown)
 					.accessibilityHidden(true)
 			}
-			.font(.customFont(fontFamily, style: .body))
-			.foregroundStyle(.black)
-			.padding(16)
-			.frame(maxWidth: .infinity, minHeight: 44)
-			.background(.yellow, in: RoundedRectangle(cornerRadius: 12))
+			.foregroundStyle(warningAccent)
+			.padding(.horizontal, standardPadding)
+			.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+			.contentShape(Rectangle())
 		}
 		.buttonStyle(.plain)
-		.padding(.horizontal)
-		.accessibilityHint("Scroll to the dose check warning")
+		.accessibilityHint("Jumps to the full list at the bottom of Log Dose")
 	}
 
 	private var demoGuidanceWarning: some View {
@@ -1105,33 +1123,22 @@ struct LogDoseView: View {
 		.disabled(!draft.amount.isFinite || draft.amount <= 0 || draft.isLogging)
 		.opacity(draft.amount <= 0 || draft.isLogging ? 0.6 : 1.0)
 		.accessibilityLabel(draft.isLogging ? String(localized: "Logging dose") : String(localized: "Log dose"))
-		.accessibilityHint(showsGuidanceWarning && !demoMode.isEnabled ? String(localized: "Saves this dose entry with the shown guidance warning") : String(localized: "Saves this dose entry"))
+		.accessibilityHint((showsGuidanceWarning && !demoMode.isEnabled || perDoseWarning != nil) ? String(localized: "Saves this dose entry with the shown guidance warning") : String(localized: "Saves this dose entry"))
 	}
 
     var body: some View {
+		let doseAssessment = assessment
+		let perDoseIssue = perDoseWarning
+		let warnings = Self.warningPresentation(perDoseWarning: perDoseIssue, guidanceReasons: doseAssessment.reasons,
+			isBackdated: isBackdated, isDemoMode: demoMode.isEnabled, locale: locale)
         NavigationStack {
             VStack(spacing: 0) {
 				ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: contentSpacing) {
-						if showsGuidanceWarning {
-							if demoMode.isEnabled {
-								demoGuidanceWarning
-							} else {
-								reviewGuidanceButton(proxy: proxy)
-							}
-						}
-                        doseSection
+						doseSection(warnings: warnings, proxy: proxy)
 
                         dateTimeSection
-
-						if !demoMode.isEnabled && !isBackdated && (assessment.severity != .clear ||
-							medication.minimumHoursBetweenDoses != nil ||
-							safetyProfile.minimumHoursBetweenDoses != nil ||
-							assessment.maxDailyAmount != nil) {
-							guidanceSection
-								.id(ScrollTarget.guidance)
-						}
 
 						if reflectionsEnabled {
 							if demoMode.isEnabled {
@@ -1148,6 +1155,13 @@ struct LogDoseView: View {
 						}
 
                         noteSection
+
+						if !demoMode.isEnabled && (!warnings.review.isEmpty || (!isBackdated &&
+							(medication.minimumHoursBetweenDoses != nil || safetyProfile.minimumHoursBetweenDoses != nil ||
+								doseAssessment.maxDailyAmount != nil))) {
+							guidanceSection(warnings: warnings, assessment: doseAssessment, hasPerDoseIssue: perDoseIssue != nil)
+								.id(ScrollTarget.guidance)
+						}
                     }
 					.padding(.top, topPadding)
                     .padding(.bottom, bottomPadding)
@@ -1209,6 +1223,9 @@ struct LogDoseView: View {
 						stepPreferences.setOverride(value, for: medication.id)
 					}
 				}
+			}
+			.onChange(of: warnings.inline?.title) { _, title in
+				if let title { AccessibilityNotification.Announcement(title).post() }
 			}
 			.onChange(of: demoMode.isEnabled) { _, isEnabled in
 				amountInput = nil

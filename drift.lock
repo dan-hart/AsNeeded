@@ -78,7 +78,7 @@ sig = "ec0dd90050d5f377"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/LogDoseView.swift"
-sig = "3b38847bd1d42e40"
+sig = "7563784bd42c68b7"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -243,7 +243,7 @@ sig = "961aca0f28cdacb0"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/MedicationDoseGuidanceService.swift"
-sig = "629396fdf1c1daab"
+sig = "897dc578577b5c39"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -573,7 +573,7 @@ sig = "59bd7729447ab9cd"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/LogDoseSessionTests.swift"
-sig = "c20b9cfc4eea0c87"
+sig = "a826585341cb9c6e"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -588,7 +588,7 @@ sig = "70acab71d9643a57"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/MedicationDoseGuidanceServiceTests.swift"
-sig = "a1fe9a717b620781"
+sig = "18d2266c53d08856"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"

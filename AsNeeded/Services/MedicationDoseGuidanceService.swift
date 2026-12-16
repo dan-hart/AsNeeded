@@ -170,7 +170,8 @@ struct MedicationDoseGuidanceService {
 		proposedDose: ANDoseConcept?,
 		at date: Date = .now,
 		events: [ANEventConcept],
-		profile: MedicationSafetyProfile = .empty
+		profile: MedicationSafetyProfile = .empty,
+		useLogDoseWarningCopy: Bool = false
 	) -> Assessment {
 		let filteredEvents = filteredDoseEvents(for: medication, events: events, through: date)
 		let lastDoseDate = filteredEvents.last?.date
@@ -215,7 +216,9 @@ struct MedicationDoseGuidanceService {
 
 		let minimumHours = limits.minimumHours
 		if let minimumHours, let lastDoseDate, date.timeIntervalSince(lastDoseDate) < minimumHours * 3600 {
-			reasons.append(String(localized: "This is earlier than your saved minimum interval."))
+			reasons.append(useLogDoseWarningCopy
+				? String(localized: "It’s too soon to log another dose based on the time you set between doses.")
+				: String(localized: "This is earlier than your saved minimum interval."))
 			severity = .warning
 		} else if let cautionHoursBetweenDoses = profile.normalizedCautionHoursBetweenDoses,
 		          let lastDoseDate,
@@ -227,7 +230,9 @@ struct MedicationDoseGuidanceService {
 
 		if let maxDailyAmount = maximum {
 			if !SavedDoseLimits.quantityFits(projectedDailyTotal, maximum: maxDailyAmount) {
-				reasons.append(String(localized: "This would exceed your saved daily limit."))
+				reasons.append(useLogDoseWarningCopy
+					? String(localized: "Adding this dose would put you over your limit for the past 24 hours.")
+					: String(localized: "This would exceed your saved daily limit."))
 				severity = .warning
 			} else if projectedDailyTotal >= maxDailyAmount * 0.8 {
 				reasons.append(String(localized: "This would bring you close to your saved daily limit."))

@@ -110,6 +110,40 @@ struct MedicationDoseGuidanceServiceTests {
 		#expect(assessment.reasons.contains { $0.contains("minimum interval") })
 	}
 
+	@Test("Log Dose uses forward-looking copy across midnight and respects exact rolling boundaries")
+	func logDoseCopyAndBoundaries() {
+		let formatter = ISO8601DateFormatter()
+		guard let now = formatter.date(from: "2026-12-11T01:00:00Z") else {
+			Issue.record("Could not create the fixed evaluation date.")
+			return
+		}
+		let medication = ANMedicationConcept(clinicalName: "Example", prescribedUnit: .tablet,
+			prescribedDoseAmount: 2, minimumHoursBetweenDoses: 4, maximumDailyDoseAmount: 3)
+		let proposed = ANDoseConcept(amount: 2, unit: .tablet)
+		let beforeMidnight = ANEventConcept(eventType: .doseTaken, medication: medication,
+			dose: .init(amount: 2, unit: .tablet), date: now.addingTimeInterval(-2 * 3_600))
+		let exactly24Hours = ANEventConcept(eventType: .doseTaken, medication: medication,
+			dose: .init(amount: 2, unit: .tablet), date: now.addingTimeInterval(-24 * 3_600))
+		let service = MedicationDoseGuidanceService()
+		let active = service.assessment(for: medication, proposedDose: proposed, at: now,
+			events: [beforeMidnight, exactly24Hours], useLogDoseWarningCopy: true)
+		#expect(active.reasons == [
+			"It’s too soon to log another dose based on the time you set between doses.",
+			"Adding this dose would put you over your limit for the past 24 hours."
+		])
+		#expect(active.projectedDailyTotal == 4)
+		let expired = service.assessment(for: medication, proposedDose: proposed, at: now,
+			events: [exactly24Hours], useLogDoseWarningCopy: true)
+		#expect(expired.reasons.isEmpty)
+		#expect(expired.projectedDailyTotal == 2)
+		let otherSurface = service.assessment(for: medication, proposedDose: proposed, at: now,
+			events: [beforeMidnight])
+		#expect(otherSurface.reasons == [
+			"This is earlier than your saved minimum interval.",
+			"This would exceed your saved daily limit."
+		])
+	}
+
 	@Test("Assessment marks duplicate candidates within duplicate window")
 	func assessmentMarksDuplicateCandidates() {
 		let medication = medication()

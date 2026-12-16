@@ -5,6 +5,82 @@ import Testing
 
 @MainActor
 struct LogDoseSessionTests {
+	@Test("The per-dose warning tracks quantity and clears at the saved boundary")
+	func livePerDoseWarning() {
+		var medication = ANMedicationConcept(clinicalName: "Example", prescribedUnit: .milligram,
+			prescribedDoseAmount: 0.2, maximumDoseAmount: 0.3)
+		let draft = LogDoseView.Draft(medication: medication)
+		#expect(draft.perDoseWarning(for: medication) == nil)
+
+		draft.amount = 0.2 + 0.1
+		#expect(draft.perDoseWarning(for: medication) == nil)
+		draft.amount = 0.301
+		#expect(draft.perDoseWarning(for: medication) == .exceeded(maximum: 0.3, unit: .milligram))
+		draft.selectDate(Date(timeIntervalSince1970: 1_000))
+		#expect(draft.perDoseWarning(for: medication) == .exceeded(maximum: 0.3, unit: .milligram))
+
+		draft.selectedUnit = .tablet
+		#expect(draft.perDoseWarning(for: medication) == .incompatibleUnit(.milligram))
+		draft.amount = 0
+		#expect(draft.perDoseWarning(for: medication) == nil)
+		draft.amount = .infinity
+		#expect(draft.perDoseWarning(for: medication) == nil)
+
+		draft.amount = 1
+		draft.selectedUnit = .milligram
+		medication.maximumDoseAmount = nil
+		#expect(draft.perDoseWarning(for: medication) == nil)
+	}
+
+	@Test("Friendly and measured entry compare the same physical amount against the limit")
+	func convertedPerDoseWarning() throws {
+		let conversion = try #require(ANFriendlyDoseConversion(
+			friendlyUnit: .pill, measuredAmount: 500, measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let medication = ANMedicationConcept(clinicalName: "Example", prescribedUnit: .tablet,
+			prescribedDoseAmount: 1, maximumDoseAmount: 1, friendlyDoseConversion: conversion)
+		let draft = LogDoseView.Draft(medication: medication)
+		for (entered, mode): (Double, DoseDisplayMode) in [(1, .friendly), (500, .measured)] {
+			draft.displayMode = mode
+			let dose = try #require(FriendlyDoseConversionService.dose(entered, mode: mode,
+				using: conversion, storedUnit: draft.selectedUnit))
+			draft.amount = dose.amount
+			#expect(draft.perDoseWarning(for: medication) == nil)
+		}
+		let larger = try #require(FriendlyDoseConversionService.dose(750, mode: .measured,
+			using: conversion, storedUnit: draft.selectedUnit))
+		draft.amount = larger.amount
+		#expect(draft.perDoseWarning(for: medication) == .exceeded(maximum: 1, unit: .tablet))
+	}
+
+	@Test("Log Dose keeps one inline warning and shows the complete list only when needed")
+	func warningPresentation() {
+		let locale = Locale(identifier: "en_US")
+		let interval = "It’s too soon to log another dose based on the time you set between doses."
+		let window = "Adding this dose would put you over your limit for the past 24 hours."
+		let over: LogDoseView.PerDoseWarning = .exceeded(maximum: 2, unit: .tablet)
+		let none = LogDoseView.warningPresentation(perDoseWarning: nil, guidanceReasons: [],
+			isBackdated: false, isDemoMode: false, locale: locale)
+		#expect(none.inline == nil)
+		#expect(none.review.isEmpty)
+		let one = LogDoseView.warningPresentation(perDoseWarning: nil, guidanceReasons: [window],
+			isBackdated: false, isDemoMode: false, locale: locale)
+		#expect(one.inline?.title == window)
+		#expect(one.review.isEmpty)
+		let multiple = LogDoseView.warningPresentation(perDoseWarning: over, guidanceReasons: [interval, window],
+			isBackdated: false, isDemoMode: false, locale: locale)
+		#expect(multiple.inline?.title == "Check the dose amount")
+		#expect(multiple.inline?.detail == "Logging this amount would exceed your per-dose limit of 2 tablets.")
+		#expect(multiple.review.map(\.title) == ["Check the dose amount", interval, window])
+		let past = LogDoseView.warningPresentation(perDoseWarning: over, guidanceReasons: [interval, window],
+			isBackdated: true, isDemoMode: false, locale: locale)
+		#expect(past.inline == multiple.inline)
+		#expect(past.review.isEmpty)
+		let demo = LogDoseView.warningPresentation(perDoseWarning: over, guidanceReasons: [interval, window],
+			isBackdated: false, isDemoMode: true, locale: locale)
+		#expect(demo.inline == nil)
+		#expect(demo.review.isEmpty)
+	}
+
 	@Test("Dose preview follows amount, unit, and selected time")
 	func dosePreview() {
 		let locale = Locale(identifier: "en_US")
@@ -187,6 +263,27 @@ struct LogDoseSessionTests {
 		#expect(converted.steppedAmount(in: .increase, increment: 0.25, usesFriendlyUnit: true) == 625)
 		converted.displayMode = .measured
 		#expect(converted.steppedAmount(in: .decrease, increment: 0.25, usesFriendlyUnit: true) == 375)
+	}
+
+	@Test("A custom quarter step checks the exact amount against the exact saved per-dose maximum")
+	func preciseStepWarnsAbovePerDoseLimit() throws {
+		var medication = ANMedicationConcept(
+			clinicalName: "Synthetic Example", prescribedUnit: .tablet, prescribedDoseAmount: 1
+		)
+		medication.maximumDoseAmount = 1.1
+		let draft = LogDoseView.Draft(medication: medication)
+		#expect(draft.perDoseWarning(for: medication) == nil)
+		draft.amount = try #require(draft.steppedAmount(in: .increase, increment: 0.25, usesFriendlyUnit: false))
+		#expect(draft.amount == 1.25)
+		#expect(draft.perDoseWarning(for: medication) == .exceeded(maximum: 1.1, unit: .tablet))
+
+		medication.maximumDoseAmount = 1.25
+		#expect(draft.perDoseWarning(for: medication) == nil)
+		draft.amount = 1.3
+		let warning = LogDoseView.warningPresentation(perDoseWarning: draft.perDoseWarning(for: medication),
+			guidanceReasons: [], isBackdated: false, isDemoMode: false, locale: Locale(identifier: "en_US"))
+		#expect(warning.inline?.detail?.contains("1.25") == true)
+		#expect(warning.review.isEmpty)
 	}
 
 	@Test("A fine step keeps its exact active dose preview without changing normal rounding")
