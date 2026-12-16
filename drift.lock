@@ -3,7 +3,7 @@ version = 1
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded.xcodeproj/project.pbxproj"
-sig = "339fc2371665d84f"
+sig = "a735f8ece03a5000"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
