@@ -24,7 +24,7 @@ IDENTITIES = {"AsNeeded": "English product brand", "As Needed": "English product
 	"RxNorm": "Medical terminology database proper noun", "MedlinePlus (NIH)": "Public-health service proper noun",
 	"Atkinson Hyperlegible": "Font family proper noun", "OpenDyslexic": "Font family proper noun",
 	"mg": "International mass abbreviation", "g": "International mass abbreviation",
-	"mcg": "International mass abbreviation", "mL": "International volume abbreviation", "L": "International volume abbreviation"}
+	"mcg": "International mass abbreviation", "µg": "International SI microgram symbol", "mL": "International volume abbreviation", "L": "International volume abbreviation"}
 IDENTITIES.update({name: "Reviewed exact public proper noun or technical identifier" for name in [
 	"CDC", "FDA", "WHO", "NIH", "Christine Wang", "Kevin Wang", "MedlinePlus", "Mayo Clinic",
 	"Apple", "App Store", "TestFlight", "RevenueCat", "SwiftUI", "ANModelKit", "Boutique",
