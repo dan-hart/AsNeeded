@@ -13,7 +13,7 @@ sig = "c8b3a384fc1a066d"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/AsNeededApp.swift"
-sig = "b16b4274db97a3b6"
+sig = "d2d0cc51a17b58ea"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -123,7 +123,7 @@ sig = "1af4a96e81d572af"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/ViewModels/MedicationListViewModel.swift"
-sig = "29eadcad2eef8a52"
+sig = "437a2f35ea654d19"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -154,6 +154,11 @@ sig = "0582ab165bc24638"
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Settings/DataPrivacyView.swift"
 sig = "12ca93210be6831d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Settings/FeedbackView.swift"
+sig = "9b6a209466cb2b91"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -199,6 +204,11 @@ sig = "404db40e25fb986e"
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/AppDelegate.swift"
 sig = "63e3817e36f2cd9e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/AppReviewManager.swift"
+sig = "79d93ea67c0ad23c"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -308,7 +318,7 @@ sig = "e6896347f445de54"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/Persistence/DataStore.swift"
-sig = "0c512b912cf9b853"
+sig = "c6dc6be19eb48e36"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -414,6 +424,11 @@ sig = "d70150cbe2654f4d"
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/QuickLogToastView.swift"
 sig = "2179d6c79b2610a7"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/AppReviewManagerTests.swift"
+sig = "3a406e7a8bce701c"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"

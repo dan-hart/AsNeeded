@@ -165,7 +165,7 @@ struct FeedbackView: View {
                 color: .accent,
                 action: {
                     Task {
-                        await AppReviewManager.shared.requestReviewWithAlert()
+                        await AppReviewManager.shared.requestManualReview()
                     }
                 }
             )

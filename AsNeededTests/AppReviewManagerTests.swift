@@ -218,12 +218,110 @@ struct AppReviewManagerTests {
 		#expect(manager.getEngagementStats().events == 1)
 	}
 
-	@Test("Opted-out automatic requests do not record or present a review")
-	func optedOutAutomaticRequest() async {
-		let manager = createTestManager()
-		manager.hasOptedOutOfReviews = true
-		await manager.requestReviewWithAlert()
+	private func eligibleManager(now: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> AppReviewManager {
+		preferences.defaults.set(2, forKey: UserDefaultsKeys.appLaunchCount)
+		preferences.defaults.set(1, forKey: UserDefaultsKeys.medicationEventsCount)
+		let manager = AppReviewManager(defaults: preferences.defaults, now: { now })
+		manager.recordAppLaunch()
+		manager.recordMedicationEvent()
+		return manager
+	}
+
+	@Test("No automatic request before the receipt expires; expiry permits one idle request")
+	func expiryStartsDwell() async {
+		let manager = eligibleManager()
+		let id = UUID()
+		var requests = 0
+		var waits = 0
+		manager.noteDoseReceiptPresented(id)
+		await manager.requestAutomaticReviewAfterIdle(for: id, wait: { _ in waits += 1 }, isQuiet: { true }, request: { requests += 1 })
+		#expect(requests == 0 && waits == 0)
+		manager.noteDoseReceiptExpired(UUID())
+		#expect(manager.quietReceiptID == nil)
+		manager.noteDoseReceiptExpired(id)
+		await manager.requestAutomaticReviewAfterIdle(for: id, wait: { _ in waits += 1 }, isQuiet: { true }, request: { requests += 1 })
+		#expect(manager.quietReceiptID == nil)
+		manager.noteDoseReceiptExpired(id)
+		await manager.requestAutomaticReviewAfterIdle(for: id, wait: { _ in waits += 1 }, isQuiet: { true }, request: { requests += 1 })
+		#expect(requests == 1 && waits == 1)
+		#expect(manager.getEngagementStats().lastRequest != nil)
+	}
+
+	@Test("Manual dismissal, Undo and a new dose invalidate old receipt timers")
+	func receiptInterruption() async {
+		let manager = eligibleManager()
+		let dismissed = UUID(), undone = UUID(), older = UUID()
+		manager.noteDoseReceiptPresented(dismissed)
+		manager.noteDoseReceiptInterrupted(dismissed)
+		manager.noteDoseReceiptExpired(dismissed)
+		#expect(manager.quietReceiptID == nil)
+
+		manager.noteDoseReceiptPresented(undone)
+		manager.noteDoseActivity()
+		manager.noteDoseReceiptExpired(undone)
+		#expect(manager.quietReceiptID == nil)
+
+		manager.noteDoseReceiptPresented(older)
+		manager.noteDoseReceiptExpired(older)
+		let newer = UUID()
+		await manager.requestAutomaticReviewAfterIdle(for: older, wait: { _ in
+			manager.noteDoseActivity()
+			manager.noteDoseReceiptPresented(newer)
+			manager.noteDoseReceiptExpired(newer)
+		}, isQuiet: { true }, request: { Issue.record("A superseded dose must not request a review") })
+		#expect(manager.quietReceiptID == newer)
 		#expect(manager.getEngagementStats().lastRequest == nil)
 	}
 
+	@Test("Automatic rating rechecks quiet presentation and opt-out during the dwell")
+	func rechecksAfterIdle() async {
+		let manager = eligibleManager()
+		let id = UUID()
+		manager.noteDoseReceiptPresented(id)
+		manager.noteDoseReceiptExpired(id)
+		var quiet = true
+		await manager.requestAutomaticReviewAfterIdle(for: id, wait: { remainsQuiet in
+			#expect(remainsQuiet())
+			quiet = false
+			#expect(!remainsQuiet())
+		}, isQuiet: { quiet }, request: { Issue.record("The app is not quiet") })
+		#expect(manager.getEngagementStats().lastRequest == nil)
+
+		manager.hasOptedOutOfReviews = true
+		manager.noteDoseReceiptPresented(id)
+		manager.noteDoseReceiptExpired(id)
+		#expect(manager.quietReceiptID == nil)
+		manager.hasOptedOutOfReviews = false
+		manager.noteDoseReceiptPresented(id)
+		manager.noteDoseReceiptExpired(id)
+		await manager.requestAutomaticReviewAfterIdle(for: id, wait: { _ in manager.hasOptedOutOfReviews = true },
+			isQuiet: { true }, request: { Issue.record("The user opted out") })
+		#expect(manager.getEngagementStats().lastRequest == nil)
+	}
+
+	@Test("A cancelled dwell does not request; cooldown applies at the next receipt")
+	func cancelledDwellAndCooldown() async {
+		let time = Date(timeIntervalSince1970: 1_800_000_000)
+		let manager = eligibleManager(now: time)
+		let id = UUID()
+		manager.noteDoseReceiptPresented(id)
+		manager.noteDoseReceiptExpired(id)
+		await manager.requestAutomaticReviewAfterIdle(for: id, wait: { _ in throw CancellationError() },
+			isQuiet: { true }, request: { Issue.record("A cancelled dwell cannot prompt") })
+		#expect(manager.getEngagementStats().lastRequest == nil)
+
+		manager.noteDoseReceiptPresented(id)
+		manager.noteDoseReceiptExpired(id)
+		await manager.requestAutomaticReviewAfterIdle(for: id, wait: { _ in }, isQuiet: { true }, request: {})
+		#expect(manager.getEngagementStats().lastRequest == time)
+		manager.noteDoseReceiptPresented(UUID())
+		manager.noteDoseReceiptExpired(id)
+		#expect(manager.quietReceiptID == nil)
+
+		let later = AppReviewManager(defaults: preferences.defaults, now: { time.addingTimeInterval(120 * 86_400) })
+		later.recordAppLaunch()
+		later.noteDoseReceiptPresented(id)
+		later.noteDoseReceiptExpired(id)
+		#expect(later.quietReceiptID == id)
+	}
 }

@@ -338,6 +338,7 @@ final class MedicationListViewModel: ObservableObject {
             return false
         }
 
+		if dataStore.allowsReviewTracking { AppReviewManager.shared.noteDoseActivity() }
 		undoingEventIDs.insert(undoEventID)
 		defer { undoingEventIDs.remove(undoEventID) }
 		if quickLogFeedback?.undoEventID == undoEventID {
@@ -363,6 +364,13 @@ final class MedicationListViewModel: ObservableObject {
     }
 
     func dismissQuickLogToast() {
+		if dataStore.allowsReviewTracking, let id = quickLogFeedback?.undoEventID {
+			AppReviewManager.shared.noteDoseReceiptInterrupted(id)
+		}
+		clearQuickLogToast()
+	}
+
+	private func clearQuickLogToast() {
 		confirmationDismissTask?.cancel()
 		confirmationDismissTask = nil
         quickLogFeedback = nil
@@ -385,7 +393,7 @@ final class MedicationListViewModel: ObservableObject {
 			at: now, isBackdated: isBackdated
 		)
 		showQuickLogToast(med: med, dose: dose, feedback: feedback,
-			sequence: sequence ?? allocateConfirmationSequence())
+			sequence: sequence ?? allocateConfirmationSequence(), canConsiderRating: !isBackdated)
 	}
 
     func statusSummary(for medication: ANMedicationConcept) -> MedicationStatusSummaryService.Summary {
@@ -405,7 +413,8 @@ final class MedicationListViewModel: ObservableObject {
         med: ANMedicationConcept,
         dose: ANDoseConcept,
         feedback: QuickLogFeedbackService.Feedback? = nil,
-		sequence: Int
+		sequence: Int,
+		canConsiderRating: Bool = false
     ) {
 		guard sequence > latestPresentedSequence else { return }
 		latestPresentedSequence = sequence
@@ -414,6 +423,9 @@ final class MedicationListViewModel: ObservableObject {
         quickLogDoseUnit = dose.unit
         quickLogAccentColor = med.displayColor
         quickLogFeedback = feedback
+		if dataStore.allowsReviewTracking, canConsiderRating, let id = feedback?.undoEventID {
+			AppReviewManager.shared.noteDoseReceiptPresented(id)
+		}
 
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
             showQuickLogToast = true
@@ -430,7 +442,11 @@ final class MedicationListViewModel: ObservableObject {
 			catch { return }
 			guard !Task.isCancelled, let self,
 				self.latestPresentedSequence == sequence else { return }
-			self.dismissQuickLogToast()
+			let receiptID = self.quickLogFeedback?.undoEventID
+			self.clearQuickLogToast()
+			if self.dataStore.allowsReviewTracking, let receiptID {
+				AppReviewManager.shared.noteDoseReceiptExpired(receiptID)
+			}
 		}
 	}
 

@@ -12,6 +12,7 @@ public final class DataStore {
     public static let shared = DataStore()
     private let logger = DHLogger.data
 	private let isTestStore: Bool
+	var allowsReviewTracking: Bool { !isTestStore }
 	private let storageDirectory: URL
 	private let defaults: UserDefaults
 	private let navigationManager: NavigationManager
@@ -250,7 +251,10 @@ public final class DataStore {
 
 	private func persistDose(shouldRecordForReview: Bool, watchEventID: UUID? = nil,
 		makeEvent: (MedicationPersistenceSnapshot) throws -> ANEventConcept) async throws -> ANEventConcept? {
-		if !isTestStore { try await MedicationDoseLimitMigration().migrate(dataStore: self) }
+		if !isTestStore {
+			AppReviewManager.shared.noteDoseActivity()
+			try await MedicationDoseLimitMigration().migrate(dataStore: self)
+		}
 		var insertedNewDose = false
 		var savedEvent: ANEventConcept?
 		var updatedWatchReceipts: [String]?
@@ -438,6 +442,7 @@ public final class DataStore {
     // MARK: - Events
 
     public func addEvent(_ event: ANEventConcept, shouldRecordForReview: Bool = true) async throws {
+		if !isTestStore && event.eventType == .doseTaken { AppReviewManager.shared.noteDoseActivity() }
         let eventCountBefore = events.count
         logger.logEventOperation("Adding", eventType: event.eventType.rawValue, medicationId: event.medication?.id)
         logger.info("Adding event details: eventCountBefore=\(eventCountBefore), shouldRecordForReview=\(shouldRecordForReview)")
