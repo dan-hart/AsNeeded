@@ -247,6 +247,29 @@ struct AppReviewManagerTests {
 		#expect(manager.getEngagementStats().lastRequest != nil)
 	}
 
+	@Test("The default idle dwell requests after two seconds, not while Undo is visible")
+	func defaultIdleDwell() async throws {
+		let manager = eligibleManager()
+		let receipt = UUID()
+		manager.noteDoseReceiptPresented(receipt)
+		await manager.requestAutomaticReviewAfterIdle(for: receipt, isQuiet: { true },
+			request: { Issue.record("A still-visible receipt cannot prompt") })
+		manager.noteDoseReceiptExpired(receipt)
+		let started = ContinuousClock.now
+		var requestedAfter: Duration?
+		let task = Task {
+			await manager.requestAutomaticReviewAfterIdle(for: receipt, isQuiet: { true },
+				request: { requestedAfter = started.duration(to: .now) })
+		}
+		defer { task.cancel() }
+		while requestedAfter == nil, started.duration(to: .now) < .seconds(6) {
+			try await Task.sleep(for: .milliseconds(100))
+		}
+		let elapsed = try #require(requestedAfter)
+		#expect(elapsed >= .seconds(2))
+		#expect(elapsed < .seconds(6))
+	}
+
 	@Test("Manual dismissal, Undo and a new dose invalidate old receipt timers")
 	func receiptInterruption() async {
 		let manager = eligibleManager()

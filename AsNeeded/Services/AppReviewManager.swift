@@ -84,10 +84,10 @@ final class AppReviewManager: ObservableObject {
 	func requestAutomaticReviewAfterIdle(
 		for id: UUID,
 		wait: @MainActor (_ remainsQuiet: @MainActor () -> Bool) async throws -> Void = { remainsQuiet in
-			// Give SwiftUI's spring dismissal time to settle, then require the
-			// entire remaining dwell to stay free of other presentations.
+			// The two-second wait includes time for the receipt animation to settle.
+			// Keep checking that no other presentation starts during the remaining dwell.
+			let end = ContinuousClock.now + .seconds(2)
 			try await Task.sleep(for: .milliseconds(750))
-			let end = ContinuousClock.now + .milliseconds(19_250)
 			while ContinuousClock.now < end {
 				guard remainsQuiet() else { throw CancellationError() }
 				try await Task.sleep(for: .milliseconds(250))

@@ -208,7 +208,7 @@ sig = "63e3817e36f2cd9e"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/AppReviewManager.swift"
-sig = "79d93ea67c0ad23c"
+sig = "ef48464ff851548d"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -428,7 +428,7 @@ sig = "2179d6c79b2610a7"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/AppReviewManagerTests.swift"
-sig = "3a406e7a8bce701c"
+sig = "9f5699cf9c73a579"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"

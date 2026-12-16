@@ -214,7 +214,7 @@ The [1.2 regression baseline](docs/maintenance/release-regression.md) records wo
 
 <a id="review-001"></a>
 
-**REVIEW-001 — Keep rating requests separate from logging and Undo.** A successful ordinary, current-time dose may update local engagement and make its visible confirmation eligible, but never directly shows a prompt. Only normal expiry of that receipt, after its Undo is cleared, can start a quiet 20-second dwell. Undo, manual dismissal, a new dose attempt, interaction, navigation, an inactive scene, another presentation, or Demo Mode invalidates that opportunity. Quick Log, backdated doses and background saves do not open review opportunities. Respect the existing opt-out and wait at least 120 days between requests. Apple decides whether to show its native prompt. Explicit Rate & Review opens the App Store review page directly; support and feedback remain separate.
+**REVIEW-001 — Keep rating requests separate from logging and Undo.** A successful ordinary, current-time dose may update local engagement and make its visible confirmation eligible, but never directly shows a prompt. Only normal expiry of that receipt, after its Undo is cleared, can start a quiet two-second dwell. Undo, manual dismissal, a new dose attempt, interaction, navigation, an inactive scene, another presentation, or Demo Mode invalidates that opportunity. Quick Log, backdated doses and background saves do not open review opportunities. Respect the existing opt-out and wait at least 120 days between requests. Apple decides whether to show its native prompt. Explicit Rate & Review opens the App Store review page directly; support and feedback remain separate.
 
 ## Rule traceability
 
