@@ -1,7 +1,9 @@
 import ANModelKit
 import Boutique
+import CoreFoundation
 import Darwin
 import Foundation
+import OSLog
 
 // Deterministic I/O boundaries allow regressions to exercise real SQLite writes.
 enum PersistenceTransactionPhase: Hashable {
@@ -17,6 +19,18 @@ enum PersistenceTransactionPhase: Hashable {
 struct MedicationPersistenceSnapshot: Codable, Sendable {
 	var medications: [ANMedicationConcept]
 	var events: [ANEventConcept]
+	var stockExcludedEventIDs: Set<UUID> = []
+
+	mutating func replaceMedication(_ medication: ANMedicationConcept, at index: Int) {
+		let previous = medications[index]
+		if (previous.prescribedUnit ?? .unit) != (medication.prescribedUnit ?? .unit) ||
+			(previous.quantity == nil) != (medication.quantity == nil) {
+			// Stock in the new tracking configuration starts with the supplied quantity.
+			let olderDoses = events.lazy.filter { $0.medication?.id == medication.id && $0.eventType == .doseTaken }
+			stockExcludedEventIDs.formUnion(olderDoses.map(\.id))
+		}
+		medications[index] = medication
+	}
 
 	mutating func recordDose(_ supplied: ANEventConcept) throws {
 		guard supplied.eventType == .doseTaken, let dose = supplied.dose,
@@ -29,8 +43,19 @@ struct MedicationPersistenceSnapshot: Codable, Sendable {
 			guard existing.medication?.id == medicationID, existing.dose == dose, existing.eventType == .doseTaken else { throw PersistenceTransactionError.invalidDose }
 			return
 		}
+		let medication = medications[index]
 		var event = supplied
-		event.medication = medications[index]
+		if let suppliedMapping = supplied.friendlyDoseConversion {
+			guard suppliedMapping == medication.friendlyDoseConversion,
+				FriendlyDoseConversionService.storageUnit(for: suppliedMapping, prescribedUnit: medication.prescribedUnit,
+					tracksUnspecifiedStock: medication.quantity != nil || medication.initialQuantity != nil) == dose.unit else {
+				throw PersistenceTransactionError.conversionChanged
+			}
+		} else if let mapping = medication.friendlyDoseConversion,
+			FriendlyDoseConversionService.supports(dose.unit, using: mapping) {
+			event.friendlyDoseConversion = mapping
+		}
+		event.medication = medication
 		if let quantity = medications[index].quantity {
 			medications[index].quantity = quantity - stockAmount(dose, medication: medications[index])
 		}
@@ -41,7 +66,8 @@ struct MedicationPersistenceSnapshot: Codable, Sendable {
 		for event in events where ids.contains(event.id) {
 			if event.eventType == .doseTaken, let dose = event.dose,
 				let index = medications.firstIndex(where: { $0.id == event.medication?.id }),
-				let quantity = medications[index].quantity {
+				let quantity = medications[index].quantity,
+				canAdjustStock(for: event, medication: medications[index]) {
 				medications[index].quantity = quantity + stockAmount(dose, medication: medications[index])
 			}
 		}
@@ -49,18 +75,41 @@ struct MedicationPersistenceSnapshot: Codable, Sendable {
 	}
 
 	mutating func updateEvent(_ updated: ANEventConcept) throws {
-		guard let index = events.firstIndex(where: { $0.id == updated.id }) else { throw PersistenceTransactionError.recordUnavailable }
+		try editEvent(id: updated.id) { $0 = updated }
+	}
+
+	mutating func editEvent(id: UUID, _ edit: (inout ANEventConcept) throws -> Void) throws {
+		guard let index = events.firstIndex(where: { $0.id == id }) else { throw PersistenceTransactionError.recordUnavailable }
 		let original = events[index]
-		guard updated.medication?.id == original.medication?.id else { throw PersistenceTransactionError.invalidDose }
-		if let dose = updated.dose, (!dose.amount.isFinite || dose.amount <= 0) { throw PersistenceTransactionError.invalidDose }
+		var updated = original
+		try edit(&updated)
+		guard updated.id == original.id, updated.medication?.id == original.medication?.id else {
+			throw PersistenceTransactionError.invalidDose
+		}
+		if let dose = updated.dose, dose != original.dose, !dose.amount.isFinite || dose.amount <= 0 {
+			throw PersistenceTransactionError.invalidDose
+		}
 		if let medicationIndex = medications.firstIndex(where: { $0.id == original.medication?.id }),
-			let quantity = medications[medicationIndex].quantity {
+			let quantity = medications[medicationIndex].quantity,
+			canAdjustStock(for: original, medication: medications[medicationIndex]) {
 			let medication = medications[medicationIndex]
 			let oldAmount = original.eventType == .doseTaken ? original.dose.map { stockAmount($0, medication: medication) } ?? 0 : 0
 			let newAmount = updated.eventType == .doseTaken ? updated.dose.map { stockAmount($0, medication: medication) } ?? 0 : 0
-			medications[medicationIndex].quantity = quantity + oldAmount - newAmount
+			let change = oldAmount - newAmount
+			if change != 0 {
+				let adjustedQuantity = quantity + change
+				guard adjustedQuantity.isFinite else { throw PersistenceTransactionError.invalidDose }
+				medications[medicationIndex].quantity = adjustedQuantity
+			}
 		}
 		events[index] = updated
+	}
+
+	private func canAdjustStock(for event: ANEventConcept, medication: ANMedicationConcept) -> Bool {
+		guard !stockExcludedEventIDs.contains(event.id), let historical = event.medication,
+			historical.quantity != nil else { return false }
+		// Legacy records retain their original tracked unit when it is known.
+		return (historical.prescribedUnit ?? .unit) == (medication.prescribedUnit ?? .unit)
 	}
 
 	private func stockAmount(_ dose: ANDoseConcept, medication: ANMedicationConcept) -> Double {
@@ -75,6 +124,7 @@ enum PersistenceTransactionError: LocalizedError {
 	case busy
 	case recoveryRequired
 	case invalidDose
+	case conversionChanged
 	case recordUnavailable
 
 	var errorDescription: String? {
@@ -83,6 +133,7 @@ enum PersistenceTransactionError: LocalizedError {
 		case .busy: String(localized: "Another save is finishing. Please try again.")
 		case .recoveryRequired: String(localized: "Open AsNeeded to finish recovering the previous save before making more changes.")
 		case .invalidDose: String(localized: "Check the medication, dose amount, and unit, then try again.")
+		case .conversionChanged: String(localized: "The dose conversion changed. Review the amount before saving.")
 		case .recordUnavailable: String(localized: "This record is no longer available. Review your history.")
 		}
 	}
@@ -93,103 +144,218 @@ struct PersistencePreferenceDomain {
 	let defaults: UserDefaults
 	let keys: Set<String>
 	let persistentDomainName: String
+
+	var isAppGroup: Bool { persistentDomainName == SharedPlatformContracts.Storage.appGroupIdentifier }
+
+	func persistedValues(for keys: [String]) -> [String: Any] {
+		if isAppGroup {
+			// Query only the app group's writable user scope. A broad suite lookup
+			// also consults scopes that iOS rejects for third-party containers.
+			return CFPreferencesCopyMultiple(keys as CFArray, persistentDomainName as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String: Any] ?? [:]
+		}
+		let values = defaults.persistentDomain(forName: persistentDomainName) ?? [:]
+		return values.filter { keys.contains($0.key) }
+	}
+
+	func synchronize() -> Bool {
+		if isAppGroup {
+			return CFPreferencesSynchronize(persistentDomainName as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+		}
+		return defaults.synchronize()
+	}
+}
+
+/// A bounded execution assertion supplied by the containing app. Extensions
+/// use the same transaction code without calling application-only UIKit APIs.
+@MainActor
+final class PersistenceActivity {
+	typealias Begin = @MainActor (@escaping @MainActor () -> Void) throws -> (@MainActor () -> Void)
+
+	@TaskLocal private static var current: PersistenceActivity?
+	private var end: (@MainActor () -> Void)?
+	private var expired = false
+
+	private func expire() {
+		expired = true
+		finish()
+	}
+
+	static func run<Value>(begin: Begin?, _ operation: () async throws -> Value) async throws -> Value {
+		try checkCancellation()
+		guard current?.end == nil, let begin else { return try await operation() }
+		let activity = PersistenceActivity()
+		activity.end = try begin { [weak activity] in
+			activity?.expire()
+		}
+		defer { activity.finish() }
+		return try await $current.withValue(activity) {
+			try checkCancellation()
+			return try await operation()
+		}
+	}
+
+	static func checkCancellation() throws {
+		try Task.checkCancellation()
+		if current?.expired == true { throw CancellationError() }
+	}
+
+	private func finish() {
+		let end = self.end
+		self.end = nil
+		end?()
+	}
 }
 
 /// Recovery metadata only. Primary database paths and schemas do not change.
 @MainActor
 final class MedicationPersistenceTransactions {
 	static let journalName = "pending-data-transaction.json"
+	private static let logger = Logger(subsystem: "com.codedbydan.AsNeeded", category: "Persistence")
+
+	private enum PreferenceSyncPhase: String {
+		case preflight
+		case commit
+		case replay
+		case replayRetry
+	}
+
 	private let directory: URL
 	private let medicationsStore: Store<ANMedicationConcept>
 	private let eventsStore: Store<ANEventConcept>
 	private let preferences: [String: PersistencePreferenceDomain]
+	private let beginActivity: PersistenceActivity.Begin?
 	private let fault: (PersistenceTransactionPhase) throws -> Void
 	private let didStabilize: (MedicationPersistenceSnapshot) -> Void
+	private var preferenceDomainsNeedingSync: Set<String> = []
 	// Hide partially published Boutique changes from app-owned computed views.
 	private(set) var visibleSnapshot: MedicationPersistenceSnapshot?
 
-	init(directory: URL, medicationsStore: Store<ANMedicationConcept>, eventsStore: Store<ANEventConcept>, preferences: [String: PersistencePreferenceDomain] = [:], fault: @escaping (PersistenceTransactionPhase) throws -> Void = { _ in }, didStabilize: @escaping (MedicationPersistenceSnapshot) -> Void = { _ in }) {
+	init(directory: URL, medicationsStore: Store<ANMedicationConcept>, eventsStore: Store<ANEventConcept>, preferences: [String: PersistencePreferenceDomain] = [:], beginActivity: PersistenceActivity.Begin? = nil, fault: @escaping (PersistenceTransactionPhase) throws -> Void = { _ in }, didStabilize: @escaping (MedicationPersistenceSnapshot) -> Void = { _ in }) {
 		self.directory = directory
 		self.medicationsStore = medicationsStore
 		self.eventsStore = eventsStore
 		self.preferences = preferences
+		self.beginActivity = beginActivity
 		self.fault = fault
 		self.didStabilize = didStabilize
 	}
 
 	/// Reads a consistent snapshot while holding the same lock as writers.
 	func read() async throws -> MedicationPersistenceSnapshot {
-		let lock = try await acquireLock()
-		defer { lock.release() }
-		if let journal = try loadJournal(), !canRestorePreferences(journal) {
-			// Do not combine old records with shared preferences changed by an
-			// interrupted import. Only the owning app can recover those domains.
-			throw PersistenceTransactionError.recoveryRequired
+		try await withLock {
+			if let journal = try loadJournal(), !canRestorePreferences(journal) {
+				// Do not combine old records with shared preferences changed by an
+				// interrupted import. Only the owning app can recover those domains.
+				throw PersistenceTransactionError.recoveryRequired
+			}
+			try await recoverUnlocked()
+			let snapshot = try await loadFresh()
+			visibleSnapshot = snapshot
+			try await apply(snapshot)
+			publishStable(snapshot)
+			return snapshot
 		}
-		try await recoverUnlocked()
-		let snapshot = try await loadFresh()
-		visibleSnapshot = snapshot
-		try await apply(snapshot)
-		publishStable(snapshot)
-		return snapshot
 	}
 
 	@discardableResult
 	func perform(preferenceKeys: [String: Set<String>] = [:], change: (inout MedicationPersistenceSnapshot) throws -> Void, applyPreferences: (MedicationPersistenceSnapshot) -> Void = { _ in }) async throws -> Bool {
-		let lock = try await acquireLock()
-		defer { lock.release() }
-		try await recoverUnlocked()
-		let before = try await loadFresh()
-		visibleSnapshot = before
-		// Reconcile caches with external-process writes before calculating a mutation.
-		try await apply(before)
-		var after = before
-		do { try change(&after) } catch { visibleSnapshot = nil; throw error }
-		let journal = try makeJournal(before: before, after: after, preferenceKeys: preferenceKeys)
-		if journal.medicationIDs.isEmpty && journal.eventIDs.isEmpty && journal.preferences.isEmpty {
-			publishStable(before)
-			return false
-		}
-		try fault(.beforeJournal)
-		try saveJournal(journal)
-		do {
-			try await apply(after, injectingFaults: true)
-			applyPreferences(after)
-			for undo in journal.preferences {
-				guard preferences[undo.domain]?.defaults.synchronize() == true else { throw PersistenceTransactionError.storageUnavailable }
-			}
-			try fault(.beforeCommit)
-			try FileManager.default.removeItem(at: journalURL)
-			flushDirectoryAfterCommit()
-			publishStable(after)
-			return true
-		} catch is CancellationError {
-			// Cancellation can mean background expiration. Leave the durable undo record
-			// for the next non-cancelled reader/writer, just as after process termination.
-			throw PersistenceTransactionError.recoveryRequired
-		} catch {
-			let originalError = error
+		try await perform(changeWithPreferenceKeys: { snapshot in
+			try change(&snapshot)
+			return preferenceKeys
+		}, applyPreferences: applyPreferences)
+	}
+
+	@discardableResult
+	func perform(changeWithPreferenceKeys: (inout MedicationPersistenceSnapshot) throws -> [String: Set<String>], applyPreferences: (MedicationPersistenceSnapshot) -> Void) async throws -> Bool {
+		try await withLock {
+			try await recoverUnlocked()
+			let before = try await loadFresh()
+			visibleSnapshot = before
+			// Reconcile caches with external-process writes before calculating a mutation.
+			try await apply(before)
+			var after = before
+			var preferenceKeys: [String: Set<String>]
 			do {
-				try fault(.beforeRollback)
-				try await recoverUnlocked()
-				visibleSnapshot = nil
+				preferenceKeys = try changeWithPreferenceKeys(&after)
 			} catch {
-				throw PersistenceTransactionError.recoveryRequired
+				// The rejected draft never reached storage. Publish the reconciled records
+				// so observers can show any external changes that caused the conflict.
+				publishStable(before)
+				throw error
 			}
-			throw originalError
+			if !after.stockExcludedEventIDs.isEmpty {
+				after.stockExcludedEventIDs.formIntersection(after.events.lazy.filter { $0.eventType == .doseTaken }.map(\.id))
+			}
+			let stockKey = SharedPlatformContracts.Preferences.stockExcludedEventIDs
+			let stockExclusionsChanged = before.stockExcludedEventIDs != after.stockExcludedEventIDs
+			if stockExclusionsChanged { preferenceKeys["application", default: []].insert(stockKey) }
+			if let keys = preferenceKeys["shared"], !keys.isEmpty, let domain = preferences["shared"], domain.isAppGroup,
+				!synchronize(domain, named: "shared", during: .preflight) {
+				visibleSnapshot = nil
+				throw PersistenceTransactionError.storageUnavailable
+			}
+			let journal = try makeJournal(before: before, after: after, preferenceKeys: preferenceKeys)
+			if journal.medicationIDs.isEmpty && journal.eventIDs.isEmpty && journal.preferences.isEmpty {
+				publishStable(before)
+				return false
+			}
+			try fault(.beforeJournal)
+			try PersistenceActivity.checkCancellation()
+			try saveJournal(journal)
+			do {
+				try await apply(after, injectingFaults: true)
+				preferenceDomainsNeedingSync.formUnion(journal.preferences.map(\.domain))
+				applyPreferences(after)
+				if stockExclusionsChanged, let domain = preferences["application"] {
+					if after.stockExcludedEventIDs.isEmpty {
+						domain.defaults.removeObject(forKey: stockKey)
+					} else {
+						domain.defaults.set(after.stockExcludedEventIDs.map(\.uuidString).sorted(), forKey: stockKey)
+					}
+				}
+				for undo in journal.preferences {
+					guard let domain = preferences[undo.domain] else { throw PersistenceTransactionError.recoveryRequired }
+					let current = domain.persistedValues(for: undo.keys)
+					if !NSDictionary(dictionary: current).isEqual(to: try undo.decodedValues()), !synchronize(domain, named: undo.domain, during: .commit) {
+						throw PersistenceTransactionError.storageUnavailable
+					}
+					preferenceDomainsNeedingSync.remove(undo.domain)
+				}
+				try fault(.beforeCommit)
+				try PersistenceActivity.checkCancellation()
+				try FileManager.default.removeItem(at: journalURL)
+				flushDirectoryAfterCommit()
+				publishStable(after)
+				return true
+			} catch is CancellationError {
+				// Cancellation can mean background expiration. Leave the durable undo record
+				// for the next non-cancelled reader/writer, just as after process termination.
+				throw PersistenceTransactionError.recoveryRequired
+			} catch {
+				let originalError = error
+				do {
+					try fault(.beforeRollback)
+					try await recoverUnlocked()
+					visibleSnapshot = nil
+				} catch {
+					throw PersistenceTransactionError.recoveryRequired
+				}
+				throw originalError
+			}
 		}
 	}
 
 	// Used for the existing idempotent legacy migration, which retains its sources.
 	func withRecoveredStorage(_ operation: () async throws -> Void) async throws {
-		let lock = try await acquireLock()
-		defer { lock.release() }
-		try await recoverUnlocked()
-		try await operation()
-		let snapshot = try await loadFresh()
-		visibleSnapshot = snapshot
-		try await apply(snapshot)
-		publishStable(snapshot)
+		try await withLock {
+			try await recoverUnlocked()
+			try await operation()
+			try PersistenceActivity.checkCancellation()
+			let snapshot = try await loadFresh()
+			visibleSnapshot = snapshot
+			try await apply(snapshot)
+			publishStable(snapshot)
+		}
 	}
 
 	private func publishStable(_ snapshot: MedicationPersistenceSnapshot) {
@@ -201,6 +367,12 @@ final class MedicationPersistenceTransactions {
 		let domain: String
 		let keys: [String]
 		let values: Data
+
+		func decodedValues() throws -> [String: Any] {
+			guard let decoded = try PropertyListSerialization.propertyList(from: values, format: nil) as? [String: Any],
+				Set(decoded.keys).isSubset(of: Set(keys)) else { throw PersistenceTransactionError.recoveryRequired }
+			return decoded
+		}
 	}
 
 	private struct UndoJournal: Codable {
@@ -222,10 +394,9 @@ final class MedicationPersistenceTransactions {
 		let preferenceUndo = try preferenceKeys.keys.sorted().map { name -> PreferenceUndo in
 			guard let domain = preferences[name], let keys = preferenceKeys[name], keys.isSubset(of: domain.keys) else { throw PersistenceTransactionError.recoveryRequired }
 			// Registered fallbacks are not persisted preferences. Preserve absence exactly.
-			let persisted = domain.defaults.persistentDomain(forName: domain.persistentDomainName) ?? [:]
-			var values: [String: Any] = [:]
-			for key in keys { if let value = persisted[key] { values[key] = value } }
-			return PreferenceUndo(domain: name, keys: keys.sorted(), values: try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0))
+			let sortedKeys = keys.sorted()
+			let values = domain.persistedValues(for: sortedKeys)
+			return PreferenceUndo(domain: name, keys: sortedKeys, values: try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0))
 		}
 		return UndoJournal(version: 1, medicationIDs: medicationIDs, eventIDs: eventIDs, medications: before.medications.filter { medicationIDs.contains($0.id) }, events: before.events.filter { eventIDs.contains($0.id) }, medicationOrder: before.medications.map(\.id), eventOrder: before.events.map(\.id), preferences: preferenceUndo)
 	}
@@ -255,9 +426,8 @@ final class MedicationPersistenceTransactions {
 				Set(journal.events.map(\.id)) == journal.eventIDs.intersection(journal.eventOrder),
 				Set(journal.preferences.map(\.domain)).count == journal.preferences.count else { throw PersistenceTransactionError.recoveryRequired }
 			for undo in journal.preferences {
-				guard ["application", "shared"].contains(undo.domain), Set(undo.keys).count == undo.keys.count,
-					let values = try PropertyListSerialization.propertyList(from: undo.values, format: nil) as? [String: Any],
-					Set(values.keys).isSubset(of: Set(undo.keys)) else { throw PersistenceTransactionError.recoveryRequired }
+				guard ["application", "shared"].contains(undo.domain), Set(undo.keys).count == undo.keys.count else { throw PersistenceTransactionError.recoveryRequired }
+				_ = try undo.decodedValues()
 			}
 			return journal
 		} catch { throw PersistenceTransactionError.recoveryRequired }
@@ -290,27 +460,51 @@ final class MedicationPersistenceTransactions {
 	}
 
 	private func recoverUnlocked() async throws {
+		try PersistenceActivity.checkCancellation()
 		guard let journal = try loadJournal() else { return }
 		guard canRestorePreferences(journal) else { throw PersistenceTransactionError.recoveryRequired }
 		// Validate every preference payload before changing any records.
-		let restoredPreferences = try journal.preferences.map { undo -> (PreferenceUndo, [String: Any]) in
-			guard let values = try PropertyListSerialization.propertyList(from: undo.values, format: nil) as? [String: Any], Set(values.keys).isSubset(of: Set(undo.keys)) else { throw PersistenceTransactionError.recoveryRequired }
-			return (undo, values)
-		}
-		let before = restore(journal, onto: try await loadFresh())
+		let restoredPreferences = try journal.preferences.map { ($0, try $0.decodedValues()) }
+		var before = restore(journal, onto: try await loadFresh())
 		visibleSnapshot = before
 		try await apply(before)
 		for (undo, values) in restoredPreferences {
 			guard let domain = preferences[undo.domain] else { throw PersistenceTransactionError.recoveryRequired }
-			for key in undo.keys {
-				if let value = values[key] { domain.defaults.set(value, forKey: key) }
-				else { domain.defaults.removeObject(forKey: key) }
+			let currentValues = domain.persistedValues(for: undo.keys)
+			if !NSDictionary(dictionary: currentValues).isEqual(to: values) {
+				preferenceDomainsNeedingSync.insert(undo.domain)
+				for key in undo.keys {
+					if let value = values[key] { domain.defaults.set(value, forKey: key) }
+					else { domain.defaults.removeObject(forKey: key) }
+				}
 			}
-			guard domain.defaults.synchronize() else { throw PersistenceTransactionError.storageUnavailable }
+			// A failed synchronization can leave the process cache looking restored.
+			// Require confirmation for writes made in this process before dropping the journal.
+			guard preferenceDomainsNeedingSync.contains(undo.domain) else { continue }
+			if !synchronize(domain, named: undo.domain, during: .replay) {
+				// Keep the journal and write lock while giving the preferences service one retry.
+				try await Task.sleep(for: .milliseconds(250))
+				try PersistenceActivity.checkCancellation()
+				guard synchronize(domain, named: undo.domain, during: .replayRetry) else {
+					throw PersistenceTransactionError.storageUnavailable
+				}
+			}
+			preferenceDomainsNeedingSync.remove(undo.domain)
 		}
+		try PersistenceActivity.checkCancellation()
+		before.stockExcludedEventIDs = try loadStockExcludedEventIDs()
 		try FileManager.default.removeItem(at: journalURL)
 		flushDirectoryAfterCommit()
 		publishStable(before)
+	}
+
+	private func synchronize(_ domain: PersistencePreferenceDomain, named name: String, during phase: PreferenceSyncPhase) -> Bool {
+		guard domain.synchronize() else {
+			// The phase and logical domain are fixed labels. Keys and values can contain private data.
+			Self.logger.error("Preference synchronization failed during \(phase.rawValue, privacy: .public) in \(name, privacy: .public) domain")
+			return false
+		}
+		return true
 	}
 
 	private func restore(_ journal: UndoJournal, onto current: MedicationPersistenceSnapshot) -> MedicationPersistenceSnapshot {
@@ -324,30 +518,64 @@ final class MedicationPersistenceTransactions {
 	}
 
 	private func loadFresh() async throws -> MedicationPersistenceSnapshot {
-		guard let medicationStorage = SQLiteStorageEngine(directory: FileManager.Directory(url: directory), databaseFilename: "medications"),
-			let eventStorage = SQLiteStorageEngine(directory: FileManager.Directory(url: directory), databaseFilename: "events") else { throw PersistenceTransactionError.storageUnavailable }
+		try PersistenceActivity.checkCancellation()
+		guard let medicationStorage = SQLiteStorageEngine(directory: FileManager.Directory(url: directory), databaseFilename: SharedPlatformContracts.Storage.medicationsDBName),
+			let eventStorage = SQLiteStorageEngine(directory: FileManager.Directory(url: directory), databaseFilename: SharedPlatformContracts.Storage.eventsDBName) else { throw PersistenceTransactionError.storageUnavailable }
 		let medications = try await Store<ANMedicationConcept>(storage: medicationStorage, cacheIdentifier: \.id.uuidString)
+		try PersistenceActivity.checkCancellation()
 		let events = try await Store<ANEventConcept>(storage: eventStorage, cacheIdentifier: \.id.uuidString)
-		return MedicationPersistenceSnapshot(medications: medications.items, events: events.items)
+		try PersistenceActivity.checkCancellation()
+		return MedicationPersistenceSnapshot(medications: medications.items, events: events.items,
+			stockExcludedEventIDs: try loadStockExcludedEventIDs())
+	}
+
+	private func loadStockExcludedEventIDs() throws -> Set<UUID> {
+		let key = SharedPlatformContracts.Preferences.stockExcludedEventIDs
+		guard let stored = preferences["application"]?.defaults.object(forKey: key) else { return [] }
+		guard let strings = stored as? [String] else { throw PersistenceTransactionError.recoveryRequired }
+		let ids = strings.compactMap(UUID.init(uuidString:))
+		guard ids.count == strings.count else { throw PersistenceTransactionError.recoveryRequired }
+		return Set(ids)
 	}
 
 	private func apply(_ snapshot: MedicationPersistenceSnapshot, injectingFaults: Bool = false) async throws {
+		try PersistenceActivity.checkCancellation()
 		try await medicationsStore.itemsHaveLoaded()
+		try PersistenceActivity.checkCancellation()
 		try await eventsStore.itemsHaveLoaded()
 		let disk = try await loadFresh()
 		let medicationIDs = Set(snapshot.medications.map(\.id))
 		let knownMedications = Dictionary((medicationsStore.items + disk.medications).map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
-		for item in knownMedications.values where !medicationIDs.contains(item.id) { try await medicationsStore.remove(item) }
+		for item in knownMedications.values where !medicationIDs.contains(item.id) {
+			try PersistenceActivity.checkCancellation()
+			try await medicationsStore.remove(item)
+		}
 		let changedMedications = try changedIDs(medicationsStore.items, snapshot.medications).union(changedIDs(disk.medications, snapshot.medications))
-		for item in snapshot.medications where changedMedications.contains(item.id) { try await medicationsStore.insert(item) }
+		for item in snapshot.medications where changedMedications.contains(item.id) {
+			try PersistenceActivity.checkCancellation()
+			try await medicationsStore.insert(item)
+		}
 		if injectingFaults { try fault(.afterMedications) }
 		let eventIDs = Set(snapshot.events.map(\.id))
 		let knownEvents = Dictionary((eventsStore.items + disk.events).map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
-		for item in knownEvents.values where !eventIDs.contains(item.id) { try await eventsStore.remove(item) }
+		for item in knownEvents.values where !eventIDs.contains(item.id) {
+			try PersistenceActivity.checkCancellation()
+			try await eventsStore.remove(item)
+		}
 		let changedEvents = try changedIDs(eventsStore.items, snapshot.events).union(changedIDs(disk.events, snapshot.events))
 		for (index, item) in snapshot.events.enumerated() where changedEvents.contains(item.id) {
+			try PersistenceActivity.checkCancellation()
 			try await eventsStore.insert(item)
 			if injectingFaults { try fault(.afterEvent(index)) }
+		}
+		try PersistenceActivity.checkCancellation()
+	}
+
+	private func withLock<Value>(_ operation: () async throws -> Value) async throws -> Value {
+		try await PersistenceActivity.run(begin: beginActivity) {
+			let lock = try await acquireLock()
+			defer { lock.release() }
+			return try await operation()
 		}
 	}
 
@@ -365,6 +593,7 @@ final class MedicationPersistenceTransactions {
 		let descriptor = open(directory.appendingPathComponent(".persistence.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
 		guard descriptor >= 0 else { throw PersistenceTransactionError.storageUnavailable }
 		for _ in 0..<500 {
+			do { try PersistenceActivity.checkCancellation() } catch { close(descriptor); throw error }
 			if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
 				do { try fault(.afterLock); return Lock(descriptor) }
 				catch { _ = flock(descriptor, LOCK_UN); close(descriptor); throw error }

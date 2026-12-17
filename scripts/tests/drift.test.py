@@ -1,0 +1,166 @@
+"""Verify Drift freshness behavior and business rule traceability."""
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+@unittest.skipUnless(shutil.which("drift"), "Drift is optional locally; the dedicated CI job installs it")
+class DriftFreshnessTests(unittest.TestCase):
+	def test_source_change_requires_document_review_without_refreshing_lock(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / "rules.md").write_text("# Recording rule\n\nUse the recorded timestamp.\n")
+			source = root / "DoseRule.swift"
+			source.write_text("struct DoseRule { let usesRecordedTime = true }\n")
+			subprocess.run(["drift", "link", "rules.md", "DoseRule.swift"], cwd=root, check=True, capture_output=True)
+			lock = (root / "drift.lock").read_bytes()
+			fresh = subprocess.run(["drift", "check", "--format", "json"], cwd=root, capture_output=True, text=True)
+			self.assertEqual(fresh.returncode, 0, fresh.stderr)
+			self.assertEqual(json.loads(fresh.stdout)["summary"]["docs_fresh"], 1)
+			source.write_text("struct DoseRule { let usesRecordedTime = false }\n")
+			stale = subprocess.run(["drift", "check", "--format", "json"], cwd=root, capture_output=True, text=True)
+			self.assertEqual(stale.returncode, 1, stale.stderr)
+			self.assertEqual(json.loads(stale.stdout)["summary"]["docs_stale"], 1)
+			self.assertEqual((root / "drift.lock").read_bytes(), lock)
+
+	def test_every_business_rule_has_bound_implementation_and_regression_evidence(self):
+		root = Path(__file__).resolve().parents[2]
+		rules_file = "BUSINESS_RULES.md"
+		document = (root / rules_file).read_text()
+		rule_ids = re.findall(r"^\*\*([A-Z]+-\d+) —", document, re.MULTILINE)
+		rows = re.findall(r"^\| \[([A-Z]+-\d+)\]\(#([a-z]+-\d+)\) \| ([^|]+) \| ([^|]+) \|$", document, re.MULTILINE)
+		self.assertTrue(rule_ids, "No business rules found")
+		self.assertCountEqual([rule for rule, *_ in rows], rule_ids)
+		self.assertEqual(len(rule_ids), len(set(rule_ids)), "Duplicate business rule ID")
+
+		status = subprocess.run(["drift", "status", "--format", "json"], cwd=root, check=True, capture_output=True, text=True)
+		bindings = {entry["doc"]: set(entry["files"]) for entry in json.loads(status.stdout)}
+		anchors = bindings.get(rules_file, set())
+		for rule, fragment, implementation, evidence in rows:
+			with self.subTest(rule=rule):
+				self.assertEqual(fragment, rule.lower())
+				self.assertIn(f'<a id="{fragment}"></a>', document)
+				for column, cell in (("implementation", implementation), ("regression evidence", evidence)):
+					paths = {path.removeprefix("<").removesuffix(">") for path in re.findall(r"\]\(([^)#]+)\)", cell)}
+					self.assertTrue(paths, f"{rule} has no {column} links")
+					unbound = paths - anchors
+					self.assertFalse(unbound, f"{rule} {column} missing Drift bindings: {', '.join(sorted(unbound))}")
+
+
+class DosePickerWiringTests(unittest.TestCase):
+	def test_scrollable_picker_uses_nonexclusive_dose_press(self):
+		root = Path(__file__).resolve().parents[2]
+		picker = (root / "AsNeeded/Views/Components/LogDosePickerSheet.swift").read_text()
+		self.assertIn("ScrollView {", picker)
+		self.assertIn(".demoMedicationSearch(query: $query)", picker)
+		self.assertIn(".presentationContentInteraction(.scrolls)", picker)
+		self.assertIn(".gesture(PickerQuickLogGesture", picker)
+		self.assertIn("Recognizer: UILongPressGestureRecognizer", picker)
+		self.assertIn("recognizer.allowableMovement = 10", picker)
+		self.assertNotIn("DragGesture(minimumDistance: 0)", picker)
+
+	def test_dose_buttons_use_the_tested_default_step_directions(self):
+		root = Path(__file__).resolve().parents[2]
+		source = (root / "AsNeeded/Features/Medication/LogDoseView.swift").read_text()
+		self.assertIn('label: "Decrease dose amount", direction: .decrease)', source)
+		self.assertIn('label: "Increase dose amount", direction: .increase)', source)
+		self.assertEqual(source.count("draft.steppedAmount(in: direction,"), 2)
+
+	def test_legacy_dose_steps_seed_before_ui_and_editor_is_reachable(self):
+		root = Path(__file__).resolve().parents[2]
+		coordinator = (root / "AsNeeded/Services/MigrationCoordinator.swift").read_text()
+		startup = coordinator.split("try await MedicationDoseLimitMigration()", 1)[1].split("isComplete = true", 1)[0]
+		self.assertIn("DoseStepPreferences.seedLegacySteps", startup)
+		log = (root / "AsNeeded/Features/Medication/LogDoseView.swift").read_text()
+		self.assertIn("doseStepControls", log)
+		self.assertIn(".sheet(isPresented: $showingDoseStepEditor)", log)
+		edit = (root / "AsNeeded/Features/Medication/MedicationEditView.swift").read_text()
+		self.assertIn(".sheet(isPresented: $showingDoseStepEditor)", edit)
+		self.assertLess(edit.index("guard await onSave(updated)"), edit.index("doseSteps.setOverride"))
+
+	def test_floating_dose_picker_keeps_the_shared_app_accent(self):
+		root = Path(__file__).resolve().parents[2]
+		button = (root / "AsNeeded/Views/Components/FloatingLogDoseButton.swift").read_text()
+		self.assertIn("Color.accent.filledButtonColors(for: colorScheme, contrast: contrast)", button)
+		self.assertIn(".background(palette.background, in: Capsule())", button)
+		for tab in ("MedicationListView", "MedicationHistoryView", "MedicationTrendsView"):
+			with self.subTest(tab=tab):
+				source = (root / f"AsNeeded/Features/Medication/{tab}.swift").read_text()
+				wiring = source.split("private var primaryLogDoseButton:", 1)[1].split("private func quickLog(", 1)[0]
+				self.assertIn("FloatingLogDoseButton(", wiring)
+				self.assertIn("showLogDosePicker = true", wiring)
+				self.assertNotIn("tint:", wiring)
+				self.assertNotIn("displayColor", wiring)
+
+
+class DisplayPrecisionPolicyTests(unittest.TestCase):
+	"""Catch new ad hoc floating-point formats on every app surface.
+
+	This is a source guard, not Swift type checking. Unit tests verify rounding,
+	locales, plural phrases, and preservation of exact editable inputs.
+	"""
+
+	float_format = re.compile(r'%\.[2-9]\d*[fge]|%\.1\d+[fge]|%[fge]')
+	fraction_length = re.compile(r'\.fractionLength\(\s*(?:(?:\d+)\s*\.\.\.\s*)?(\d+)')
+	unbounded_number = re.compile(r'(?:\.formatted\(\s*|format:\s*)\.(?:number|percent)\s*[,)]')
+	significant_digits = re.compile(r'\.significantDigits\(')
+
+	# Diagnostic-only outputs, and the exact number input round-trip.
+	diagnostic_files = {
+		"AsNeeded/Services/Persistence/DataStore.swift",
+		"AsNeeded/Extensions/DHLogger+Privacy.swift",
+	}
+	plural_renderers = {
+		"AsNeeded/Services/FriendlyDoseConversionService.swift",
+		"AsNeeded/Extensions/ANUnitConcept+Localization.swift",
+		"WristAsNeeded Watch App/WatchMedication.swift",
+	}
+	exact_input = "AsNeeded/Features/Medication/DoseAmountInput.swift"
+
+	def violations(self, relative, content):
+		for match in self.fraction_length.finditer(content):
+			if int(match.group(1)) > 1:
+				yield match.start(), "fractionLength greater than one"
+		for match in self.unbounded_number.finditer(content):
+			# Both values are integers in the common-fraction label.
+			line = content[content.rfind("\n", 0, match.start()) + 1:content.find("\n", match.start())]
+			if relative in self.plural_renderers and re.search(r'(?:numerator|denominator|whole)\.formatted', line):
+				continue
+			yield match.start(), "unbounded explicit number format"
+		for match in self.significant_digits.finditer(content):
+			if relative != self.exact_input:
+				yield match.start(), "significant-digits display format"
+		for match in self.float_format.finditer(content):
+			if relative in self.diagnostic_files or (relative in self.plural_renderers and match.group() == "%.15g"):
+				continue
+			yield match.start(), "unbounded or multi-decimal floating-point format"
+
+	def test_all_app_targets_use_the_shared_display_precision(self):
+		root = Path(__file__).resolve().parents[2]
+		failures = []
+		for target in ("AsNeeded", "AsNeededWidget", "WristAsNeeded Watch App"):
+			for path in sorted((root / target).rglob("*.swift")):
+				relative = path.relative_to(root).as_posix()
+				content = path.read_text()
+				for offset, reason in self.violations(relative, content):
+					failures.append(f"{relative}:{content.count(chr(10), 0, offset) + 1}: {reason}")
+		self.assertEqual(failures, [], "Use formattedAmount or the locale-aware unit formatter for display")
+
+	def test_source_guard_rejects_known_bypasses_and_allows_editing(self):
+		source = (
+			"value.formatted(.number)\n"
+			"value.formatted(.number.precision(\n.fractionLength(0...3)))\n"
+			'String(format: "%.17g", value)\n'
+			"value.formatted(.number.precision(.significantDigits(1...6)))"
+		)
+		self.assertEqual(len(list(self.violations("AsNeededWidget/Example.swift", source))), 4)
+		self.assertEqual(list(self.violations("AsNeeded/Example.swift", "amount.formattedAmount")), [])
+		self.assertEqual(list(self.violations(self.exact_input, ".precision(.significantDigits(1...17))")), [])
+
+
+if __name__ == "__main__":
+	unittest.main()

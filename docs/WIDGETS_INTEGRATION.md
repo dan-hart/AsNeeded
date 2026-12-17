@@ -4,6 +4,8 @@ This document explains how to integrate the AsNeeded widgets, app icon quick act
 
 Live Activities were removed during 1.2.0 stabilization. The app no longer creates or updates them, the widget bundle no longer registers a Live Activity, and the app no longer declares Live Activities support. App-only retirement code retains the previous attributes schema to enumerate and immediately end activities from earlier builds at launch. Home Screen and Lock Screen widgets remain available. Upgrade validation should include a device that had an activity from the earlier build.
 
+Widget quantity labels can use a friendly conversion for a compatible stock amount or a consistently mapped set of logs. Usage with mixed conversions retains its recorded-unit or count presentation. Widgets continue to route pending decisions to the app and use existing shared recording and notification policies.
+
 ## Overview
 
 The following features have been implemented:

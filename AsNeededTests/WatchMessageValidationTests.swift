@@ -73,4 +73,41 @@ struct WatchMessageValidationTests {
 		#expect(LogDoseData(from: old).isValid)
 	}
 
+	@Test("Literal legacy envelopes and shared keys select the same phone DTOs")
+	func envelopeCompatibility() {
+		#expect(SendableMessage(from: ["getMedications": "request"]).getMedications)
+		let id = UUID().uuidString
+		let dose: [String: Any] = [SharedPlatformContracts.WatchMessage.medicationId: id, SharedPlatformContracts.WatchMessage.doseAmount: 0.5, SharedPlatformContracts.WatchMessage.doseUnit: ANUnitConcept.tablet.rawValue]
+		let decoded = SendableMessage(from: [SharedPlatformContracts.WatchMessage.logDose: dose])
+		#expect(decoded.logDoseData?.isValid == true)
+		#expect(decoded.logDoseData?.eventID == nil)
+		#expect(decoded.logDoseData?.date == nil)
+		#expect(SendableMessage(from: ["updateQuantity": ["medicationId": id, "quantity": 0.25]]).quantityUpdateData?.quantity == 0.25)
+		#expect(SendableMessage(from: ["logDose": "invalid"]).logDoseData == nil)
+		#expect(SendableMessage(from: ["updateQuantity": NSNull()]).quantityUpdateData == nil)
+	}
+
+	@Test func optInWatchConversionRequiresAnIdentifiedValidPayload() throws {
+		let keys = SharedPlatformContracts.WatchMessage.self
+		let mapping = try #require(ANFriendlyDoseConversion(
+			friendlyUnit: .puff, measuredAmount: 250, measuredUnit: .microgram, linkedCountUnit: .puff))
+		let eventID = UUID()
+		var payload: [String: Any] = [
+			keys.medicationId: UUID().uuidString,
+			keys.doseAmount: 1.5,
+			keys.doseUnit: ANUnitConcept.puff.rawValue,
+			keys.eventID: eventID.uuidString,
+			keys.expectsDoseSaveStatus: true,
+			keys.friendlyDoseConversion: try JSONEncoder().encode(mapping),
+		]
+		let valid = LogDoseData(from: payload)
+		#expect(valid.isValid && valid.expectsDoseSaveStatus)
+		#expect(valid.eventID == eventID && valid.friendlyDoseConversion == mapping)
+		payload.removeValue(forKey: keys.eventID)
+		#expect(!LogDoseData(from: payload).isValid)
+		payload[keys.eventID] = eventID.uuidString
+		payload[keys.friendlyDoseConversion] = Data("invalid".utf8)
+		#expect(!LogDoseData(from: payload).isValid)
+	}
+
 }

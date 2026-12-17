@@ -8,6 +8,7 @@ struct MedicationStatusSummaryService {
 		let headline: String
 		let timingText: String
 		let nextWindowText: String?
+		let reviewReasons: [String]
 		let dailyText: String?
 		let refillText: String
 		let accessibilityLabel: String
@@ -31,7 +32,8 @@ struct MedicationStatusSummaryService {
 		for medication: ANMedicationConcept,
 		at date: Date = .now,
 		events: [ANEventConcept],
-		profile: MedicationSafetyProfile
+		profile: MedicationSafetyProfile,
+		displayUnit: ANUnitConcept? = nil
 	) -> Summary {
 		let proposedDose = ANDoseConcept(
 			amount: medication.prescribedDoseAmount ?? 1,
@@ -65,10 +67,15 @@ struct MedicationStatusSummaryService {
 		}
 		let dailyText: String?
 		if availability.eligibleDate != nil {
-			dailyText = self.dailyText(from: assessment, unit: proposedDose.unit)
+			dailyText = self.dailyText(from: assessment, unit: displayUnit ?? proposedDose.unit)
 		} else {
 			dailyText = (medication.maximumDailyDoseAmount ?? profile.maxDailyAmount).map { maximum in
-				let quantity = medication.prescribedUnit.map { $0.localizedCompactAmount(for: maximum, locale: locale) }
+				let quantity = medication.prescribedUnit.map { unit in
+					let mapped = displayUnit == nil ? FriendlyDoseConversionService.text(
+						for: .init(amount: maximum, unit: unit), mode: .friendly,
+						using: medication.friendlyDoseConversion, locale: locale) : nil
+					return mapped ?? (displayUnit ?? unit).localizedCompactAmount(for: maximum, locale: locale)
+				}
 					?? String(localized: "\(maximum.formattedAmount(locale: locale)) \(String(localized: "(unit missing)"))")
 				return String(localized: "Saved rolling 24-hour maximum: \(quantity)")
 			}
@@ -100,6 +107,7 @@ struct MedicationStatusSummaryService {
 			headline: headline,
 			timingText: timingText,
 			nextWindowText: nextWindowText,
+			reviewReasons: assessment.reasons,
 			dailyText: dailyText,
 			refillText: refillText,
 			accessibilityLabel: accessibilityLabel

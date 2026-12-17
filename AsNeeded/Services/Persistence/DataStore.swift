@@ -12,6 +12,7 @@ public final class DataStore {
     public static let shared = DataStore()
     private let logger = DHLogger.data
 	private let isTestStore: Bool
+	var allowsReviewTracking: Bool { !isTestStore }
 	private let storageDirectory: URL
 	private let defaults: UserDefaults
 	private let navigationManager: NavigationManager
@@ -22,6 +23,11 @@ public final class DataStore {
 	private let transactionFault: (PersistenceTransactionPhase) throws -> Void
 	private let notificationCleanup: @MainActor (Set<UUID>) async -> Void
 	private let reloadWidgets: () -> Void
+	struct CommittedState {
+		let snapshot: MedicationPersistenceSnapshot
+		let legacySafetyProfileData: Data?
+	}
+	private(set) var latestCommittedState: CommittedState?
 	private lazy var widgetRefreshObserver = WidgetRefreshObserver(reload: reloadWidgets)
 	private let reminderAcknowledgement: @MainActor (UUID) async -> Void
 
@@ -161,11 +167,21 @@ public final class DataStore {
 	}
 
 	private lazy var transactions: MedicationPersistenceTransactions = {
-		var domains = ["application": PersistencePreferenceDomain(defaults: defaults, keys: UserDefaultsKeys.safeToExportKeys.union([UserDefaultsKeys.lastLoggedDoseEventIDs]), persistentDomainName: defaultsDomainName)]
+		let applicationKeys = UserDefaultsKeys.safeToExportKeys.union([
+			UserDefaultsKeys.lastLoggedDoseEventIDs, UserDefaultsKeys.acknowledgedWatchDoseEventIDs,
+			UserDefaultsKeys.stockExcludedEventIDs,
+		])
+		var domains = ["application": PersistencePreferenceDomain(defaults: defaults, keys: applicationKeys, persistentDomainName: defaultsDomainName)]
 		if let sharedDefaults {
 			domains["shared"] = PersistencePreferenceDomain(defaults: sharedDefaults, keys: [UserDefaultsKeys.medicationSafetyProfiles], persistentDomainName: sharedDefaultsDomainName)
 		}
-		return MedicationPersistenceTransactions(directory: storageDirectory, medicationsStore: medicationsStore, eventsStore: eventsStore, preferences: domains, fault: transactionFault, didStabilize: { [weak self] snapshot in
+		let beginActivity: PersistenceActivity.Begin?
+		if isTestStore {
+			beginActivity = nil
+		} else {
+			beginActivity = AppPersistenceActivity.begin
+		}
+		return MedicationPersistenceTransactions(directory: storageDirectory, medicationsStore: medicationsStore, eventsStore: eventsStore, preferences: domains, beginActivity: beginActivity, fault: transactionFault, didStabilize: { [weak self] snapshot in
 			self?.publishCommittedSnapshot(snapshot)
 		})
 	}()
@@ -183,7 +199,10 @@ public final class DataStore {
 	}
 
 	private func publishCommittedSnapshot(_ snapshot: MedicationPersistenceSnapshot) {
-		widgetRefreshObserver.receive(snapshot, profileData: sharedDefaults?.data(forKey: UserDefaultsKeys.medicationSafetyProfiles) ?? defaults.data(forKey: UserDefaultsKeys.medicationSafetyProfiles))
+		let appProfileData = defaults.data(forKey: UserDefaultsKeys.medicationSafetyProfiles)
+		let sharedProfileData = sharedDefaults?.data(forKey: UserDefaultsKeys.medicationSafetyProfiles)
+		latestCommittedState = CommittedState(snapshot: snapshot, legacySafetyProfileData: appProfileData ?? sharedProfileData)
+		widgetRefreshObserver.receive(snapshot, profileData: sharedProfileData ?? appProfileData)
 		for observer in snapshotObservers.values { observer.yield(snapshot) }
 	}
 
@@ -206,7 +225,9 @@ public final class DataStore {
 		guard quantity.isFinite, quantity >= 0 else { throw PersistenceTransactionError.invalidDose }
 		try await transactions.perform { snapshot in
 			guard let index = snapshot.medications.firstIndex(where: { $0.id == medicationID }) else { throw PersistenceTransactionError.recordUnavailable }
-			snapshot.medications[index].quantity = quantity
+			var updated = snapshot.medications[index]
+			updated.quantity = quantity
+			snapshot.replaceMedication(updated, at: index)
 		}
 		await refreshDoseAvailability()
 	}
@@ -218,16 +239,50 @@ public final class DataStore {
 	/// Resolve notification targets and guidance under the same lock as dose/stock mutation.
 	@discardableResult
 	func recordDose(shouldRecordForReview: Bool, makeEvent: (MedicationPersistenceSnapshot) throws -> ANEventConcept) async throws -> ANEventConcept {
-		if !isTestStore { try await MedicationDoseLimitMigration().migrate(dataStore: self) }
+		guard let event = try await persistDose(shouldRecordForReview: shouldRecordForReview, makeEvent: makeEvent) else {
+			throw PersistenceTransactionError.invalidDose
+		}
+		return event
+	}
+
+	func recordWatchDose(eventID: UUID?, makeEvent: (MedicationPersistenceSnapshot) throws -> ANEventConcept) async throws {
+		_ = try await persistDose(shouldRecordForReview: true, watchEventID: eventID, makeEvent: makeEvent)
+	}
+
+	private func persistDose(shouldRecordForReview: Bool, watchEventID: UUID? = nil,
+		makeEvent: (MedicationPersistenceSnapshot) throws -> ANEventConcept) async throws -> ANEventConcept? {
+		if !isTestStore {
+			AppReviewManager.shared.noteDoseActivity()
+			try await MedicationDoseLimitMigration().migrate(dataStore: self)
+		}
 		var insertedNewDose = false
 		var savedEvent: ANEventConcept?
+		var updatedWatchReceipts: [String]?
 		let didSave = try await transactions.perform(
-			preferenceKeys: ["application": [UserDefaultsKeys.lastLoggedDoseEventIDs]],
-			change: { snapshot in
+			changeWithPreferenceKeys: { snapshot in
+				var preferenceKeys = Set<String>()
+				if let watchEventID {
+					let receipts = defaults.stringArray(forKey: UserDefaultsKeys.acknowledgedWatchDoseEventIDs) ?? []
+					if receipts.contains(watchEventID.uuidString) {
+						// A previously acknowledged dose removed from history is a no-op.
+						// Live matches still go through the caller's payload validation.
+						guard snapshot.events.contains(where: { $0.id == watchEventID }) else { return [:] }
+					} else {
+						updatedWatchReceipts = receipts + [watchEventID.uuidString]
+						preferenceKeys.insert(UserDefaultsKeys.acknowledgedWatchDoseEventIDs)
+					}
+				}
 				let event = try makeEvent(snapshot)
+				guard watchEventID == nil || watchEventID == event.id else { throw PersistenceTransactionError.invalidDose }
 				savedEvent = event
 				insertedNewDose = !snapshot.events.contains { $0.id == event.id }
 				try snapshot.recordDose(event)
+				if let committed = snapshot.events.last(where: { $0.id == event.id }),
+					committed.friendlyDoseConversion != nil {
+					savedEvent = committed
+				}
+				if insertedNewDose { preferenceKeys.insert(UserDefaultsKeys.lastLoggedDoseEventIDs) }
+				return preferenceKeys.isEmpty ? [:] : ["application": preferenceKeys]
 			}, applyPreferences: { snapshot in
 				// The journal restores recording order with the records if commit fails.
 				// Replaying an older operation must never change recording recency.
@@ -237,8 +292,11 @@ public final class DataStore {
 					let order = [event.id.uuidString] + previous.filter { $0 != event.id.uuidString && validIDs.contains($0) }
 					defaults.set(order, forKey: UserDefaultsKeys.lastLoggedDoseEventIDs)
 				}
+				if let updatedWatchReceipts {
+					defaults.set(updatedWatchReceipts, forKey: UserDefaultsKeys.acknowledgedWatchDoseEventIDs)
+				}
 			})
-		guard let event = savedEvent else { throw PersistenceTransactionError.invalidDose }
+		guard let event = savedEvent else { return nil }
 		// A successful retry can finish notification cleanup interrupted after the original commit.
 		if event.eventType == .doseTaken, let medicationID = event.medication?.id {
 			await reminderAcknowledgement(medicationID)
@@ -257,8 +315,25 @@ public final class DataStore {
 		await refreshDoseAvailability()
 	}
 
+	/// Applies a partial edit to the current event inside the same transaction as its stock adjustment.
+	func editEvent(id: UUID, _ edit: (inout ANEventConcept) throws -> Void) async throws {
+		try await transactions.perform { try $0.editEvent(id: id, edit) }
+		await refreshDoseAvailability()
+	}
+
 	public func deleteEvents(ids: Set<UUID>) async throws {
 		try await transactions.perform { $0.deleteEvents(ids: ids) }
+		await refreshDoseAvailability()
+	}
+
+	/// History deletion must still match the records that were shown to the user.
+	func deleteEvents(matching expected: [ANEventConcept]) async throws {
+		let ids = Set(expected.map(\.id))
+		try await transactions.perform { snapshot in
+			let current = snapshot.events.filter { ids.contains($0.id) }
+			guard Set(current) == Set(expected) else { throw PersistenceTransactionError.recordUnavailable }
+			snapshot.deleteEvents(ids: ids)
+		}
 		await refreshDoseAvailability()
 	}
 
@@ -280,7 +355,7 @@ public final class DataStore {
         logger.logMedicationOperation("Adding", id: med.id)
         do {
             try await transactions.perform { snapshot in
-				if let index = snapshot.medications.firstIndex(where: { $0.id == med.id }) { snapshot.medications[index] = med }
+				if let index = snapshot.medications.firstIndex(where: { $0.id == med.id }) { snapshot.replaceMedication(med, at: index) }
 				else { snapshot.medications.append(med) }
 			}
 			await refreshDoseAvailability()
@@ -302,7 +377,7 @@ public final class DataStore {
 					if let original, original.id == med.id, original.quantity == med.quantity {
 						updated.quantity = snapshot.medications[index].quantity
 					}
-					snapshot.medications[index] = updated
+					snapshot.replaceMedication(updated, at: index)
 				} else if original == nil { snapshot.medications.append(med) }
 				else { throw PersistenceTransactionError.recordUnavailable }
 			}
@@ -342,9 +417,9 @@ public final class DataStore {
             }
 
             // Clear from medication order array
-            if var order = defaults.array(forKey: UserDefaultsKeys.medicationOrder) as? [String] {
+            if var order = defaults.storedMedicationOrder {
                 order.removeAll { $0 == deletedIDString }
-                defaults.set(order, forKey: UserDefaultsKeys.medicationOrder)
+                defaults.setMedicationOrder(order)
                 logger.info("Removed deleted medication from order array")
             }
 
@@ -367,6 +442,7 @@ public final class DataStore {
     // MARK: - Events
 
     public func addEvent(_ event: ANEventConcept, shouldRecordForReview: Bool = true) async throws {
+		if !isTestStore && event.eventType == .doseTaken { AppReviewManager.shared.noteDoseActivity() }
         let eventCountBefore = events.count
         logger.logEventOperation("Adding", eventType: event.eventType.rawValue, medicationId: event.medication?.id)
         logger.info("Adding event details: eventCountBefore=\(eventCountBefore), shouldRecordForReview=\(shouldRecordForReview)")
@@ -399,7 +475,7 @@ public final class DataStore {
     /// - Returns: AppSettings object with current settings
     private func exportSettings() -> AppSettings {
         logger.debug("Exporting app settings")
-        return AppSettings(from: defaults)
+        return AppSettings(from: defaults, sharedDefaults: sharedDefaults)
     }
 
     /// Export all data as JSON
@@ -418,6 +494,7 @@ public final class DataStore {
             var redacted = medication
             redacted.clinicalName = "[REDACTED]"
             redacted.nickname = medication.nickname != nil ? "[REDACTED]" : nil
+			redacted.friendlyDoseConversion = medication.redacted().friendlyDoseConversion
             return redacted
         } : snapshot.medications
 
@@ -461,7 +538,8 @@ public final class DataStore {
             exportDate: Date(),
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown",
             dataVersion: "1.0",
-            settings: exportedSettings
+            settings: exportedSettings,
+			stockExcludedEventIDs: snapshot.stockExcludedEventIDs.isEmpty ? nil : snapshot.stockExcludedEventIDs.sorted { $0.uuidString < $1.uuidString }
         )
 
         let encoder = JSONEncoder()
@@ -507,7 +585,6 @@ public final class DataStore {
 
     /// Import data from JSON, with options for merge or replace
     public func importDataFromJSON(_ data: Data, mergeExisting: Bool = false, applySettings: Bool = false) async throws {
-		if !isTestStore { try await MedicationDoseLimitMigration().migrate(dataStore: self) }
         let startTime = Date()
         let fileSizeFormatted = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
         logger.info("Starting data import (merge: \(mergeExisting), applySettings: \(applySettings), size: \(fileSizeFormatted))")
@@ -517,6 +594,12 @@ public final class DataStore {
 		let imported: DataExport
 		do { imported = try decoder.decode(DataExport.self, from: data) }
 		catch { throw DataImportError.invalidFormat }
+		let importedExcludedIDs = Set(imported.stockExcludedEventIDs ?? [])
+		guard !Self.hasConflictingRecordIDs(imported.medications), !Self.hasConflictingRecordIDs(imported.events),
+			importedExcludedIDs.isSubset(of: Set(imported.events.lazy.filter { $0.eventType == .doseTaken }.map(\.id))) else {
+			throw DataImportError.invalidFormat
+		}
+		if !isTestStore { try await MedicationDoseLimitMigration().migrate(dataStore: self) }
 		var domains: [String: Set<String>] = [:]
 		if applySettings, let settings = imported.settings {
 			domains["application"] = settings.importedPreferenceKeys
@@ -532,17 +615,31 @@ public final class DataStore {
 				} else { medications.append(medication) }
 			}
 			var events = mergeExisting ? snapshot.events : []
+			var stockExcludedEventIDs = mergeExisting ? snapshot.stockExcludedEventIDs : []
 			for var event in imported.events {
 				if let reference = event.medication {
 					guard let resolved = resolveMedicationReference(reference, in: medications) else { throw DataImportError.invalidFormat }
-					event.medication = resolved
+					if resolved.id != reference.id {
+						var rebound = resolved
+						rebound.prescribedUnit = reference.prescribedUnit
+						rebound.quantity = reference.quantity
+						event.medication = rebound
+					}
 				}
 				if let index = events.firstIndex(where: { $0.id == event.id }) {
-					if !mergeExisting { events[index] = event }
-				} else { events.append(event) }
+					if mergeExisting { continue }
+					events[index] = event
+				} else {
+					events.append(event)
+				}
+				// Merging History into existing stock does not deduct those doses.
+				if importedExcludedIDs.contains(event.id) ||
+					(mergeExisting && event.eventType == .doseTaken && event.medication.map { priorIDs.contains($0.id) } == true) {
+					stockExcludedEventIDs.insert(event.id)
+				}
 			}
 			removedMedicationIDs = priorIDs.subtracting(medications.map(\.id))
-			snapshot = MedicationPersistenceSnapshot(medications: medications, events: events)
+			snapshot = MedicationPersistenceSnapshot(medications: medications, events: events, stockExcludedEventIDs: stockExcludedEventIDs)
 		}, applyPreferences: { snapshot in
 			if applySettings, let settings = imported.settings {
 				settings.apply(to: defaults, sharedDefaults: sharedDefaults, validateMedicationIDs: { Set(snapshot.medications.map { $0.id.uuidString }) })
@@ -551,6 +648,15 @@ public final class DataStore {
 		await notificationCleanup(removedMedicationIDs)
 		await refreshDoseAvailability()
 		logger.info("Import committed successfully in \(Date().timeIntervalSince(startTime))s")
+	}
+
+	/// Identical entries can collapse, while conflicting versions have no unambiguous value to restore.
+	private static func hasConflictingRecordIDs<Record: Equatable & Identifiable>(_ records: [Record]) -> Bool {
+		var byID: [Record.ID: Record] = [:]
+		for record in records {
+			if let prior = byID.updateValue(record, forKey: record.id), prior != record { return true }
+		}
+		return false
 	}
 
 	private func resolveMedicationReference(_ reference: ANMedicationConcept, in medications: [ANMedicationConcept]) -> ANMedicationConcept? {
@@ -730,6 +836,7 @@ struct DataExport: Codable {
     let appVersion: String
     let dataVersion: String?
     let settings: AppSettings? // Optional app settings for import/export
+	var stockExcludedEventIDs: [UUID]? = nil
 }
 
 /// Errors for data import/export operations

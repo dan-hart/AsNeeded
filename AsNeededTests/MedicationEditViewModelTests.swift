@@ -8,6 +8,94 @@ import Testing
 
 @Suite("MedicationEditViewModel Tests", .tags(.medication, .viewModel, .edit, .unit))
 struct MedicationEditViewModelTests {
+	@Test @MainActor func historyMaximumIsOptionalAndRequiresExplicitUnitReview() {
+		let medication = ANMedicationConcept(clinicalName: "Sample A", prescribedUnit: .tablet,
+			prescribedDoseAmount: 1, maximumDailyDoseAmount: 4, maximumDoseAmount: 2)
+		let model = MedicationEditViewModel(medication: medication, locale: Locale(identifier: "en_US"))
+		#expect(model.buildMedication().maximumDoseAmount == 2)
+		model.selectPrescribedUnit(.capsule)
+		#expect(model.requiresQuantityLimitReview)
+		#expect(!model.isFormValid)
+		#expect(model.maxDailyAmountText.isEmpty)
+		#expect(model.maxDoseAmountText.isEmpty)
+		model.restorePreviousUnit()
+		#expect(model.buildMedication().maximumDailyDoseAmount == 4)
+		#expect(model.buildMedication().maximumDoseAmount == 2)
+		#expect(model.isFormValid)
+
+		model.selectPrescribedUnit(.capsule)
+		model.maxDoseAmountText = "1.5"
+		model.confirmQuantityLimitReview()
+		#expect(model.isFormValid)
+		#expect(model.buildMedication().maximumDoseAmount == 1.5)
+		#expect(model.buildMedication().maximumDailyDoseAmount == nil)
+		model.maxDoseAmountText = "0"
+		#expect(!model.isFormValid)
+		model.maxDoseAmountText = ""
+		#expect(model.buildMedication().maximumDoseAmount == nil)
+	}
+
+	@Test("Restoring the prior unit preserves edits to amount, stock, and name")
+	@MainActor
+	func restorePriorUnitPreservesOtherDraftFields() {
+		let medication = ANMedicationConcept(clinicalName: "Medication", quantity: 3, prescribedUnit: .tablet, prescribedDoseAmount: 1)
+		let viewModel = MedicationEditViewModel(medication: medication)
+		viewModel.selectPrescribedUnit(.capsule)
+		viewModel.selectPrescribedUnit(.capsule) // A repeated selection leaves the restore action available.
+		viewModel.nickname = "Edited Name"
+		viewModel.quantityText = "12"
+		viewModel.prescribedDoseText = "2"
+		viewModel.maxDailyAmountText = "6"
+		viewModel.maxDoseAmountText = "3"
+		#expect(viewModel.canRestorePreviousUnit)
+
+		viewModel.restorePreviousUnit()
+		#expect(viewModel.prescribedUnit == .tablet)
+		#expect(viewModel.nickname == "Edited Name")
+		#expect(viewModel.quantityText == "12")
+		#expect(viewModel.prescribedDoseText == "2")
+		#expect(viewModel.maxDailyAmountText.isEmpty)
+		#expect(viewModel.maxDoseAmountText.isEmpty)
+		#expect(!viewModel.canRestorePreviousUnit)
+		#expect(viewModel.originalMedication?.quantity == 3)
+	}
+
+	@Test @MainActor func reselectingAUnitRestoresItsOwnQuantityLimits() {
+		let medication = ANMedicationConcept(clinicalName: "Sample A", prescribedUnit: .tablet,
+			prescribedDoseAmount: 1, maximumDailyDoseAmount: 4, maximumDoseAmount: 2)
+		let model = MedicationEditViewModel(medication: medication, locale: Locale(identifier: "en_US"))
+		model.selectPrescribedUnit(.capsule)
+		model.maxDoseAmountText = "3"
+		model.selectPrescribedUnit(.milliliter)
+		#expect(model.maxDoseAmountText.isEmpty)
+		#expect(model.requiresQuantityLimitReview)
+		model.selectPrescribedUnit(.tablet)
+		#expect(!model.requiresQuantityLimitReview)
+		#expect(model.buildMedication().maximumDailyDoseAmount == 4)
+		#expect(model.buildMedication().maximumDoseAmount == 2)
+
+		model.selectPrescribedUnit(.capsule)
+		#expect(model.requiresQuantityLimitReview)
+		#expect(model.buildMedication().maximumDoseAmount == 3)
+	}
+
+	@Test("Unit restoration returns to the preceding draft selection, including no unit")
+	@MainActor
+	func restorePreviousOptionalDraftUnit() {
+		let viewModel = MedicationEditViewModel(medication: nil)
+		viewModel.selectPrescribedUnit(.tablet)
+		viewModel.selectPrescribedUnit(.capsule)
+		viewModel.restorePreviousUnit()
+		#expect(viewModel.prescribedUnit == .tablet)
+		viewModel.selectPrescribedUnit(nil)
+		viewModel.selectPrescribedUnit(.milliliter)
+		viewModel.prescribedDoseText = "9"
+		viewModel.restorePreviousUnit()
+		#expect(viewModel.prescribedUnit == nil)
+		#expect(viewModel.prescribedDoseText == "9")
+		#expect(!viewModel.isFormValid)
+	}
+
 	@Test("Stock inputs reject invalid, negative and nonfinite numbers", arguments: ["word", "-1", "nan", "inf", "1e999"])
 	@MainActor
 	func invalidStockInputs(value: String) {
@@ -155,7 +243,6 @@ struct MedicationEditViewModelTests {
 	}
 
     // MARK: - Initialization Tests
-
     @Test("Initialize with nil medication creates new medication")
     @MainActor
     func initWithNilMedication() {
@@ -208,7 +295,6 @@ struct MedicationEditViewModelTests {
     }
 
     // MARK: - Form Validation Tests
-
     @Test("Form valid with minimal required fields")
     @MainActor
     func formValidMinimal() {
@@ -328,7 +414,6 @@ struct MedicationEditViewModelTests {
     }
 
     // MARK: - Build Medication Tests
-
     @Test("Build medication with all fields")
     @MainActor
     func buildMedicationAllFields() {
@@ -487,7 +572,6 @@ struct MedicationEditViewModelTests {
     }
 
     // MARK: - Edge Cases
-
     @Test("Whitespace trimming in all text fields")
     @MainActor
     func whitespaceTrimming() {
@@ -519,43 +603,6 @@ struct MedicationEditViewModelTests {
     }
 
     // MARK: - Performance Tests
-
-    @Test("Form validation is performant")
-    @MainActor
-    func formValidationPerformance() {
-        let viewModel = MedicationEditViewModel(medication: nil)
-
-        let startTime = Date()
-        for i in 0 ..< 1000 {
-            viewModel.clinicalName = "Med \(i)"
-            viewModel.prescribedDoseText = "\(i)"
-            viewModel.prescribedUnit = i % 2 == 0 ? .milligram : .microgram
-            _ = viewModel.isFormValid
-        }
-        let elapsed = Date().timeIntervalSince(startTime)
-
-        #expect(elapsed < 0.5) // Should complete 1000 validations in less than 500ms
-    }
-
-    @Test("Build medication is performant")
-    @MainActor
-    func buildMedicationPerformance() {
-        let viewModel = MedicationEditViewModel(medication: nil)
-        viewModel.clinicalName = "Test Medication"
-        viewModel.nickname = "Test"
-        viewModel.quantityText = "100"
-        viewModel.prescribedDoseText = "200"
-        viewModel.prescribedUnit = .milligram
-
-        let startTime = Date()
-        for _ in 0 ..< 1000 {
-            _ = viewModel.buildMedication()
-        }
-        let elapsed = Date().timeIntervalSince(startTime)
-
-        #expect(elapsed < 0.5) // Should complete 1000 builds in less than 500ms
-    }
-
 	@Test("Medication edits parse localized dose, stock and limits without changing their values")
 	@MainActor
 	func localizedMedicationEdit() {

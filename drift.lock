@@ -1,0 +1,891 @@
+version = 1
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded.xcodeproj/project.pbxproj"
+sig = "a735f8ece03a5000"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/AppShortcuts.xcstrings"
+sig = "c8b3a384fc1a066d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/AsNeededApp.swift"
+sig = "d2d0cc51a17b58ea"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Constants/FontFamily.swift"
+sig = "2355c9ae3e75926b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Constants/UserDefaultsKeys.swift"
+sig = "c0a4daccfbd3dbb3"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Extensions/ANUnitConcept+Localization.swift"
+sig = "7e12db06e1493df1"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Extensions/AppStorage+Array.swift"
+sig = "b21d5c1c286ba28a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Extensions/Color+Contrast.swift"
+sig = "389e200209732b8d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Extensions/DoubleExtensions/Double+Formatting.swift"
+sig = "30f95cc943e6cc02"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Extensions/Font+CustomFonts.swift"
+sig = "d9b2a00ae601115b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Extensions/View+NoTruncate.swift"
+sig = "34a43c9da595206b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Main/MedicationView.swift"
+sig = "159620149914e451"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/DoseAmountInput.swift"
+sig = "d934d731a91f967b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/HistoryDoseWarningView.swift"
+sig = "5cf5927851ac5732"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/LogDosePickerModel.swift"
+sig = "ec0dd90050d5f377"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/LogDoseView.swift"
+sig = "7563784bd42c68b7"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationDetailView.swift"
+sig = "69cd7b8073049624"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationEditView.swift"
+sig = "ad2542f8757ed06d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationHistoryView.swift"
+sig = "8af334c180fcbaae"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationListView.swift"
+sig = "7977e2d314d9f53b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationTrendsView.swift"
+sig = "0d6797afa2bfd418"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/ViewModels/HistoryDateFilter.swift"
+sig = "82d2529edccbccef"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/ViewModels/MedicationEditViewModel.swift"
+sig = "336d18f3eca1f711"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/ViewModels/MedicationHistoryViewModel.swift"
+sig = "1af4a96e81d572af"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/ViewModels/MedicationListViewModel.swift"
+sig = "437a2f35ea654d19"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/ViewModels/MedicationTrendsViewModel.swift"
+sig = "c9352995a2354b93"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/ViewModels/TrendsDateRange.swift"
+sig = "e2fb8ccc2a230516"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Settings/AboutView.swift"
+sig = "4d722998764e26f9"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Settings/AppPreferencesView.swift"
+sig = "67fae5b8f3997b2b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Settings/AutomaticBackupView.swift"
+sig = "0582ab165bc24638"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Settings/DataPrivacyView.swift"
+sig = "12ca93210be6831d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Settings/FeedbackView.swift"
+sig = "9b6a209466cb2b91"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Settings/FontPreferencesView.swift"
+sig = "9d9bb933969a048a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Settings/ViewModels/AutomaticBackupViewModel.swift"
+sig = "387efabae97f21c3"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Support/SupportView.swift"
+sig = "7b32fd98dd974432"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/InfoPlist.xcstrings"
+sig = "ad3feb6397cd6eac"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Models/AppSettings.swift"
+sig = "ebfc771a1c3ec4b7"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Models/DoseReflection.swift"
+sig = "1340fe7b02b3afac"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Models/DoseStepPreferences.swift"
+sig = "9ee83848511c03c8"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Models/MedicationReflectionPreferences.swift"
+sig = "404db40e25fb986e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/AppDelegate.swift"
+sig = "63e3817e36f2cd9e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/AppReviewManager.swift"
+sig = "ef48464ff851548d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/AutomaticBackupManager.swift"
+sig = "2a517815e55321c6"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/DemoModeState.swift"
+sig = "6be0b982afe876a6"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/DoseReflectionCodec.swift"
+sig = "68b7fac5743014ea"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/FontManager.swift"
+sig = "dcd1df9abbeb485a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/FriendlyDoseConversionService.swift"
+sig = "e336bede01d44402"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/Intents/GetNextDoseIntent.swift"
+sig = "f71540081d13a1de"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/Intents/LogMedicationIntent.swift"
+sig = "a427f12478b72231"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationAvailabilityNotificationPlanner.swift"
+sig = "961aca0f28cdacb0"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationDoseGuidanceService.swift"
+sig = "897dc578577b5c39"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationDoseLimitMigration.swift"
+sig = "32a7c0bec554c171"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationHistoryDoseWarningService.swift"
+sig = "49df71c60ff74687"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationNotificationAction.swift"
+sig = "3cc7a0cd446e2ef4"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationNotificationResponseHandler.swift"
+sig = "8cb96e6aa69e9d18"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationNotificationUrgencyStore.swift"
+sig = "97e69e32b1d74c89"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationReminderRequest.swift"
+sig = "befc41ddf791d3b4"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationSearchService.swift"
+sig = "157dd745db9864c5"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MedicationStatusSummaryService.swift"
+sig = "3815f21c5c01b674"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/MigrationCoordinator.swift"
+sig = "779797f061267674"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/NavigationManager.swift"
+sig = "83d80c0e004f7261"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/NotificationDoseLogger.swift"
+sig = "d6f8ddb4a65b4cfe"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/NotificationManager.swift"
+sig = "e6896347f445de54"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/Persistence/DataStore.swift"
+sig = "c6dc6be19eb48e36"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/Persistence/MedicationPersistenceTransactions.swift"
+sig = "9d8256989ede71fe"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/Persistence/StorageHealthChecker.swift"
+sig = "26675ba52a0f5f7c"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/QuickLogFeedbackService.swift"
+sig = "ab4e03672edef2f9"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/RevenueCatManager.swift"
+sig = "3dd4238a2741e8d1"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/WatchConnectivity/WCReceiver.swift"
+sig = "ce47334fc4ab67f4"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/WidgetDoseNotificationReconciler.swift"
+sig = "51262a7d417aadd4"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/WidgetDoseRecordingPolicy.swift"
+sig = "7552e6ac20e688da"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/WidgetExperienceProjection.swift"
+sig = "0de2554bfdf596db"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Services/WidgetNavigationRoute.swift"
+sig = "cfc4ec9cf5a8599b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Shared/SharedPlatformContracts.swift"
+sig = "5aae93c1e577fbb6"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/DoseLogPreview.swift"
+sig = "e0d2c8e22e27ccd6"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/DoseReflectionFields.swift"
+sig = "5fd856ee09aa1b9b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/DoseReviewButton.swift"
+sig = "1418343efd06c1c8"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/DoseStepPreferencesLink.swift"
+sig = "284583737aba3c6e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/EnhancedMedicationSearchField.swift"
+sig = "e9ed4b89871b8fe1"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/FloatingLogDoseButton.swift"
+sig = "33b6cb4e9fb6b713"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/FloatingLogDoseScroll.swift"
+sig = "031e2feac19430b8"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/LogDosePickerSheet.swift"
+sig = "e370a8b593bf8450"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/MedicationRowComponent.swift"
+sig = "25f5517846793aec"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/PrescribedDoseSectionComponent.swift"
+sig = "d70150cbe2654f4d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/QuickLogToastView.swift"
+sig = "2179d6c79b2610a7"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/AppReviewManagerTests.swift"
+sig = "9f5699cf9c73a579"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/AtomicPersistenceTests.swift"
+sig = "dd194ef14083369e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/AutomaticBackupManagerTests.swift"
+sig = "cede80a4191a15ec"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/AutomaticBackupStabilizationTests.swift"
+sig = "18a94a2a7ead7aba"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/BackdatedDoseLoggingTests.swift"
+sig = "7bcae15c8b17dc41"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/CalendarSurfaceRegressionTests.swift"
+sig = "4425568c08be6c07"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/ColorContrastTests.swift"
+sig = "c48cf5ee115a2774"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DataImportIntegrityTests.swift"
+sig = "9a5818248e7a832c"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DataIntegrityTests.swift"
+sig = "3a504f14e129a1eb"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DataStoreTests.swift"
+sig = "fc73b29fc227b2f3"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DemoModeStateTests.swift"
+sig = "cda7adf1a07efcd5"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DoseConfirmationTests.swift"
+sig = "1272d374919a8568"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DoseEntryRegressionTests.swift"
+sig = "9e8ef9f66f27a099"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DoseRecordingSurfaceTests.swift"
+sig = "20fc5f94077ee16a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DoseReflectionCodecTests.swift"
+sig = "1350c11a57a19584"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DoseStockStabilityTests.swift"
+sig = "6836e8ee868ecf55"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DoubleFormattingTests.swift"
+sig = "622aacfa4dfa6833"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/Fixtures/Upgrades/upgrade-export-v1-no-settings.json"
+sig = "6fa7543c13cb3a9d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/Fixtures/Upgrades/upgrade-export-v1-sparse-settings.json"
+sig = "eaa4c829ac289c3b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/Fixtures/Upgrades/upgrade-fixture-manifest.json"
+sig = "e1fa77f1ad57edf6"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/FloatingDoseTargetTests.swift"
+sig = "987d51c7c9d26d21"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/FloatingLogDoseScrollTests.swift"
+sig = "c135648ce5a9668d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/FontFamilyTests.swift"
+sig = "1d247f64ca61be4e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/FontManagerTests.swift"
+sig = "c74303e7c76b7487"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/FriendlyDoseConversionTests.swift"
+sig = "318866ec203cf096"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/GetNextDoseIntentTests.swift"
+sig = "cd1f0df18df16b86"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/HistoryDateFilterTests.swift"
+sig = "880fd6cd06ad5f01"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/HistoryStockIntegrityTests.swift"
+sig = "97ca449a402ef99a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/LegacyWidgetIntentTests.swift"
+sig = "20c27d3394ae4e24"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/LocalizationResourceTests.swift"
+sig = "a79c01b1d14d5ac5"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/LocalizedFractionalQuantityTests.swift"
+sig = "383a12b2ce3c0200"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/LogDosePickerModelTests.swift"
+sig = "59bd7729447ab9cd"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/LogDoseSessionTests.swift"
+sig = "a826585341cb9c6e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationAvailabilityNotificationPlannerTests.swift"
+sig = "facdab8a10ae0c13"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationDetailViewModelTests.swift"
+sig = "70acab71d9643a57"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationDoseGuidanceServiceTests.swift"
+sig = "18d2266c53d08856"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationDoseLimitMigrationTests.swift"
+sig = "4c003257e440ba09"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationEditViewModelTests.swift"
+sig = "576283867faf2ab7"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationHistoryDoseWarningServiceTests.swift"
+sig = "2bbd31929c1a5fc0"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationHistoryViewModelTests.swift"
+sig = "663651bdf4c9657a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationNotificationActionTests.swift"
+sig = "25ad732f02fb81b9"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationOrderCompatibilityTests.swift"
+sig = "6e7d2b8d5393fcb6"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationReminderRequestTests.swift"
+sig = "db14a6e3363a3f2a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationSearchEnhancedTests.swift"
+sig = "29843bca681b3aa3"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationStatusSummaryServiceTests.swift"
+sig = "f026e8c4108f8c51"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationTrendsViewModelTests.swift"
+sig = "234474a9d2d87613"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/NotificationDoseLoggerTests.swift"
+sig = "e99e71fc68673f37"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/NotificationManagerTests.swift"
+sig = "46f82881b688d824"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/QuickLogFeedbackServiceTests.swift"
+sig = "ad51594f376291f2"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/QuickLogUndoRaceTests.swift"
+sig = "8296ff0a5507da3e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/ReminderPersistenceIntegrationTests.swift"
+sig = "33ce1dd775b7def3"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/RetiredQuestionSettingsTests.swift"
+sig = "fc623a58d0702f08"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/RevenueCatConfigurationTests.swift"
+sig = "0bba52d2b1d6528e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/ScheduledReminderReliabilityTests.swift"
+sig = "e2d71014ee4f495f"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/SettingsExportImportTests.swift"
+sig = "6c23a88aff20b395"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/SharedPlatformContractTests.swift"
+sig = "8e2e6b75f0ae1dcf"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/TrendsDateRangeTests.swift"
+sig = "34a49fab9300ed51"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/UpgradeFixtureTests.swift"
+sig = "652041eed6497a5b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/WatchMessageValidationTests.swift"
+sig = "a8dcc18f049b4a24"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/WidgetDoseRegressionTests.swift"
+sig = "430a2adc31836b86"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/WidgetExperienceProjectionTests.swift"
+sig = "15a0f78ac591d910"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/WidgetNavigationRouteTests.swift"
+sig = "71ddb5de99a6924b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/WidgetNotificationReconciliationTests.swift"
+sig = "4a473a36b4cc28b0"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/WidgetScopedNavigationTests.swift"
+sig = "d5740a6f2e78839a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededWidget/LogDoseWidgetIntent.swift"
+sig = "0ade659bc02059e0"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededWidget/MedicationLockScreenWidget.swift"
+sig = "dec15edcd9cf0bbf"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededWidget/WidgetDataProvider.swift"
+sig = "72edb2e1994d18ac"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededWidget/WidgetExperienceConfiguration.swift"
+sig = "70af678cadb1d65f"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededWidget/WidgetExperienceViews.swift"
+sig = "3b9ea949ff4d935e"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "WristAsNeeded Watch App/DoseLoggerView.swift"
+sig = "81bdd9d8ff37c502"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "WristAsNeeded Watch App/MedicationDetailView.swift"
+sig = "5bd312c22212d74a"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "WristAsNeeded Watch App/MedicationListView.swift"
+sig = "92ece66dc1b0a0c0"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "WristAsNeeded Watch App/QuantityEditorView.swift"
+sig = "5370e0432e88acd4"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "WristAsNeeded Watch App/WCSender.swift"
+sig = "b5955873931f36a8"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "WristAsNeeded Watch App/WatchMedication.swift"
+sig = "7ef13b154737c983"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "scripts/interruption-rehearsal/TransactionInterruptionRehearsal.swift"
+sig = "d52a02b181c98435"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "scripts/tests/drift.test.py"
+sig = "1104830b896107f5"
+
+[[bindings]]
+doc = "ai-rules/release-verification.md"
+target = "scripts/export-testflight.sh"
+sig = "84a78289ae7fa5c0"
+
+[[bindings]]
+doc = "ai-rules/release-verification.md"
+target = "scripts/release-handoff.py"
+sig = "592be72eaa6e1482"
+
+[[bindings]]
+doc = "ai-rules/release-verification.md"
+target = "scripts/tests/release-handoff.test.py"
+sig = "ff582c459860c6ce"
+
+[[bindings]]
+doc = "docs/architecture.md"
+target = "AsNeeded.xcodeproj/project.pbxproj"
+sig = "a735f8ece03a5000"
+
+[[bindings]]
+doc = "docs/architecture.md"
+target = "AsNeeded/Services/WatchConnectivity/WCReceiver.swift"
+sig = "ce47334fc4ab67f4"
+
+[[bindings]]
+doc = "docs/architecture.md"
+target = "AsNeeded/Shared/SharedPlatformContracts.swift"
+sig = "5aae93c1e577fbb6"
+
+[[bindings]]
+doc = "docs/architecture.md"
+target = "WristAsNeeded Watch App/WCSender.swift"
+sig = "b5955873931f36a8"
+
+[[bindings]]
+doc = "docs/drift.md"
+target = ".github/workflows/drift.yml"
+sig = "cda311ad626444cf"
+
+[[bindings]]
+doc = "docs/drift.md"
+target = "scripts/tests/drift.test.py"
+sig = "1104830b896107f5"
+
+[[bindings]]
+doc = "docs/maintenance/release-regression.md"
+target = "AsNeededTests/LongHistoryWorkloadTests.swift"
+sig = "ebacc60c1d40c283"
+
+[[bindings]]
+doc = "docs/maintenance/release-regression.md"
+target = "scripts/interruption-rehearsal/TransactionInterruptionRehearsal.swift"
+sig = "d52a02b181c98435"
+
+[[bindings]]
+doc = "docs/maintenance/release-regression.md"
+target = "scripts/interruption-rehearsal/run.sh"
+sig = "69fe7836110f7457"
+
+[[bindings]]
+doc = "docs/maintenance/release-regression.md"
+target = "scripts/upgrade-rehearsal/ReleaseUpgradeRehearsal.swift"
+sig = "29b03a6ad4b616bb"
+
+[[bindings]]
+doc = "docs/maintenance/release-regression.md"
+target = "scripts/upgrade-rehearsal/run.sh"
+sig = "0ae7a13b19b55be7"
+
+[[bindings]]
+doc = "scripts/README.md"
+target = "scripts/doctor.py"
+sig = "85c2d9d147ca76b5"
+
+[[bindings]]
+doc = "scripts/README.md"
+target = "scripts/tests/doctor.test.py"
+sig = "1574ebf7bba319b1"

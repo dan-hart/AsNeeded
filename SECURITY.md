@@ -44,6 +44,8 @@ This repository implements layered secret detection and safety checks:
 3. **Pre-push hook**: Catches secrets committed with `--no-verify`
 4. **GitHub Actions**: Server-side enforcement with TruffleHog and Gitleaks
 
+TruffleHog scans the pushed commit range and the pull request diff for maintained branches. On a new branch, the workflow uses the closest shared commit with a maintained integration branch as the scan base. A branch with unrelated history receives a full-history scan. The workflow also defines a manual full-history scan for audits.
+
 ### Known Limitations
 
 **Bypass Vectors (Documented):**

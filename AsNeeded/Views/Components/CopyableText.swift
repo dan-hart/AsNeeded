@@ -23,6 +23,7 @@ import UIKit
 /// - Medical record displays
 /// - Technical information that needs to be shared
 struct CopyableText: View {
+	@ObservedObject private var demoMode = DemoModeState.shared
 	let text: String
 	let font: Font
 	let weight: Font.Weight?
@@ -52,6 +53,23 @@ struct CopyableText: View {
 	}
 
 	var body: some View {
+		if demoMode.isEnabled {
+			Button { onTap?() } label: {
+				Text(demoMode.name(text))
+					.font(font)
+					.fontWeight(weight)
+					.foregroundStyle(color)
+					.noTruncate()
+					.demoNameRedacted()
+			}
+			.buttonStyle(.plain)
+			.disabled(onTap == nil)
+		} else {
+			copyableText
+		}
+	}
+
+	private var copyableText: some View {
 		Text(showCopiedMessage ? String(localized: "Copied to Clipboard!") : text)
 			.font(font)
 			.fontWeight(weight)
@@ -92,6 +110,7 @@ struct CopyableText: View {
 	// MARK: - Private Methods
 
 	private func copyToClipboard() {
+		guard !demoMode.isEnabled else { return }
 		withAnimation(.easeInOut(duration: 0.1)) {
 			isPressed = true
 		}

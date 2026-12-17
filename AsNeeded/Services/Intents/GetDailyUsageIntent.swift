@@ -70,7 +70,15 @@ struct GetDailyUsageIntent: AppIntent {
         let amount = todayUsage.totalAmount
         let doseCount = todayUsage.doseCount
 
-		let amountText = unit.localizedCompactAmount(for: amount)
+		let today = Calendar.current.startOfDay(for: .now)
+		let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today) ?? Date()
+		let included = snapshot.events.filter {
+			$0.eventType == .doseTaken && $0.medication?.id == targetMedication.id && $0.dose?.unit == unit &&
+				$0.date >= today && $0.date < tomorrow
+		}
+		let mapping = FriendlyDoseConversionService.uniformMapping(for: included)
+		let amountText = FriendlyDoseConversionService.text(for: .init(amount: amount, unit: unit), mode: .friendly,
+			using: mapping) ?? unit.localizedCompactAmount(for: amount)
 
         var responseText: String
         if doseCount == 1 {

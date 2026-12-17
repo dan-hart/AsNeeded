@@ -15,6 +15,7 @@ struct WidgetExperienceProjection: Sendable {
 		let timingUnknown: Bool
 		let supply: Double?
 		let supplyUnit: ANUnitConcept?
+		let supplyConversion: ANFriendlyDoseConversion?
 		let refillDate: Date?
 	}
 	struct Day: Identifiable, Equatable, Sendable {
@@ -28,6 +29,7 @@ struct WidgetExperienceProjection: Sendable {
 		let unit: ANUnitConcept?
 		let quantitiesComplete: Bool
 		let previousTotal: Double?
+		let doseConversion: ANFriendlyDoseConversion?
 		var total: Double { days.reduce(0) { $0 + $1.quantity } }
 		var count: Int { days.reduce(0) { $0 + $1.count } }
 	}
@@ -64,7 +66,8 @@ struct WidgetExperienceProjection: Sendable {
 				lastDose: doses.map(\.date).max(), nextWindow: next.flatMap { $0 > date ? $0 : nil }, automaticPriorityDate: next,
 				timingUnknown: { if case .unavailable = availability { return true }; return false }(),
 				supply: medication.quantity.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
-				supplyUnit: medication.prescribedUnit, refillDate: medication.nextRefillDate)
+				supplyUnit: medication.prescribedUnit,
+				supplyConversion: showNames ? medication.friendlyDoseConversion : nil, refillDate: medication.nextRefillDate)
 		} : []
 		self.medications = rows
 		automaticID = rows.min {
@@ -74,7 +77,7 @@ struct WidgetExperienceProjection: Sendable {
 		}?.id
 		let usageID = selectedID ?? automaticID
 		if storageAvailable, let medication = chosen.first(where: { $0.id == usageID }) {
-			usage = Self.usage(for: medication, events: events, at: date, calendar: calendar)
+			usage = Self.usage(for: medication, events: events, at: date, calendar: calendar, showNames: showNames)
 		} else { usage = nil }
 		let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) ?? date.addingTimeInterval(86400)
 		let boundaries = rows.compactMap(\.nextWindow).filter { $0 > date && $0 < midnight }
@@ -82,7 +85,7 @@ struct WidgetExperienceProjection: Sendable {
 		timelineDates = Array(upcoming) + [midnight]
 	}
 
-	private static func usage(for medication: ANMedicationConcept, events: [ANEventConcept], at date: Date, calendar: Calendar) -> Usage {
+	private static func usage(for medication: ANMedicationConcept, events: [ANEventConcept], at date: Date, calendar: Calendar, showNames: Bool) -> Usage {
 		let end = calendar.startOfDay(for: date)
 		let start = calendar.date(byAdding: .day, value: -7, to: end) ?? end
 		let previousStart = calendar.date(byAdding: .day, value: -7, to: start) ?? start
@@ -105,7 +108,11 @@ struct WidgetExperienceProjection: Sendable {
 		let previous = doses.filter { $0.date >= previousStart && $0.date < start }
 		let total = days.reduce(0) { $0 + $1.quantity }
 		let previousSum = previous.compactMap { $0.dose?.amount }.reduce(0, +)
+		let mapping = showNames ? FriendlyDoseConversionService.uniformMapping(for: current) : nil
+		let previousMapping = FriendlyDoseConversionService.uniformMapping(for: previous)
 		return Usage(days: days, unit: unit, quantitiesComplete: isComplete && total.isFinite,
-			previousTotal: isComplete && complete(previous) && !previous.isEmpty && previousSum.isFinite ? previousSum : nil)
+			previousTotal: isComplete && complete(previous) && !previous.isEmpty && previousSum.isFinite &&
+				(mapping == nil || mapping == previousMapping) ? previousSum : nil,
+			doseConversion: mapping)
 	}
 }

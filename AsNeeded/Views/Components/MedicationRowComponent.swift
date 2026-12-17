@@ -151,7 +151,7 @@ struct MedicationRowComponent: View {
                     )
                     .frame(width: medicationIconSize, height: medicationIconSize)
 
-                Image(systemName: medication.effectiveDisplaySymbol)
+                Image(systemName: medication.demoDisplaySymbol)
                     .font(.title3.weight(.semibold))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(medication.displayColor)
@@ -215,11 +215,15 @@ struct MedicationRowComponent: View {
 				.accessibilityLabel(quantityText(for: quantity))
 			}
 
-			if let nextWindowText = statusSummary?.nextWindowText {
+			if !demoMode.isEnabled, let nextWindowText = statusSummary?.nextWindowText {
 				Text(nextWindowText)
 					.font(.customFont(fontFamily, style: .caption2))
 					.foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
+			}
+
+			if let statusSummary, !medication.isArchived {
+				DoseReviewButton(medicationName: medication.displayName, summary: statusSummary)
 			}
 		}
 	}
@@ -249,18 +253,12 @@ struct MedicationRowComponent: View {
 				RoundedRectangle(cornerRadius: 14, style: .continuous)
 					.strokeBorder(medication.displayColor.dynamicFilledButtonForeground.opacity(0.2), lineWidth: 1)
 			}
+			.doseLogHoldRing(RoundedRectangle(cornerRadius: 14), color: medication.displayColor.dynamicFilledButtonForeground,
+				isHolding: isPressed && onQuickLog != nil, progress: holdProgress)
 			.scaleEffect(reduceMotion ? 1 : (isPressed || isLongPressing ? 0.95 : 1))
 		}
 		.buttonStyle(.plain)
         .contentShape(Rectangle())
-		.overlay {
-			RoundedRectangle(cornerRadius: 14)
-				.trim(from: 0, to: holdProgress)
-				.stroke(medication.displayColor.dynamicFilledButtonForeground, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-				.padding(2)
-				.allowsHitTesting(false)
-				.accessibilityHidden(true)
-		}
 		.anchorPreference(key: QuickLogHintAnchorKey.self, value: .bounds) { showQuickLogHintAnchor ? $0 : nil }
 		.doseLogPressGesture(
 			isPressed: $isPressed, isLongPressing: $isLongPressing, holdProgress: $holdProgress,
@@ -284,7 +282,14 @@ struct MedicationRowComponent: View {
     }
 
     private func quantityText(for quantity: Double) -> String {
-		let value = medication.prescribedUnit.map { $0.localizedCompactAmount(for: quantity) } ?? quantity.formattedAmount
+		let unitForStock = medication.prescribedUnit ?? .unit
+		let friendly = demoMode.isEnabled ? nil : FriendlyDoseConversionService.text(
+			for: .init(amount: quantity, unit: unitForStock), mode: .friendly, using: medication.friendlyDoseConversion)
+		let value = if demoMode.isEnabled {
+			ANUnitConcept.unit.localizedCompactAmount(for: quantity)
+		} else {
+			friendly ?? medication.prescribedUnit.map { $0.localizedCompactAmount(for: quantity) } ?? quantity.formattedAmount
+		}
 		return String(localized: "\(String(localized: "Remaining")): \(value)", comment: "Stock quantity label. The second interpolation is the complete localized quantity and unit. Use a count-neutral category label, not a verb agreeing with the hidden quantity.")
     }
 

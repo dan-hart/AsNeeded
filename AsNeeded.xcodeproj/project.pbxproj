@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A13000000000000000000003 /* SharedPlatformContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13000000000000000000002 /* SharedPlatformContracts.swift */; };
+		A13000000000000000000001 /* SharedPlatformContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13000000000000000000002 /* SharedPlatformContracts.swift */; };
 		A12000000000000000000001 /* MedicationPersistenceTransactions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12000000000000000000002 /* MedicationPersistenceTransactions.swift */; };
 		52133A022E9DB5B60055E06D /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52133A012E9DB5B60055E06D /* WidgetKit.framework */; };
 		52133A042E9DB5B60055E06D /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52133A032E9DB5B60055E06D /* SwiftUI.framework */; };
@@ -17,22 +19,15 @@
 		521B77CB2E6B92C5006A7439 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 521B77CA2E6B92C5006A7439 /* RevenueCat */; };
 		521B77CD2E6B92C5006A7439 /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 521B77CC2E6B92C5006A7439 /* RevenueCatUI */; };
 		521B77D12E6B92D8006A7439 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 521B77D02E6B92D8006A7439 /* StoreKit.framework */; };
-		523262712E7849E500047C67 /* ANStoreKitConfig.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 523262702E7849E500047C67 /* ANStoreKitConfig.storekit */; };
 		52457B402E88CBC10058E6F5 /* DHFlatUIColors in Frameworks */ = {isa = PBXBuildFile; productRef = DHFLATUI00000000000000002 /* DHFlatUIColors */; };
 		524942E72CA2C9E5004DB0EC /* WristAsNeeded Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 524942DA2CA2C9E4004DB0EC /* WristAsNeeded Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5256E8092E6B861D0072C6F0 /* PRIVACY.md in Resources */ = {isa = PBXBuildFile; fileRef = 5256E8072E6B861D0072C6F0 /* PRIVACY.md */; };
-		5256E80A2E6B861D0072C6F0 /* CLAUDE.md in Resources */ = {isa = PBXBuildFile; fileRef = 5256E8062E6B861D0072C6F0 /* CLAUDE.md */; };
-		5258A0232E784BB2004AE4C5 /* StoreKitTestCertificate.cer in Resources */ = {isa = PBXBuildFile; fileRef = 5258A0222E784BB2004AE4C5 /* StoreKitTestCertificate.cer */; };
 		52929DA628EF270100C996E0 /* SFSafeSymbols in Frameworks */ = {isa = PBXBuildFile; productRef = 52929DA528EF270100C996E0 /* SFSafeSymbols */; };
-		52A90B9A2E60F6C10016124C /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 52A90B992E60F6C10016124C /* README.md */; };
 		52A90B9B2E60F6C10016124C /* LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 52A90B982E60F6C10016124C /* LICENSE.txt */; };
 		52BD23C92E6C87B600985CD3 /* DHLoggingKit in Frameworks */ = {isa = PBXBuildFile; productRef = 52BD23C82E6C87B600985CD3 /* DHLoggingKit */; };
 		52BD23CC2E6C87CF00985CD3 /* ANModelKit in Frameworks */ = {isa = PBXBuildFile; productRef = 52BD23CB2E6C87CF00985CD3 /* ANModelKit */; };
 		52BD23CF2E6C87FC00985CD3 /* SwiftRxNorm in Frameworks */ = {isa = PBXBuildFile; productRef = 52BD23CE2E6C87FC00985CD3 /* SwiftRxNorm */; };
 		52C349AA2E552F980040CEB8 /* Boutique in Frameworks */ = {isa = PBXBuildFile; productRef = 52C349A92E552F980040CEB8 /* Boutique */; };
-		52DE375F2E5531B100DD3B1A /* ANModelKit in Frameworks */ = {isa = PBXBuildFile; productRef = 52DE375E2E5531B100DD3B1A /* ANModelKit */; };
-		52DE37612E5531B100DD3B1A /* SwiftRxNorm in Frameworks */ = {isa = PBXBuildFile; productRef = 52DE37602E5531B100DD3B1A /* SwiftRxNorm */; };
-		52F6AE322E67A9F6005CF0A1 /* DHLoggingKit in Frameworks */ = {isa = PBXBuildFile; productRef = 52F6AE312E67A9F6005CF0A1 /* DHLoggingKit */; };
 		A12000000000000000000201 /* MedicationSafetyProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12000000000000000000101 /* MedicationSafetyProfile.swift */; };
 		A12000000000000000000202 /* MedicationDoseGuidanceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12000000000000000000102 /* MedicationDoseGuidanceService.swift */; };
 		A12000000000000000000203 /* MedicationNotificationClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12000000000000000000103 /* MedicationNotificationClient.swift */; };
@@ -50,6 +45,11 @@
 		A12900000000000000000002 /* Localizable.xcstrings in Widget Resources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000001 /* Localizable.xcstrings */; };
 		A12900000000000000000003 /* Localizable.xcstrings in Watch Resources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000001 /* Localizable.xcstrings */; };
 		A12900000000000000000005 /* ANUnitConcept+Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000004 /* ANUnitConcept+Localization.swift */; };
+		A12900000000000000000007 /* FriendlyDoseConversionService.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000006 /* FriendlyDoseConversionService.swift */; };
+		A12900000000000000000008 /* FriendlyDoseConversionService.swift in Watch Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000006 /* FriendlyDoseConversionService.swift */; };
+		A12900000000000000000009 /* ANModelKit in Watch Frameworks */ = {isa = PBXBuildFile; productRef = A12900000000000000000010 /* ANModelKit */; };
+		A12900000000000000000012 /* Double+Formatting.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000011 /* Double+Formatting.swift */; };
+		A12900000000000000000013 /* Double+Formatting.swift in Watch Sources */ = {isa = PBXBuildFile; fileRef = A12900000000000000000011 /* Double+Formatting.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -112,6 +112,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A13000000000000000000002 /* SharedPlatformContracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AsNeeded/Shared/SharedPlatformContracts.swift"; sourceTree = SOURCE_ROOT; };
 		A12000000000000000000002 /* MedicationPersistenceTransactions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsNeeded/Services/Persistence/MedicationPersistenceTransactions.swift; sourceTree = SOURCE_ROOT; };
 		52133A002E9DB5B60055E06D /* AsNeededWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AsNeededWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		52133A012E9DB5B60055E06D /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = /System/Library/Frameworks/WidgetKit.framework; sourceTree = "<absolute>"; };
@@ -142,6 +143,8 @@
 		A12000000000000000000502 /* LogDoseWidgetIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsNeededWidget/LogDoseWidgetIntent.swift; sourceTree = SOURCE_ROOT; };
 		A12900000000000000000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AsNeeded/Localizable.xcstrings; sourceTree = SOURCE_ROOT; };
 		A12900000000000000000004 /* ANUnitConcept+Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AsNeeded/Extensions/ANUnitConcept+Localization.swift"; sourceTree = SOURCE_ROOT; };
+		A12900000000000000000006 /* FriendlyDoseConversionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsNeeded/Services/FriendlyDoseConversionService.swift; sourceTree = SOURCE_ROOT; };
+		A12900000000000000000011 /* Double+Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AsNeeded/Extensions/DoubleExtensions/Double+Formatting.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -193,6 +196,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A12900000000000000000009 /* ANModelKit in Watch Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -204,13 +208,10 @@
 				521B77C92E6B92C5006A7439 /* ReceiptParser in Frameworks */,
 				52C349AA2E552F980040CEB8 /* Boutique in Frameworks */,
 				521B77CB2E6B92C5006A7439 /* RevenueCat in Frameworks */,
-				52DE375F2E5531B100DD3B1A /* ANModelKit in Frameworks */,
 				521B77CD2E6B92C5006A7439 /* RevenueCatUI in Frameworks */,
-				52F6AE322E67A9F6005CF0A1 /* DHLoggingKit in Frameworks */,
 				521B77D12E6B92D8006A7439 /* StoreKit.framework in Frameworks */,
 				52BD23C92E6C87B600985CD3 /* DHLoggingKit in Frameworks */,
 				52BD23CC2E6C87CF00985CD3 /* ANModelKit in Frameworks */,
-				52DE37612E5531B100DD3B1A /* SwiftRxNorm in Frameworks */,
 				52BD23CF2E6C87FC00985CD3 /* SwiftRxNorm in Frameworks */,
 				52929DA628EF270100C996E0 /* SFSafeSymbols in Frameworks */,
 			);
@@ -320,6 +321,7 @@
 			);
 			name = "WristAsNeeded Watch App";
 			packageProductDependencies = (
+				A12900000000000000000010 /* ANModelKit */,
 			);
 			productName = "WristAsNeeded Watch App";
 			productReference = 524942DA2CA2C9E4004DB0EC /* WristAsNeeded Watch App.app */;
@@ -349,9 +351,6 @@
 			packageProductDependencies = (
 				52929DA528EF270100C996E0 /* SFSafeSymbols */,
 				52C349A92E552F980040CEB8 /* Boutique */,
-				52DE375E2E5531B100DD3B1A /* ANModelKit */,
-				52DE37602E5531B100DD3B1A /* SwiftRxNorm */,
-				52F6AE312E67A9F6005CF0A1 /* DHLoggingKit */,
 				521B77C82E6B92C5006A7439 /* ReceiptParser */,
 				521B77CA2E6B92C5006A7439 /* RevenueCat */,
 				521B77CC2E6B92C5006A7439 /* RevenueCatUI */,
@@ -463,12 +462,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				523262712E7849E500047C67 /* ANStoreKitConfig.storekit in Resources */,
 				5256E8092E6B861D0072C6F0 /* PRIVACY.md in Resources */,
-				5256E80A2E6B861D0072C6F0 /* CLAUDE.md in Resources */,
-				52A90B9A2E60F6C10016124C /* README.md in Resources */,
 				52A90B9B2E60F6C10016124C /* LICENSE.txt in Resources */,
-				5258A0232E784BB2004AE4C5 /* StoreKitTestCertificate.cer in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -486,6 +481,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A12900000000000000000007 /* FriendlyDoseConversionService.swift in Widget Sources */,
+				A12900000000000000000012 /* Double+Formatting.swift in Widget Sources */,
 				A12900000000000000000005 /* ANUnitConcept+Localization.swift in Sources */,
 				A12000000000000000000001 /* MedicationPersistenceTransactions.swift in Sources */,
 				A12000000000000000000405 /* View+NoTruncate.swift in Sources */,
@@ -493,6 +490,7 @@
 				A12000000000000000000403 /* Font+CustomFonts.swift in Sources */,
 				A12000000000000000000402 /* WidgetExperienceProjection.swift in Sources */,
 				A12000000000000000000401 /* WidgetNavigationRoute.swift in Sources */,
+				A13000000000000000000001 /* SharedPlatformContracts.swift in Sources */,
 				A12000000000000000000207 /* WidgetDoseNotificationReconciler.swift in Sources */,
 				A12000000000000000000206 /* WidgetDoseRecordingPolicy.swift in Sources */,
 				A12000000000000000000205 /* MedicationReminderRequest.swift in Sources */,
@@ -507,6 +505,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A12900000000000000000008 /* FriendlyDoseConversionService.swift in Watch Sources */,
+				A12900000000000000000013 /* Double+Formatting.swift in Watch Sources */,
+				A13000000000000000000003 /* SharedPlatformContracts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -553,7 +554,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_ENTITLEMENTS = AsNeededWidget/AsNeededWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 324;
+				CURRENT_PROJECT_VERSION = 363;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -575,7 +576,7 @@
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codedbydan.AsNeeded.AsNeededWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -600,7 +601,7 @@
 				CODE_SIGN_ENTITLEMENTS = AsNeededWidget/AsNeededWidget.entitlements;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ASNEEDED_WIDGET_EXTENSION";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 324;
+				CURRENT_PROJECT_VERSION = 363;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -622,7 +623,7 @@
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codedbydan.AsNeeded.AsNeededWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -646,7 +647,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "WristAsNeeded Watch App/WristAsNeeded Watch App.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 324;
+				CURRENT_PROJECT_VERSION = 363;
 				DEVELOPMENT_ASSET_PATHS = "\"WristAsNeeded Watch App/Preview Content\"";
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_PREVIEWS = YES;
@@ -664,7 +665,7 @@
 					"@executable_path/Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codedbydan.AsNeeded.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -685,7 +686,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "WristAsNeeded Watch App/WristAsNeeded Watch App.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 324;
+				CURRENT_PROJECT_VERSION = 363;
 				DEVELOPMENT_ASSET_PATHS = "\"WristAsNeeded Watch App/Preview Content\"";
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_PREVIEWS = YES;
@@ -703,7 +704,7 @@
 					"@executable_path/Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codedbydan.AsNeeded.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -845,7 +846,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = AsNeeded/AsNeeded.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 324;
+				CURRENT_PROJECT_VERSION = 363;
 				DEVELOPMENT_ASSET_PATHS = "\"AsNeeded/Preview Content\"";
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_PREVIEWS = YES;
@@ -866,7 +867,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codedbydan.AsNeeded;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -888,7 +889,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = AsNeeded/AsNeeded.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 324;
+				CURRENT_PROJECT_VERSION = 363;
 				DEVELOPMENT_ASSET_PATHS = "\"AsNeeded/Preview Content\"";
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_PREVIEWS = YES;
@@ -909,7 +910,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codedbydan.AsNeeded;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -928,13 +929,13 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 324;
+				CURRENT_PROJECT_VERSION = 363;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codedbydan.AsNeededTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -953,13 +954,13 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 324;
+				CURRENT_PROJECT_VERSION = 363;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codedbydan.AsNeededTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -1052,7 +1053,7 @@
 			repositoryURL = "https://github.com/dan-hart/ANModelKit";
 			requirement = {
 				kind = revision;
-				revision = ee9eb9e1603f1832cace9dea4a5fa07247d5de51;
+				revision = a1967f3b06dbbc1826779bf9066c0d238ad33c52;
 			};
 		};
 		52BD23CD2E6C87FC00985CD3 /* XCRemoteSwiftPackageReference "SwiftRxNorm" */ = {
@@ -1132,22 +1133,15 @@
 			package = 52C349A82E552F980040CEB8 /* XCRemoteSwiftPackageReference "Boutique" */;
 			productName = Boutique;
 		};
-		52DE375E2E5531B100DD3B1A /* ANModelKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = ANModelKit;
-		};
-		52DE37602E5531B100DD3B1A /* SwiftRxNorm */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = SwiftRxNorm;
-		};
-		52F6AE312E67A9F6005CF0A1 /* DHLoggingKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = DHLoggingKit;
-		};
 		DHFLATUI00000000000000002 /* DHFlatUIColors */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = DHFLATUI00000000000000001 /* XCRemoteSwiftPackageReference "DHFlatUIColors" */;
 			productName = DHFlatUIColors;
+		};
+		A12900000000000000000010 /* ANModelKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 52BD23CA2E6C87CF00985CD3 /* XCRemoteSwiftPackageReference "ANModelKit" */;
+			productName = ANModelKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

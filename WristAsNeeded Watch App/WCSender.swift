@@ -17,11 +17,14 @@ final class WCSender: NSObject, ObservableObject {
 	@Published var loadErrorMessage: String?
 	@Published var actionMessage: String?
 	@Published var isSendingAction = false
+	@Published private(set) var doseResults: [UUID: SharedPlatformContracts.WatchMessage.DoseSaveStatus] = [:]
+	private var pendingDoseIDs: Set<UUID> = []
 
 	enum ActionOutcome {
 		case saved
 		case queued
 		case failed
+		case conversionChanged
 	}
 
 	/// A queued transfer is not a saved dose. Only the phone's persistence reply confirms saving.
@@ -33,31 +36,68 @@ final class WCSender: NSObject, ObservableObject {
 			return .failed
 		}
 		var payload = value
-		if key == "logDose", var dose = value as? [String: Any] {
-			if dose["eventID"] == nil { dose["eventID"] = UUID().uuidString }
-			if dose["date"] == nil { dose["date"] = Date() }
+		var doseID: UUID?
+		if key == SharedPlatformContracts.WatchMessage.logDose, var dose = value as? [String: Any] {
+			if dose[SharedPlatformContracts.WatchMessage.eventID] == nil { dose[SharedPlatformContracts.WatchMessage.eventID] = UUID().uuidString }
+			if dose[SharedPlatformContracts.WatchMessage.date] == nil { dose[SharedPlatformContracts.WatchMessage.date] = Date() }
+			if dose[SharedPlatformContracts.WatchMessage.friendlyDoseConversion] != nil {
+				dose[SharedPlatformContracts.WatchMessage.expectsDoseSaveStatus] = true
+				doseID = (dose[SharedPlatformContracts.WatchMessage.eventID] as? String).flatMap(UUID.init(uuidString:))
+			}
 			payload = dose
 		}
 		let message = [key: payload]
 		guard session.isReachable else {
+			if let doseID { pendingDoseIDs.insert(doseID) }
 			session.transferUserInfo(message)
-			actionMessage = key == "logDose"
+			actionMessage = key == SharedPlatformContracts.WatchMessage.logDose
 				? String(localized: "Waiting to sync with iPhone. Don’t log this dose again.")
 				: String(localized: "Quantity is waiting to sync with iPhone.")
 			return .queued
 		}
 		isSendingAction = true
 		actionMessage = String(localized: "Saving on iPhone…")
-		let saved: Bool = await withCheckedContinuation { continuation in
+		let expectedID = doseID
+		let status: SharedPlatformContracts.WatchMessage.DoseSaveStatus = await withCheckedContinuation { continuation in
 			session.sendMessage(message, replyHandler: { reply in
-				continuation.resume(returning: reply["saved"] as? Bool == true)
+				if let expectedID, let result = Self.doseResult(reply) {
+					continuation.resume(returning: result.id == expectedID ? result.status : .failed)
+				} else {
+					continuation.resume(returning: reply[SharedPlatformContracts.WatchMessage.saved] as? Bool == true ? .saved : .failed)
+				}
 			}, errorHandler: { _ in
-				continuation.resume(returning: false)
+				continuation.resume(returning: .failed)
 			})
 		}
 		isSendingAction = false
-		actionMessage = saved ? String(localized: "Saved on iPhone.") : String(localized: "Couldn’t confirm saving. Check iPhone before trying again.")
-		return saved ? .saved : .failed
+		return present(status)
+	}
+
+	private static func doseResult(_ message: [String: Any]) -> (id: UUID, status: SharedPlatformContracts.WatchMessage.DoseSaveStatus)? {
+		guard let id = (message[SharedPlatformContracts.WatchMessage.eventID] as? String).flatMap(UUID.init(uuidString:)),
+			let raw = message[SharedPlatformContracts.WatchMessage.doseSaveStatus] as? String,
+			let status = SharedPlatformContracts.WatchMessage.DoseSaveStatus(rawValue: raw) else { return nil }
+		return (id, status)
+	}
+
+	func consumeDoseResult(_ id: UUID) {
+		doseResults.removeValue(forKey: id)
+	}
+
+	@discardableResult
+	private func present(_ status: SharedPlatformContracts.WatchMessage.DoseSaveStatus) -> ActionOutcome {
+		switch status {
+		case .saved:
+			actionMessage = String(localized: "Saved on iPhone.")
+			return .saved
+		case .conversionChanged:
+			actionMessage = String(localized: "Dose not saved. The conversion changed. Refresh the medication and review the amount.")
+			sendMessage(key: SharedPlatformContracts.WatchMessage.getMedications, value: true)
+			return .conversionChanged
+		case .failed:
+			actionMessage = String(localized: "Couldn’t confirm saving. Check iPhone before trying again.")
+			return .failed
+		}
 	}
 
     init(session: WCSession = .default) {
@@ -91,25 +131,35 @@ final class WCSender: NSObject, ObservableObject {
 
     private func handleMessage(_ message: [String: Any]) {
         DispatchQueue.main.async {
-            if let medicationsData = message["medications"] as? [[String: Any]] {
+            if let medicationsData = message[SharedPlatformContracts.WatchMessage.medications] as? [[String: Any]] {
                 self.medications = medicationsData.map { WatchMedication(from: $0) }
 				self.hasLoadedMedications = true
 				self.loadErrorMessage = nil
             }
 
+			if let result = Self.doseResult(message) {
+				guard self.pendingDoseIDs.remove(result.id) != nil else { return }
+				if self.doseResults.count >= 32, let discarded = self.doseResults.keys.first {
+					self.doseResults.removeValue(forKey: discarded)
+				}
+				self.doseResults[result.id] = result.status
+				self.present(result.status)
+				return
+			}
+
             // Handle confirmations from iPhone
-            if let doseLogged = message["doseLogged"] as? Bool, doseLogged {
+            if let doseLogged = message[SharedPlatformContracts.WatchMessage.doseLogged] as? Bool, doseLogged {
                 // Dose was successfully logged
                 WKInterfaceDevice.current().play(.notification)
 				self.actionMessage = String(localized: "Dose saved on iPhone.")
             }
 
-            if let quantityUpdated = message["quantityUpdated"] as? Bool, quantityUpdated {
+            if let quantityUpdated = message[SharedPlatformContracts.WatchMessage.quantityUpdated] as? Bool, quantityUpdated {
                 // Quantity was successfully updated
                 print("Quantity updated successfully")
 				self.actionMessage = String(localized: "Quantity saved on iPhone.")
             }
-			if message["saveFailed"] as? Bool == true {
+			if message[SharedPlatformContracts.WatchMessage.saveFailed] as? Bool == true {
 				self.actionMessage = String(localized: "Couldn’t confirm saving. Check iPhone before trying again.")
 			}
         }
@@ -135,7 +185,7 @@ extension WCSender: WCSessionDelegate {
 
     func session(_: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         handleMessage(message)
-        replyHandler(["received": true])
+        replyHandler([SharedPlatformContracts.WatchMessage.received: true])
     }
 
     func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any]) {

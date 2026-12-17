@@ -6,6 +6,9 @@ struct WatchMedication: Identifiable, Codable {
 	let quantity: Double
 	let prescribedDoseAmount: Double?
 	let prescribedUnit: String?
+	let friendlyConversionData: Data?
+	let friendlyStorageUnitIdentifier: String?
+	let friendlyHasDefault: Bool?
 	private let payloadCanTakeNow: Bool
 	let nextDoseDate: Date?
 	let lowStock: Bool
@@ -26,13 +29,19 @@ struct WatchMedication: Identifiable, Codable {
 		nextDoseDate: Date? = nil,
 		lowStock: Bool = false,
 		refillSoon: Bool = false,
-		statusMessage: String? = nil
+		statusMessage: String? = nil,
+		friendlyConversionData: Data? = nil,
+		friendlyStorageUnitIdentifier: String? = nil,
+		friendlyHasDefault: Bool? = nil
 	) {
 		self.id = id
 		self.displayName = displayName
 		self.quantity = quantity
 		self.prescribedDoseAmount = prescribedDoseAmount
 		self.prescribedUnit = prescribedUnit
+		self.friendlyConversionData = friendlyConversionData
+		self.friendlyStorageUnitIdentifier = friendlyStorageUnitIdentifier
+		self.friendlyHasDefault = friendlyHasDefault
 		self.payloadCanTakeNow = canTakeNow
 		self.nextDoseDate = nextDoseDate
 		self.lowStock = lowStock
@@ -41,16 +50,19 @@ struct WatchMedication: Identifiable, Codable {
 	}
 
 	init(from dict: [String: Any]) {
-		id = UUID(uuidString: dict["id"] as? String ?? "") ?? UUID()
-		displayName = dict["displayName"] as? String ?? String(localized: "Unknown")
-		quantity = dict["quantity"] as? Double ?? 0.0
-		prescribedDoseAmount = dict["prescribedDoseAmount"] as? Double
-		prescribedUnit = dict["prescribedUnit"] as? String
-		payloadCanTakeNow = dict["canTakeNow"] as? Bool ?? false
-		nextDoseDate = dict["nextDoseDate"] as? Date
-		lowStock = dict["lowStock"] as? Bool ?? false
-		refillSoon = dict["refillSoon"] as? Bool ?? false
-		if let key = dict["statusMessageKey"] as? String, !key.isEmpty {
+		id = UUID(uuidString: dict[SharedPlatformContracts.WatchMessage.id] as? String ?? "") ?? UUID()
+		displayName = dict[SharedPlatformContracts.WatchMessage.displayName] as? String ?? String(localized: "Unknown")
+		quantity = dict[SharedPlatformContracts.WatchMessage.quantity] as? Double ?? 0.0
+		prescribedDoseAmount = dict[SharedPlatformContracts.WatchMessage.prescribedDoseAmount] as? Double
+		prescribedUnit = dict[SharedPlatformContracts.WatchMessage.prescribedUnit] as? String
+		friendlyConversionData = dict[SharedPlatformContracts.WatchMessage.friendlyDoseConversion] as? Data
+		friendlyStorageUnitIdentifier = dict[SharedPlatformContracts.WatchMessage.friendlyStoredUnit] as? String
+		friendlyHasDefault = dict[SharedPlatformContracts.WatchMessage.friendlyHasDefault] as? Bool
+		payloadCanTakeNow = dict[SharedPlatformContracts.WatchMessage.canTakeNow] as? Bool ?? false
+		nextDoseDate = dict[SharedPlatformContracts.WatchMessage.nextDoseDate] as? Date
+		lowStock = dict[SharedPlatformContracts.WatchMessage.lowStock] as? Bool ?? false
+		refillSoon = dict[SharedPlatformContracts.WatchMessage.refillSoon] as? Bool ?? false
+		if let key = dict[SharedPlatformContracts.WatchMessage.statusMessageKey] as? String, !key.isEmpty {
 			statusMessage = String(localized: String.LocalizationValue(key))
 		} else if let nextDoseDate {
 			// Resolve date-bearing guidance on Watch so its locale can differ from iPhone.
@@ -59,7 +71,7 @@ struct WatchMedication: Identifiable, Codable {
 				: String(localized: "Next saved window: \(nextDoseDate.formatted(date: .abbreviated, time: .shortened)). Follow your prescription and care instructions.")
 		} else {
 			// Unknown/no-date legacy messages have no language-neutral metadata. Preserve them verbatim.
-			statusMessage = dict["statusMessage"] as? String
+			statusMessage = dict[SharedPlatformContracts.WatchMessage.statusMessage] as? String
 		}
 	}
 
@@ -106,8 +118,12 @@ struct WatchMedication: Identifiable, Codable {
 
 	/// Presentation only; selectors and sync payloads retain the original unit and amount.
 	static func localizedAmount(_ amount: Double, unit rawValue: String, locale: Locale = .current) -> String {
-		// Match the existing two-decimal presentation while keeping a numeric plural argument.
-		let displayedAmount = amount.truncatingRemainder(dividingBy: 1) == 0 ? amount : (amount * 100).rounded() / 100
+		amount.renderedAmount { displayedAmount in
+			localizedPluralAmount(displayedAmount, unit: rawValue, locale: locale)
+		}
+	}
+
+	private static func localizedPluralAmount(_ displayedAmount: Double, unit rawValue: String, locale: Locale) -> String {
 		let phrase: String
 		switch rawValue {
 		case "milligram", "mg": phrase = String(localized: "\(displayedAmount, specifier: "%.15g") milligrams", locale: locale)
@@ -141,7 +157,7 @@ struct WatchMedication: Identifiable, Codable {
 		case "bowl": phrase = String(localized: "\(displayedAmount, specifier: "%.15g") bowls", locale: locale)
 		case "joint": phrase = String(localized: "\(displayedAmount, specifier: "%.15g") joints", locale: locale)
 		case "dab": phrase = String(localized: "\(displayedAmount, specifier: "%.15g") dabs", locale: locale)
-		default: phrase = "\(displayedAmount.formatted(.number.precision(.fractionLength(0...2)).locale(locale))) \(rawValue)"
+		default: phrase = "\(displayedAmount.formattedAmount(locale: locale)) \(rawValue)"
 		}
 		return preservingCountPrecision(in: phrase, amount: displayedAmount, locale: locale)
 	}
@@ -158,7 +174,7 @@ struct WatchMedication: Identifiable, Codable {
 			return phrase
 		}
 		var result = phrase
-		result.replaceSubrange(range, with: amount.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...2))))
+		result.replaceSubrange(range, with: amount.formattedAmount(locale: locale))
 		return result
 	}
 
@@ -181,6 +197,9 @@ struct WatchMedication: Identifiable, Codable {
 		case quantity
 		case prescribedDoseAmount
 		case prescribedUnit
+		case friendlyConversionData
+		case friendlyStorageUnitIdentifier
+		case friendlyHasDefault
 		case payloadCanTakeNow = "canTakeNow"
 		case nextDoseDate
 		case lowStock

@@ -13,15 +13,15 @@ struct SendableMessage: Sendable {
     let quantityUpdateData: QuantityUpdateData?
 
     init(from message: [String: Any]) {
-        getMedications = message["getMedications"] != nil
+        getMedications = message[SharedPlatformContracts.WatchMessage.getMedications] != nil
 
-        if let logDose = message["logDose"] as? [String: Any] {
+        if let logDose = message[SharedPlatformContracts.WatchMessage.logDose] as? [String: Any] {
             logDoseData = LogDoseData(from: logDose)
         } else {
             logDoseData = nil
         }
 
-        if let quantityUpdate = message["updateQuantity"] as? [String: Any] {
+        if let quantityUpdate = message[SharedPlatformContracts.WatchMessage.updateQuantity] as? [String: Any] {
             quantityUpdateData = QuantityUpdateData(from: quantityUpdate)
         } else {
             quantityUpdateData = nil
@@ -37,6 +37,8 @@ struct LogDoseData: Sendable {
     let quantityConsumed: Double?
 	let eventID: UUID?
 	let date: Date?
+	let friendlyDoseConversion: ANFriendlyDoseConversion?
+	let expectsDoseSaveStatus: Bool
 	private let invalidRetryMetadata: Bool
 
 	var isValid: Bool {
@@ -47,14 +49,18 @@ struct LogDoseData: Sendable {
 	}
 
     init(from dict: [String: Any]) {
-        medicationId = dict["medicationId"] as? String ?? ""
-        doseAmount = dict["doseAmount"] as? Double ?? 0.0
-        doseUnit = dict["doseUnit"] as? String ?? ""
-        quantityConsumed = dict["quantityConsumed"] as? Double
-		eventID = (dict["eventID"] as? String).flatMap(UUID.init(uuidString:))
-		date = dict["date"] as? Date
-		invalidRetryMetadata = (dict["eventID"] != nil && eventID == nil) ||
-			(dict["date"] != nil && (date == nil || date?.timeIntervalSince1970.isFinite != true))
+        medicationId = dict[SharedPlatformContracts.WatchMessage.medicationId] as? String ?? ""
+        doseAmount = dict[SharedPlatformContracts.WatchMessage.doseAmount] as? Double ?? 0.0
+        doseUnit = dict[SharedPlatformContracts.WatchMessage.doseUnit] as? String ?? ""
+        quantityConsumed = dict[SharedPlatformContracts.WatchMessage.quantityConsumed] as? Double
+		eventID = (dict[SharedPlatformContracts.WatchMessage.eventID] as? String).flatMap(UUID.init(uuidString:))
+		date = dict[SharedPlatformContracts.WatchMessage.date] as? Date
+		let conversionData = dict[SharedPlatformContracts.WatchMessage.friendlyDoseConversion] as? Data
+		friendlyDoseConversion = conversionData.flatMap { try? JSONDecoder().decode(ANFriendlyDoseConversion.self, from: $0) }
+		expectsDoseSaveStatus = dict[SharedPlatformContracts.WatchMessage.expectsDoseSaveStatus] as? Bool == true
+		invalidRetryMetadata = (dict[SharedPlatformContracts.WatchMessage.friendlyDoseConversion] != nil &&
+			(friendlyDoseConversion == nil || eventID == nil)) || (dict[SharedPlatformContracts.WatchMessage.eventID] != nil && eventID == nil) ||
+			(dict[SharedPlatformContracts.WatchMessage.date] != nil && (date == nil || date?.timeIntervalSince1970.isFinite != true))
     }
 }
 
@@ -68,8 +74,8 @@ struct QuantityUpdateData: Sendable {
 	}
 
     init(from dict: [String: Any]) {
-        medicationId = dict["medicationId"] as? String ?? ""
-		quantity = dict["quantity"] as? Double ?? .nan
+        medicationId = dict[SharedPlatformContracts.WatchMessage.medicationId] as? String ?? ""
+		quantity = dict[SharedPlatformContracts.WatchMessage.quantity] as? Double ?? .nan
     }
 }
 
@@ -105,34 +111,57 @@ final class WCReceiver: NSObject, ObservableObject {
     private nonisolated func handleMessage(_ message: [String: Any], reply: WatchMessageReply? = nil) {
         let sendableMessage = SendableMessage(from: message)
         Task { @MainActor in
-			let saved = await self.processMessage(sendableMessage)
-			reply?.handler(["saved": saved])
-			if reply == nil, !saved, !sendableMessage.getMedications {
-				self.session.transferUserInfo(["saveFailed": true])
+			let status = await self.processMessage(sendableMessage)
+			let saved = status == .saved
+			var payload: [String: Any] = [SharedPlatformContracts.WatchMessage.saved: saved]
+			let dose = sendableMessage.logDoseData
+			if let eventID = dose?.eventID, dose?.expectsDoseSaveStatus == true {
+				payload[SharedPlatformContracts.WatchMessage.eventID] = eventID.uuidString
+				payload[SharedPlatformContracts.WatchMessage.doseSaveStatus] = status.rawValue
 			}
+			if !saved { payload[SharedPlatformContracts.WatchMessage.saveFailed] = true }
+			if let reply {
+				reply.handler(payload)
+			} else if payload[SharedPlatformContracts.WatchMessage.doseSaveStatus] != nil || (!saved && !sendableMessage.getMedications) {
+				self.session.transferUserInfo(payload)
+			}
+			if status == .conversionChanged { await self.sendMedicationsToWatch() }
         }
     }
 
-    private func processMessage(_ message: SendableMessage) async -> Bool {
-        do {
+	private func processMessage(_ message: SendableMessage) async -> SharedPlatformContracts.WatchMessage.DoseSaveStatus {
+		guard await ensureStorageReady() else { return .failed }
+		do {
 			try await MedicationDoseLimitMigration().migrate(dataStore: DataStore.shared)
-            if message.getMedications {
-                await sendMedicationsToWatch()
-				return true
-            } else if let logDoseData = message.logDoseData {
-				return try await handleDoseLogging(logDoseData)
-            } else if let quantityUpdateData = message.quantityUpdateData {
-				return try await handleQuantityUpdate(quantityUpdateData)
-            }
-        } catch {
-            logger.logPrivacySafeError("Error handling watch message", error: error)
-        }
-		return false
-    }
+			if message.getMedications {
+				await sendMedicationsToWatch()
+				return .saved
+			}
+			if let logDoseData = message.logDoseData {
+				return try await handleDoseLogging(logDoseData) ? .saved : .failed
+			}
+			if let quantityUpdateData = message.quantityUpdateData {
+				return try await handleQuantityUpdate(quantityUpdateData) ? .saved : .failed
+			}
+		} catch PersistenceTransactionError.conversionChanged {
+			return .conversionChanged
+		} catch {
+			logger.logPrivacySafeError("Error handling watch message", error: error)
+		}
+		return .failed
+	}
 
     // MARK: - Private Methods
 
+	private func ensureStorageReady() async -> Bool {
+		// WatchConnectivity can wake the app before the SwiftUI startup task.
+		let coordinator = MigrationCoordinator.shared
+		if !coordinator.isComplete { await coordinator.runMigrationIfNeeded(waitForRunningMigration: true) }
+		return coordinator.isComplete
+	}
+
     private func sendMedicationsToWatch() async {
+		guard await ensureStorageReady() else { return }
 		do {
 			try await MedicationDoseLimitMigration().migrate(dataStore: DataStore.shared)
 		} catch {
@@ -157,15 +186,23 @@ final class WCReceiver: NSObject, ObservableObject {
             )
 
             var payload: [String: Any] = [
-                "id": medication.id.uuidString,
-                "displayName": medication.displayName,
-                "quantity": medication.quantity ?? 0.0,
-                "prescribedDoseAmount": medication.prescribedDoseAmount ?? 1.0,
-                "prescribedUnit": medication.prescribedUnit?.rawValue ?? ANUnitConcept.dose.rawValue,
-                "lowStock": refillProjection.lowStock,
-                "refillSoon": refillProjection.refillSoon,
+                SharedPlatformContracts.WatchMessage.id: medication.id.uuidString,
+                SharedPlatformContracts.WatchMessage.displayName: medication.displayName,
+                SharedPlatformContracts.WatchMessage.quantity: medication.quantity ?? 0.0,
+                SharedPlatformContracts.WatchMessage.prescribedDoseAmount: medication.prescribedDoseAmount ?? 1.0,
+                SharedPlatformContracts.WatchMessage.prescribedUnit: medication.prescribedUnit?.rawValue ?? ANUnitConcept.dose.rawValue,
+                SharedPlatformContracts.WatchMessage.lowStock: refillProjection.lowStock,
+                SharedPlatformContracts.WatchMessage.refillSoon: refillProjection.refillSoon,
             ]
 
+			if let mapping = medication.friendlyDoseConversion,
+				let unit = FriendlyDoseConversionService.storageUnit(for: mapping, prescribedUnit: medication.prescribedUnit,
+					tracksUnspecifiedStock: medication.quantity != nil || medication.initialQuantity != nil),
+				let encoded = try? JSONEncoder().encode(mapping) {
+				payload[SharedPlatformContracts.WatchMessage.friendlyDoseConversion] = encoded
+				payload[SharedPlatformContracts.WatchMessage.friendlyStoredUnit] = unit.rawValue
+				payload[SharedPlatformContracts.WatchMessage.friendlyHasDefault] = medication.prescribedDoseAmount != nil
+			}
 			payload.merge(Self.availabilityFields(for: availability, at: now)) { _, availabilityValue in availabilityValue }
 
             return payload
@@ -173,7 +210,7 @@ final class WCReceiver: NSObject, ObservableObject {
 
         if session.isReachable {
             logger.debug("Sending medications to watch: \(medications.count) medications")
-            session.sendMessage(["medications": medicationData], replyHandler: nil) { [weak self] error in
+            session.sendMessage([SharedPlatformContracts.WatchMessage.medications: medicationData], replyHandler: nil) { [weak self] error in
                 self?.logger.logPrivacySafeError("Error sending medications to watch", error: error)
             }
         }
@@ -182,56 +219,78 @@ final class WCReceiver: NSObject, ObservableObject {
 	/// Wire fields retain unknown states instead of interpreting a missing date as clearance.
 	static func availabilityFields(for availability: MedicationDoseGuidanceService.Availability, at date: Date) -> [String: Any] {
 		guard let nextDate = availability.eligibleDate else {
-			return ["canTakeNow": false, "statusMessage": availability.message, "statusMessageKey": availability.messageKey]
+			return [SharedPlatformContracts.WatchMessage.canTakeNow: false, SharedPlatformContracts.WatchMessage.statusMessage: availability.message, SharedPlatformContracts.WatchMessage.statusMessageKey: availability.messageKey]
 		}
 		return [
-			"canTakeNow": nextDate <= date,
-			"nextDoseDate": nextDate,
-			"statusMessageKey": nextDate > date ? "" : "Saved limits met based on logged doses. Follow your prescription and care instructions.",
-			"statusMessage": nextDate > date
+			SharedPlatformContracts.WatchMessage.canTakeNow: nextDate <= date,
+			SharedPlatformContracts.WatchMessage.nextDoseDate: nextDate,
+			SharedPlatformContracts.WatchMessage.statusMessageKey: nextDate > date ? "" : "Saved limits met based on logged doses. Follow your prescription and care instructions.",
+			SharedPlatformContracts.WatchMessage.statusMessage: nextDate > date
 				? String(localized: "Next saved window: \(nextDate.formatted(date: .abbreviated, time: .shortened)). Follow your prescription and care instructions.")
 				: String(localized: "Saved limits met based on logged doses. Follow your prescription and care instructions.")
 		]
 	}
 
-    private func handleDoseLogging(_ logDoseData: LogDoseData) async throws -> Bool {
-		try await DataStore.shared.prepareForAccess()
-		try await MedicationDoseLimitMigration().migrate(dataStore: DataStore.shared)
+	/// Persist the decoded Watch request before the session can acknowledge it.
+	static func recordDose(
+		_ logDoseData: LogDoseData,
+		in dataStore: DataStore,
+		now: () -> Date = Date.init,
+		migrate: (DataStore) async throws -> Void = { try await MedicationDoseLimitMigration().migrate(dataStore: $0) }
+	) async throws -> Bool {
+		try await dataStore.prepareForAccess()
+		try await migrate(dataStore)
 		guard logDoseData.isValid,
-			  let medicationId = UUID(uuidString: logDoseData.medicationId),
-			  let doseUnit = ANUnitConcept(rawValue: logDoseData.doseUnit)
-        else {
-            logger.warning("Invalid dose logging data from watch")
-            return false
-        }
+			let medicationId = UUID(uuidString: logDoseData.medicationId),
+			let doseUnit = ANUnitConcept(rawValue: logDoseData.doseUnit) else {
+			DHLogger.network.warning("Invalid dose logging data from watch")
+			return false
+		}
 
-        // Find the medication
-        guard let medication = DataStore.shared.medications.first(where: { $0.id == medicationId }) else {
-            logger.warning("Medication not found for dose logging")
-            return false
-        }
+		let eventID = logDoseData.eventID ?? UUID()
+		let date = logDoseData.date ?? now()
+		do {
+			try await dataStore.recordWatchDose(eventID: logDoseData.eventID) { snapshot in
+				guard let medication = snapshot.medications.first(where: { $0.id == medicationId }) else {
+					throw PersistenceTransactionError.recordUnavailable
+				}
+				if let existing = snapshot.events.first(where: { $0.id == eventID }) {
+					guard existing.eventType == .doseTaken, existing.medication?.id == medicationId,
+						existing.dose?.amount == logDoseData.doseAmount, existing.dose?.unit == doseUnit,
+						logDoseData.date.map({ $0 == existing.date }) ?? true else {
+						throw PersistenceTransactionError.invalidDose
+					}
+					if let requested = logDoseData.friendlyDoseConversion, existing.friendlyDoseConversion != requested {
+						throw PersistenceTransactionError.invalidDose
+					}
+					// The wire ID identifies the event. Reuse its persisted dose ID as well.
+					return existing
+				}
+				let dose = ANDoseConcept(amount: logDoseData.doseAmount, unit: doseUnit)
+				return ANEventConcept(id: eventID, eventType: .doseTaken, medication: medication, dose: dose,
+					date: date, friendlyDoseConversion: logDoseData.friendlyDoseConversion)
+			}
+		} catch PersistenceTransactionError.recordUnavailable {
+			DHLogger.network.warning("Medication not found for dose logging")
+			return false
+		}
+		return true
+	}
 
-        // Create dose and event
-        let dose = ANDoseConcept(amount: logDoseData.doseAmount, unit: doseUnit)
-        let event = ANEventConcept(
-			id: logDoseData.eventID ?? UUID(),
-            eventType: .doseTaken,
-            medication: medication,
-            dose: dose,
-            date: logDoseData.date ?? Date()
-        )
-
-        // Log the event
-        try await DataStore.shared.recordDose(event)
-
+	private func handleDoseLogging(_ logDoseData: LogDoseData) async throws -> Bool {
+		guard try await Self.recordDose(logDoseData, in: .shared) else { return false }
+		if logDoseData.expectsDoseSaveStatus {
+			await sendMedicationsToWatch()
+			return true
+		}
         // Send confirmation back to watch
         if session.isReachable {
             logger.debug("Dose logged successfully, sending confirmation to watch")
-            session.sendMessage(["doseLogged": true], replyHandler: nil) { [weak self] error in
+            session.sendMessage([SharedPlatformContracts.WatchMessage.doseLogged: true], replyHandler: nil) { [weak self] error in
                 self?.logger.logPrivacySafeError("Error sending dose confirmation to watch", error: error)
             }
 		} else {
-			session.transferUserInfo(["doseLogged": true])
+			session.transferUserInfo([SharedPlatformContracts.WatchMessage.doseLogged: true])
         }
 		await sendMedicationsToWatch()
 		return true
@@ -251,11 +310,11 @@ final class WCReceiver: NSObject, ObservableObject {
         // Send confirmation back to watch
         if session.isReachable {
             logger.debug("Quantity updated successfully, sending confirmation to watch")
-            session.sendMessage(["quantityUpdated": true], replyHandler: nil) { [weak self] error in
+            session.sendMessage([SharedPlatformContracts.WatchMessage.quantityUpdated: true], replyHandler: nil) { [weak self] error in
                 self?.logger.logPrivacySafeError("Error sending quantity update confirmation to watch", error: error)
             }
 		} else {
-			session.transferUserInfo(["quantityUpdated": true])
+			session.transferUserInfo([SharedPlatformContracts.WatchMessage.quantityUpdated: true])
         }
 		await sendMedicationsToWatch()
 		return true

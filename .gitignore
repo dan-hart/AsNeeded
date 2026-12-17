@@ -13,6 +13,18 @@
 !default.perspectivev3
 
 # Build artifacts
+/worktrees/
+/.worktrees/
+/.claude/
+# Local agent prompts, plans, and draft specs
+/docs/superpowers/
+/docs/archive/implementation-notes/plans/
+/docs/archive/implementation-notes/specs/
+__pycache__/
+*.py[cod]
+/dev-build.log
+/test-results.log
+/Design/AppStoreConnect/*-Screenshots.zip
 /build
 .build/
 **/.build/

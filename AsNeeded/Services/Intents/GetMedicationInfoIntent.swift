@@ -65,7 +65,9 @@ struct GetMedicationInfoIntent: AppIntent {
 		if let dose = targetMedication.prescribedDoseAmount,
 		   let unit = targetMedication.prescribedUnit
 		{
-			dialogParts.append(String(localized: "\(String(localized: "Prescribed Dose")): \(unit.localizedCompactAmount(for: dose))"))
+			let doseText = FriendlyDoseConversionService.text(for: .init(amount: dose, unit: unit), mode: .friendly,
+				using: targetMedication.friendlyDoseConversion) ?? unit.localizedCompactAmount(for: dose)
+			dialogParts.append(String(localized: "\(String(localized: "Prescribed Dose")): \(doseText)"))
 		}
 
 		if let quantity = targetMedication.quantity,

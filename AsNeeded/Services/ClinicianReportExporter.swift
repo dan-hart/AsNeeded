@@ -64,6 +64,11 @@ struct ClinicianReportExporter {
 					else {
 						return String(localized: "Not saved")
 					}
+					let dose = ANDoseConcept(amount: amount, unit: unit)
+					if let friendly = FriendlyDoseConversionService.text(for: dose, mode: .friendly, using: medication.friendlyDoseConversion),
+						let measured = FriendlyDoseConversionService.text(for: dose, mode: .measured, using: medication.friendlyDoseConversion) {
+						return String(localized: "\(measured) (\(friendly))")
+					}
 					return unit.localizedCompactAmount(for: amount)
 				}()
 				let quantityStatus = {
@@ -74,7 +79,15 @@ struct ClinicianReportExporter {
 					let amount = medication.prescribedUnit.map { $0.localizedCompactAmount(for: quantity) } ?? quantity.formattedAmount
 					return String(localized: "\(String(localized: "Remaining")): \(amount)")
 				}()
-				let lastLogged = medicationEvents.first.map { formatter.string(from: $0.date) } ?? String(localized: "No doses logged")
+				let lastLogged = medicationEvents.first.map { event in
+					let date = formatter.string(from: event.date)
+					if let dose = event.dose,
+						let friendly = FriendlyDoseConversionService.text(for: dose, mode: .friendly, using: event.friendlyDoseConversion),
+						let measured = FriendlyDoseConversionService.text(for: dose, mode: .measured, using: event.friendlyDoseConversion) {
+						return String(localized: "\(date) · \(measured) (\(friendly))")
+					}
+					return date
+				} ?? String(localized: "No doses logged")
 				let averageDailyUsage = {
 					guard projection.averageDailyUsage > 0 else {
 						return String(localized: "Not enough recent data")

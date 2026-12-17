@@ -21,6 +21,9 @@ struct AppSettings: Codable {
 	/// Trends time window in days (14, 30 or 90)
 	var trendsDaysWindow: Int?
 
+	/// Whether All medications history shows daily medication totals.
+	var historyShowsDailyTotals: Bool?
+
 	/// Whether to hide support banners
 	var hideSupportBanners: Bool?
 
@@ -78,6 +81,7 @@ struct AppSettings: Codable {
 		if selectedTab != nil { keys.insert(UserDefaultsKeys.selectedTab) }
 		if trendsVisualizationType != nil { keys.insert(UserDefaultsKeys.trendsVisualizationType) }
 		if trendsDaysWindow != nil { keys.insert(UserDefaultsKeys.trendsDaysWindow) }
+		if historyShowsDailyTotals != nil { keys.insert(UserDefaultsKeys.historyShowsDailyTotals) }
 		if hideSupportBanners != nil { keys.insert(UserDefaultsKeys.hideSupportBanners) }
 		if showMedicationNamesInNotifications != nil { keys.insert(UserDefaultsKeys.showMedicationNamesInNotifications) }
 		if selectedFontFamily != nil { keys.insert(UserDefaultsKeys.selectedFontFamily) }
@@ -101,7 +105,7 @@ struct AppSettings: Codable {
 
 	/// Create settings from UserDefaults
 	/// - Parameter defaults: UserDefaults instance to read from (default: .standard)
-	init(from defaults: UserDefaults = .standard) {
+	init(from defaults: UserDefaults = .standard, sharedDefaults: UserDefaults? = nil) {
 		// App Preferences
 		hapticsEnabled = defaults.object(forKey: UserDefaultsKeys.hapticsEnabled) as? Bool
 		selectedTab = defaults.object(forKey: UserDefaultsKeys.selectedTab) as? Int
@@ -109,6 +113,8 @@ struct AppSettings: Codable {
 		// Display Settings
 		trendsVisualizationType = defaults.object(forKey: UserDefaultsKeys.trendsVisualizationType) as? Int
 		trendsDaysWindow = defaults.object(forKey: UserDefaultsKeys.trendsDaysWindow) as? Int
+		historyShowsDailyTotals = defaults.object(forKey: UserDefaultsKeys.historyShowsDailyTotals) as? Bool ??
+			UserDefaultsKeys.defaultHistoryShowsDailyTotals
 		hideSupportBanners = defaults.object(forKey: UserDefaultsKeys.hideSupportBanners) as? Bool
 
 		// Notification Settings
@@ -127,12 +133,13 @@ struct AppSettings: Codable {
 		// Medication ID References (will be validated after import)
 		historySelectedMedicationID = defaults.string(forKey: UserDefaultsKeys.historySelectedMedicationID)
 		trendsSelectedMedicationID = defaults.string(forKey: UserDefaultsKeys.trendsSelectedMedicationID)
-		medicationOrder = defaults.array(forKey: UserDefaultsKeys.medicationOrder) as? [String]
+		medicationOrder = defaults.storedMedicationOrder
 
 		// Search Settings
 		recentMedicationSearches = defaults.array(forKey: UserDefaultsKeys.recentMedicationSearches) as? [String]
 
-		if let data = defaults.data(forKey: UserDefaultsKeys.medicationSafetyProfiles) {
+		if let data = defaults.data(forKey: UserDefaultsKeys.medicationSafetyProfiles) ??
+			sharedDefaults?.data(forKey: UserDefaultsKeys.medicationSafetyProfiles) {
 			medicationSafetyProfiles = try? JSONDecoder().decode([String: MedicationSafetyProfile].self, from: data)
 		}
 	}
@@ -159,6 +166,9 @@ struct AppSettings: Codable {
 		}
 		if let value = trendsDaysWindow {
 			defaults.set(value, forKey: UserDefaultsKeys.trendsDaysWindow)
+		}
+		if let value = historyShowsDailyTotals {
+			defaults.set(value, forKey: UserDefaultsKeys.historyShowsDailyTotals)
 		}
 		if let value = hideSupportBanners {
 			defaults.set(value, forKey: UserDefaultsKeys.hideSupportBanners)
@@ -210,7 +220,7 @@ struct AppSettings: Codable {
 			// Filter out invalid medication IDs
 			let validOrder = value.filter { validMedicationIDs.contains($0) }
 			if !validOrder.isEmpty {
-				defaults.set(validOrder, forKey: UserDefaultsKeys.medicationOrder)
+				defaults.setMedicationOrder(validOrder)
 			} else {
 				defaults.removeObject(forKey: UserDefaultsKeys.medicationOrder)
 			}
@@ -231,8 +241,13 @@ struct AppSettings: Codable {
 				defaults.removeObject(forKey: UserDefaultsKeys.medicationSafetyProfiles)
 				sharedDefaults?.removeObject(forKey: UserDefaultsKeys.medicationSafetyProfiles)
 			} else if let data = try? JSONEncoder().encode(filteredProfiles) {
-				defaults.set(data, forKey: UserDefaultsKeys.medicationSafetyProfiles)
-				sharedDefaults?.set(data, forKey: UserDefaultsKeys.medicationSafetyProfiles)
+				for domain in [defaults, sharedDefaults].compactMap({ $0 }) {
+					let key = UserDefaultsKeys.medicationSafetyProfiles
+					let existing = domain.data(forKey: key).flatMap {
+						try? JSONDecoder().decode([String: MedicationSafetyProfile].self, from: $0)
+					}
+					if existing != filteredProfiles { domain.set(data, forKey: key) }
+				}
 			}
 		}
 	}
@@ -245,7 +260,7 @@ struct AppSettings: Codable {
 		if hapticsEnabled != nil || selectedTab != nil {
 			categories.append(String(localized: "App Preferences"))
 		}
-		if trendsVisualizationType != nil || trendsDaysWindow != nil || hideSupportBanners != nil {
+		if trendsVisualizationType != nil || trendsDaysWindow != nil || historyShowsDailyTotals != nil || hideSupportBanners != nil {
 			categories.append(String(localized: "Display Settings"))
 		}
 		if medicationSafetyProfiles != nil {

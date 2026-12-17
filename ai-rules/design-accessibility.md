@@ -1,6 +1,6 @@
 # Native Design and Accessibility
 
-Load for screen flows, forms, visual review, navigation, motion, and accessibility.
+Load for screen flows, forms, visual review, navigation, motion, and accessibility. Use [DESIGN.md](../DESIGN.md) for AsNeeded's visual language and examples.
 
 - Start with the task, platform, current screen, and existing components. This is native SwiftUI on iOS/watchOS; design references do not authorize React Native, Expo, or a visual identity replacement.
 - Preserve the app's font-family choices and semantic text styles through `.customFont()`. Check large accessibility sizes, long medication names, localized labels, and multiline quantities/units without clipping critical information.

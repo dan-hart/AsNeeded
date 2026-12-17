@@ -238,7 +238,7 @@ struct MedicationAppearancePickerComponent: View {
 	}
 
 	private var displaySymbol: String {
-		tempSymbol ?? medication.defaultSymbol // Use defaultSymbol until displaySymbol is available
+		tempSymbol ?? demoMode.defaultMedicationSymbol(medication.defaultSymbol)
 	}
 
 	private func performSave() {

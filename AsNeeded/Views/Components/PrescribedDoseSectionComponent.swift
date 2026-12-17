@@ -26,11 +26,13 @@ import SwiftUI
 /// - Patient medication tracking apps
 /// - Any interface requiring precise dose specification
 struct PrescribedDoseSectionComponent<Field: Hashable>: View {
+	@ObservedObject private var demoMode = DemoModeState.shared
 	@Binding var prescribedDoseText: String
 	@Binding var prescribedUnit: ANUnitConcept?
 	@FocusState.Binding var focusedField: Field?
 
 	let doseField: Field
+	var onRestorePreviousUnit: (() -> Void)?
 
 	@Environment(\.fontFamily) private var fontFamily
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -106,25 +108,27 @@ struct PrescribedDoseSectionComponent<Field: Hashable>: View {
 					}
 
 					Menu {
-						Button("None") {
-							withAnimation(reduceMotion ? nil : .spring(response: 0.3)) {
-								prescribedUnit = nil
-							}
-						}
-						Divider()
-						ForEach(ANUnitConcept.allCases, id: \.self) { unit in
-							Button {
+						if !demoMode.isEnabled {
+							Button("None") {
 								withAnimation(reduceMotion ? nil : .spring(response: 0.3)) {
-									prescribedUnit = unit
+									prescribedUnit = nil
 								}
-							} label: {
-								Text(unit.localizedDisplayName)
-									.font(.customFont(fontFamily, style: .body))
+							}
+							Divider()
+							ForEach(ANUnitConcept.allCases, id: \.self) { unit in
+								Button {
+									withAnimation(reduceMotion ? nil : .spring(response: 0.3)) {
+										prescribedUnit = unit
+									}
+								} label: {
+									Text(unit.localizedDisplayName)
+										.font(.customFont(fontFamily, style: .body))
+								}
 							}
 						}
 					} label: {
 						HStack {
-							Text(prescribedUnit?.localizedDisplayName ?? String(localized: "Select"))
+							Text(prescribedUnit.map { demoMode.displayUnit($0).localizedDisplayName } ?? String(localized: "Select"))
 								.font(.customFont(fontFamily, style: .body))
 								.foregroundStyle(prescribedUnit == nil ? .secondary : .primary)
 								.noTruncate()
@@ -141,11 +145,23 @@ struct PrescribedDoseSectionComponent<Field: Hashable>: View {
 								.fill(.regularMaterial)
 						)
 					}
+					.disabled(demoMode.isEnabled)
 					.accessibilityLabel("Dose unit")
 					.accessibilityHint("Select the unit for the prescribed dose")
-					.accessibilityValue(prescribedUnit?.localizedDisplayName ?? String(localized: "Not selected"))
+					.accessibilityValue(prescribedUnit.map { demoMode.displayUnit($0).localizedDisplayName } ?? String(localized: "Not selected"))
 				}
 				.frame(maxWidth: .infinity)
+			}
+
+			if !demoMode.isEnabled, let onRestorePreviousUnit {
+				Button(action: onRestorePreviousUnit) {
+					Text("Restore Previous Unit")
+						.font(.customFont(fontFamily, style: .subheadline, weight: .medium))
+						.fixedSize(horizontal: false, vertical: true)
+						.frame(minHeight: 44)
+				}
+				.buttonStyle(.bordered)
+				.tint(.accent)
 			}
 		}
 		.glassCard()

@@ -40,7 +40,7 @@ struct MedicationDetailView: View {
 						Text("Quantity:")
 							.font(.caption)
 							.foregroundColor(.secondary)
-						Text(medication.quantity.formatted(.number.precision(.fractionLength(0...2))))
+						Text(medication.quantity.formattedAmount)
 							.font(.caption)
 							.fontWeight(.medium)
 						Spacer()
@@ -59,7 +59,7 @@ struct MedicationDetailView: View {
 							Text("Prescribed:")
 								.font(.caption)
 								.foregroundColor(.secondary)
-							Text(WatchMedication.localizedAmount(prescribedDoseAmount, unit: prescribedUnit))
+							Text(medication.doseText(prescribedDoseAmount, unit: prescribedUnit))
 								.font(.caption)
 								.fontWeight(.medium)
 						}
@@ -112,7 +112,7 @@ struct MedicationDetailView: View {
 								if let amount = medication.prescribedDoseAmount,
 								   let unit = medication.prescribedUnit
 								{
-									Text(verbatim: "(" + WatchMedication.localizedAmount(amount, unit: unit) + ")")
+									Text(verbatim: "(" + medication.doseText(amount, unit: unit) + ")")
 										.font(.caption)
 								}
 						}
@@ -123,8 +123,8 @@ struct MedicationDetailView: View {
 						.cornerRadius(12)
 					}
 					.buttonStyle(.plain)
-					.accessibilityLabel(medication.quickLogAccessibilityLabel)
-					.disabled(sender.isSendingAction)
+					.accessibilityLabel(medication.friendlyQuickLogAccessibilityLabel)
+					.disabled(sender.isSendingAction || medication.friendlyHasDefault == false)
 				}
 			}
 			.padding()
@@ -141,17 +141,9 @@ struct MedicationDetailView: View {
 	}
 
 	private func logQuickDose() {
-		let doseAmount = medication.prescribedDoseAmount ?? 1.0
-		let doseUnit = medication.prescribedUnit ?? "dose"
+		let eventData = medication.quickDosePayload
 
-		let eventData: [String: Any] = [
-			"medicationId": medication.id.uuidString,
-			"doseAmount": doseAmount,
-			"doseUnit": doseUnit,
-			"quantityConsumed": doseAmount,
-		]
-
-		Task { await sender.sendAction(key: "logDose", value: eventData) }
+		Task { await sender.sendAction(key: SharedPlatformContracts.WatchMessage.logDose, value: eventData) }
 	}
 
 	private var statusBadge: some View {

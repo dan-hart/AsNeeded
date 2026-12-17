@@ -16,6 +16,12 @@ public enum UserDefaultsKeys {
 	/// Device-local recording order of committed doses, independent of their dates.
 	static let lastLoggedDoseEventIDs = "lastLoggedDoseEventIDs"
 
+	/// History carried forward from a previous stock unit or a history-only merge.
+	static let stockExcludedEventIDs = SharedPlatformContracts.Preferences.stockExcludedEventIDs
+
+	/// Opaque Watch delivery receipts survive history deletion and settings reset.
+	static let acknowledgedWatchDoseEventIDs = "acknowledgedWatchDoseEventIDs"
+
     /// Order of medications in the list
     static let medicationOrder = "medicationOrder"
 
@@ -45,11 +51,22 @@ public enum UserDefaultsKeys {
     /// Trends time window in days (14, 30 or 90)
     static let trendsDaysWindow = "trendsDaysWindow"
 
+	/// Visibility of the per-medication totals in All medications history.
+	static let historyShowsDailyTotals = "historyShowsDailyTotals"
+	static let historyDoseDisplayMode = "historyDoseDisplayMode"
+	static let trendsDoseDisplayMode = "trendsDoseDisplayMode"
+	static let detailDoseDisplayMode = "detailDoseDisplayMode"
+	static let defaultHistoryShowsDailyTotals = false
+	static let disabledMedicationReflectionIDs = "disabledMedicationReflectionIDs"
+	static let doseStepPreferences = "doseStepPreferences"
+	static let didSeedLegacyDoseSteps = "didSeedLegacyDoseSteps"
+	static let hasSeenDoseStepTip = "hasSeenDoseStepTip"
+
     /// Whether to hide support banners
     static let hideSupportBanners = "hideSupportBanners"
 
     /// Stored medication safety and refill profiles keyed by medication ID
-    static let medicationSafetyProfiles = "medicationSafetyProfiles"
+    static let medicationSafetyProfiles = SharedPlatformContracts.Preferences.medicationSafetyProfiles
 
     // MARK: - Notification Settings
 
@@ -179,6 +196,8 @@ public enum UserDefaultsKeys {
         historySelectedMedicationID,
         trendsSelectedMedicationID,
 		lastLoggedDoseEventIDs,
+		stockExcludedEventIDs,
+		acknowledgedWatchDoseEventIDs,
         medicationOrder,
         hasSeenWelcome,
         shouldShowWelcomeOnNextLaunch,
@@ -188,6 +207,11 @@ public enum UserDefaultsKeys {
 		quickLogHintImpressions,
         trendsVisualizationType,
         trendsDaysWindow,
+		historyShowsDailyTotals,
+		disabledMedicationReflectionIDs,
+		doseStepPreferences,
+		didSeedLegacyDoseSteps,
+		hasSeenDoseStepTip,
         hideSupportBanners,
         medicationSafetyProfiles,
         showMedicationNamesInNotifications,
@@ -237,6 +261,7 @@ public enum UserDefaultsKeys {
         selectedTab: 0,
         trendsVisualizationType: 0, // Chart view
         trendsDaysWindow: 14, // 14 days by default
+		historyShowsDailyTotals: defaultHistoryShowsDailyTotals,
         hideSupportBanners: false,
         showMedicationNamesInNotifications: false,
         selectedFontFamily: "system", // Default to system font
@@ -261,6 +286,8 @@ public enum UserDefaultsKeys {
 
     /// Keys that should be removed (not set to a default) when resetting
     public static let keysToRemove: Set<String> = [
+		disabledMedicationReflectionIDs,
+		doseStepPreferences,
 		lastLoggedDoseEventIDs,
 		medicationNotificationUrgency,
         historySelectedMedicationID,
@@ -285,8 +312,12 @@ public enum UserDefaultsKeys {
 
     /// Keys that should not be touched during reset (handled specially)
     public static let keysToSkip: Set<String> = [
+		didSeedLegacyDoseSteps, // Reset must not repeat the one-time compatibility backfill.
+		hasSeenDoseStepTip, // Reset preferences without replaying onboarding.
         hasSeenWelcome, // Don't reset immediately, handled by shouldShowWelcomeOnNextLaunch
 		storageSchemaVersion, // Storage state is independent of user preferences
+		stockExcludedEventIDs, // Owned by medication history, including across settings reset.
+		acknowledgedWatchDoseEventIDs, // Reset must not let a delayed Watch delivery replay.
 		archivedLegacyMedicationsPath, // Preserve recovery locations after a settings reset
 		archivedLegacyEventsPath,
     ]
@@ -303,6 +334,7 @@ public enum UserDefaultsKeys {
         // Display Settings
         trendsVisualizationType,
         trendsDaysWindow,
+		historyShowsDailyTotals,
         hideSupportBanners,
         medicationSafetyProfiles,
 
@@ -332,9 +364,15 @@ public enum UserDefaultsKeys {
     /// These contain device-specific data, security-scoped bookmarks, or historical analytics
     public static let keysToNeverExport: Set<String> = [
 		lastLoggedDoseEventIDs, // Recording order belongs to this device.
+		stockExcludedEventIDs, // Exported as record data, separately from app settings.
+		acknowledgedWatchDoseEventIDs, // Watch delivery receipts belong to this installation.
 		hasDiscoveredQuickLog, // Gesture discovery is device-local.
 		quickLogHintImpressions,
 		medicationNotificationUrgency, // Delivery preferences belong to this device.
+		didSeedLegacyDoseSteps, // Upgrade marker and onboarding belong to this device.
+		hasSeenDoseStepTip,
+		doseStepPreferences, // Log Dose stepper preferences belong to this device.
+		disabledMedicationReflectionIDs, // Reflection prompts are a device-local display preference.
         // Security-scoped bookmarks (device-specific, won't work on other devices)
         automaticBackupLocationBookmark,
 

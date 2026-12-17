@@ -39,7 +39,7 @@ struct QuantityEditorView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
 
-						Text(quantity.formatted(.number.precision(.fractionLength(0...3))))
+						Text(quantity.approximateFormattedAmount)
 							.font(.title2)
 							.fontWeight(.semibold)
 							.frame(maxWidth: .infinity)
@@ -151,12 +151,12 @@ struct QuantityEditorView: View {
         isUpdating = true
 
         let quantityData: [String: Any] = [
-            "medicationId": medication.id.uuidString,
-            "quantity": quantity,
+            SharedPlatformContracts.WatchMessage.medicationId: medication.id.uuidString,
+            SharedPlatformContracts.WatchMessage.quantity: quantity,
         ]
 
 		Task {
-			let outcome = await sender.sendAction(key: "updateQuantity", value: quantityData)
+			let outcome = await sender.sendAction(key: SharedPlatformContracts.WatchMessage.updateQuantity, value: quantityData)
             isUpdating = false
 			switch outcome {
 			case .saved:
@@ -164,7 +164,7 @@ struct QuantityEditorView: View {
 				dismiss()
 			case .queued:
 				isQueued = true
-			case .failed:
+			case .failed, .conversionChanged:
 				break
 			}
         }

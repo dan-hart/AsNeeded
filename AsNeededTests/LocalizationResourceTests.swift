@@ -7,6 +7,37 @@ import Testing
 struct LocalizationResourceTests {
 	private static let locales = ["ar", "bg", "ca", "cs", "da", "de", "el", "en", "en-AU", "en-GB", "es", "es-419", "fa", "fi", "fr", "fr-CA", "he", "hi", "hr", "hu", "id", "it", "ja", "kk", "ko", "ms", "nb", "nl", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi", "zh-HK", "zh-Hans", "zh-Hant"]
 
+	@Test("Generic unit label and quantity forms are bundled in every locale", arguments: locales)
+	func demoUnitResources(_ language: String) throws {
+		let resources = try #require(Bundle(url: Bundle.main.bundleURL.appendingPathComponent("\(language).lproj")))
+		let locale = Locale(identifier: language)
+		let missing = "__MISSING_TRANSLATION__"
+		let label = resources.localizedString(forKey: "Unit", value: missing, table: "Localizable")
+		let format = resources.localizedString(forKey: "%.15g units", value: missing, table: "Localizable")
+		#expect(label != missing && !label.isEmpty)
+		#expect(format != missing && !format.isEmpty)
+
+		for count in [0, 1, 2, 3, 5, 11, 21, 1.5, 1_000_000] {
+			let text = String(localized: "\(count, specifier: "%.15g") units", bundle: resources, locale: locale)
+			#expect(!text.isEmpty && !text.contains("%"), "\(language), count \(count): \(text)")
+		}
+	}
+
+	@Test("Generic unit quantities use localized singular, plural, and invariant forms")
+	func demoUnitPluralSelection() throws {
+		let samples: [(String, Double, String)] = [
+			("en", 1, "1 unit"), ("en", 2, "2 units"),
+			("de", 1, "1 Einheit"), ("de", 2, "2 Einheiten"),
+			("ru", 1, "1 единица"), ("ru", 2, "2 единицы"), ("ru", 5, "5 единиц"),
+			("ja", 1, "1単位"), ("ja", 2, "2単位"),
+		]
+		for (language, count, expected) in samples {
+			let resources = try #require(Bundle(url: Bundle.main.bundleURL.appendingPathComponent("\(language).lproj")))
+			let text = String(localized: "\(count, specifier: "%.15g") units", bundle: resources, locale: Locale(identifier: language))
+			#expect(text == expected)
+		}
+	}
+
 	@Test(arguments: locales)
 	func everyShippingSurfaceHasLocalizedResources(_ locale: String) throws {
 		let app = Bundle.main.bundleURL
@@ -27,6 +58,36 @@ struct LocalizationResourceTests {
 				#expect(resources.localizedString(forKey: "Demo Mode", value: nil, table: "Localizable") != "Demo Mode")
 			}
 		}
+	}
+
+	@Test(arguments: locales)
+	func historyWarningsHaveLocalizedCopy(_ locale: String) throws {
+		let url = Bundle.main.bundleURL.appendingPathComponent("\(locale).lproj")
+		let resources = try #require(Bundle(url: url))
+		let missing = "__MISSING_HISTORY_WARNING__"
+		for key in [
+			"Doses logged close together", "Per-dose limit exceeded", "24-hour limit exceeded",
+			"The gap between these two logged doses is shorter than the saved wait time.",
+			"The amount logged for this dose is over the saved limit for one dose.",
+			"The doses logged in the 24 hours ending with this dose add up to more than the saved limit.",
+			"%lld dose warnings", "Couldn’t check dose amount", "Saved minimum", "Saved limit",
+			"At least %@", "Some entries couldn’t be counted.", "Related dose entries", "Maximum per Dose%@",
+			"Compared with current dose limits.", "To get alerts, set a minimum interval or a 24-hour limit, then log a dose."
+		] {
+			let value = resources.localizedString(forKey: key, value: missing, table: "Localizable")
+			#expect(value != missing, "\(locale): missing \(key)")
+			if !locale.hasPrefix("en") { #expect(value != key, "\(locale): English fallback for \(key)") }
+		}
+
+		let windowKey = "24-hour window after %@ through %@."
+		let window = resources.localizedString(forKey: windowKey, value: missing, table: "Localizable")
+		#expect(window != missing)
+		if !locale.hasPrefix("en") { #expect(window != windowKey) }
+		let start = "07:15"
+		let end = "08:30"
+		let label = String(format: window, locale: Locale(identifier: locale), start, end)
+		#expect(label.contains(start))
+		#expect(label.contains(end))
 	}
 
 	@Test
@@ -102,10 +163,16 @@ struct LocalizationResourceTests {
 	func systemPermissionDescriptionsAreLocalized(_ locale: String) throws {
 		let url = Bundle.main.bundleURL.appendingPathComponent("\(locale).lproj")
 		let resources = try #require(Bundle(url: url))
-		for key in ["NSDocumentsFolderUsageDescription", "NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription", "Quick log medication"] {
+		for key in ["NSDocumentsFolderUsageDescription", "Quick log medication"] {
 			let value = resources.localizedString(forKey: key, value: "__MISSING_TRANSLATION__", table: "InfoPlist")
 			#expect(value != "__MISSING_TRANSLATION__", "\(locale): system text \(key) is missing")
 			#expect(!value.isEmpty)
 		}
+		// Build 324 deliberately removed HealthKit access; unused permission copy must stay absent.
+		for key in ["NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription"] {
+			#expect(Bundle.main.object(forInfoDictionaryKey: key) == nil)
+			#expect(resources.localizedString(forKey: key, value: "__MISSING_TRANSLATION__", table: "InfoPlist") == "__MISSING_TRANSLATION__")
+		}
+
 	}
 }

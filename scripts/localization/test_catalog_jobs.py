@@ -272,6 +272,11 @@ class CatalogJobsTests(unittest.TestCase):
 		self.assertEqual(candidate["Localizable.xcstrings"]["strings"][key]["localizations"]["de"]["substitutions"]["medications"]["comment"], "Preserve native metadata")
 		self.assertIsNone(subject.identity_reason("Found %1$#@medications@"))
 
+	def test_microgram_symbol_is_a_reviewed_international_identity(self):
+		reason = subject.identity_reason("µg")
+		self.assertIsNotNone(reason)
+		translation.validate_value({"key": "µg", "source": "µg", "allow_english": reason}, "µg", "es")
+
 	def shortcuts_fixture(self):
 		groups = [
 			["How much ${medication} have I taken today in ${applicationName}", "What's my daily usage of ${medication} in ${applicationName}", "Check my ${medication} usage today in ${applicationName}", "How many ${medication} today in ${applicationName}"],

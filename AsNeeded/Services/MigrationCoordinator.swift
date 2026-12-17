@@ -30,8 +30,9 @@ public final class MigrationCoordinator {
 
 	/// When migration started (for timeout detection)
 	private var migrationStartTime: Date?
+	@ObservationIgnored private var migrationWaiters: [CheckedContinuation<Void, Never>] = []
 
-	private init() {}
+	init() {}
 
 	/// Logs current migration state (for diagnostics)
 	public func logCurrentState() {
@@ -45,6 +46,19 @@ public final class MigrationCoordinator {
 	/// Runs migration if needed
 	/// Should be called on app launch before showing main UI
 	public func runMigrationIfNeeded() async {
+		await runMigrationIfNeeded(waitForRunningMigration: false)
+	}
+
+	func runMigrationIfNeeded(waitForRunningMigration: Bool) async {
+		await runMigrationIfNeeded(waitForRunningMigration: waitForRunningMigration, operation: migrateStorage)
+	}
+
+	func runMigrationIfNeeded(waitForRunningMigration: Bool = false, operation: @MainActor () async -> Void) async {
+		if isRunning && waitForRunningMigration {
+			await withCheckedContinuation { migrationWaiters.append($0) }
+			return
+		}
+
 		// Already completed or running
 		guard !isComplete && !isRunning else {
 			logger.info("Migration already completed or running, skipping")
@@ -52,6 +66,26 @@ public final class MigrationCoordinator {
 		}
 
 		isRunning = true
+		defer {
+			isRunning = false
+			let waiters = migrationWaiters
+			migrationWaiters.removeAll()
+			for waiter in waiters { waiter.resume() }
+		}
+		await operation()
+	}
+
+	private func migrateStorage() async {
+		do {
+			try await PersistenceActivity.run(begin: AppPersistenceActivity.begin, migrateStorageWithActivity)
+		} catch {
+			logger.logPrivacySafeError("Startup storage work interrupted", error: error)
+			self.error = error
+			isComplete = false
+		}
+	}
+
+	private func migrateStorageWithActivity() async throws {
 		migrationStartTime = Date()
 		logger.info("Starting migration coordinator")
 
@@ -62,15 +96,18 @@ public final class MigrationCoordinator {
 
 		// Pre-flight health check
 		logger.info("Running pre-flight storage health check...")
-		let healthChecker = StorageHealthChecker()
-		let healthResult = healthChecker.performHealthCheck()
+		guard let healthResult = try? await StorageHealthChecker().performStartupHealthCheck() else {
+			// A cancelled startup does not represent a storage failure.
+			return
+		}
+
+		try PersistenceActivity.checkCancellation()
 
 		if !healthResult.isHealthy {
 			logger.error("❌ Storage health check failed - see issues above")
 			let healthError = StorageHealthError.unhealthyStorage(issues: healthResult.issueMessages)
 			self.error = healthError
 			isComplete = false
-			isRunning = false
 			return
 		}
 
@@ -94,11 +131,14 @@ public final class MigrationCoordinator {
 				if currentVersion < targetVersion || currentVersion == 0 {
 					let backup = await BackupManager.shared.createPreMigrationBackup()
 					guard backup.success else { throw MigrationBackupFailure(underlyingError: backup.error) }
+					try PersistenceActivity.checkCancellation()
 				}
 				try await DataMigrationManager().migrateIfNeeded()
 			}
 			// Finish model-field migration before any editing or dose logging UI appears.
 			try await MedicationDoseLimitMigration().migrate(dataStore: .shared)
+
+			try PersistenceActivity.checkCancellation()
 
 			// Update schema version after successful migration
 			if currentVersion < targetVersion {
@@ -106,15 +146,15 @@ public final class MigrationCoordinator {
 				logger.info("Updated storage schema version: \(currentVersion) → \(targetVersion)")
 			}
 
+			DoseStepPreferences.seedLegacySteps(for: DataStore.shared.medications.map(\.id))
+
 			let duration = Date().timeIntervalSince(migrationStartTime ?? Date())
 			logger.info("Migration completed successfully in \(String(format: "%.1f", duration))s")
 			isComplete = true
-			isRunning = false
 		} catch {
 			logger.logPrivacySafeError("Migration failed", error: error)
 			self.error = error
 			isComplete = false
-			isRunning = false
 		}
 
 		// Cancel watchdog
