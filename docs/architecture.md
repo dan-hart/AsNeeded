@@ -2,6 +2,8 @@
 
 AsNeeded is a native SwiftUI iOS app, iOS widget extension, and independent watchOS app. The Xcode project also configures the Swift Testing unit-test target. Most source membership uses file-system synchronized groups; an empty explicit Sources list does not mean a target has no code.
 
+The 1.3.0 App Store build uses build number 363 for iPhone, widget, and Watch. The build-number setting does not change target membership, bundle identifiers, or storage locations.
+
 ## Boundaries
 
 | Area | Responsibility |
