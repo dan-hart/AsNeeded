@@ -8,24 +8,25 @@ struct SupportSuggestionView: View {
 	@State private var isDismissed = false
 
 	var message: String = String(localized: "Consider supporting continued development")
+	var topSpacing: CGFloat = 8
 	let onSupportTapped: () -> Void
 
 	var body: some View {
 		Group {
-		if !hideSupportBanners && !isDismissed {
-			SupportBannerCard(
-				message: message,
-				onDismiss: { isDismissed = true },
-				onHide: { hideSupportBanners = true }
-			) { label in
-				Button(action: onSupportTapped) {
-					label
+			if !hideSupportBanners && !isDismissed {
+				SupportBannerCard(
+					message: message,
+					onDismiss: { isDismissed = true },
+					onHide: { hideSupportBanners = true }
+				) { label in
+					Button(action: onSupportTapped) {
+						label
+					}
+					.buttonStyle(.plain)
 				}
-				.buttonStyle(.plain)
+				.padding(.horizontal, 16)
+				.padding(.top, topSpacing)
 			}
-			.padding(.horizontal, 16)
-			.padding(.top, 8)
-		}
 		}
 		.modifier(EstablishedUseSupportModifier())
 	}

@@ -36,7 +36,7 @@ Export redaction options remove the selected information from the exported copy.
 
 ## Demo Mode
 
-Enable **Settings → Data & Privacy → Demo Mode** to hide medication names, notes, and reflections in the iPhone and iPad app. It shows generic units and a gentle review message for dose warnings. The labels follow the app’s language and quantity rules. Demo Mode applies to in-app presentation for the current session. Saved records and export formats are preserved. In-app export previews require turning Demo Mode off. Backups, notifications, widgets, Siri, and the Watch app use their own settings.
+Enable **Settings → Data & Privacy → Demo Mode** to hide medication names, notes, and reflections in the iPhone and iPad app. It uses generic medication icons and units, a separate set of medication colors, and a gentle review message for dose warnings. Appearance editing is unavailable until Demo Mode is off. The labels follow the app’s language and quantity rules. Demo Mode applies to in-app presentation for the current session. Saved records and export formats are preserved. In-app export previews require turning Demo Mode off. Backups, notifications, widgets, Siri, and the Watch app use their own settings.
 
 ## Retention and deletion
 

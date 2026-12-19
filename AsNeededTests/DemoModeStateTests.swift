@@ -1,6 +1,7 @@
 import ANModelKit
 @testable import AsNeeded
 import Foundation
+import SwiftUI
 import Testing
 
 @MainActor
@@ -34,14 +35,44 @@ struct DemoModeStateTests {
 		#expect(draft.selectedUnit == .milligram)
 	}
 
-	@Test("Automatic icons do not reveal the recorded medication unit in Demo Mode")
-	func defaultSymbolPrivacy() {
+	@Test("Demo Mode replaces both custom icons and unit-based fallback icons")
+	func medicationSymbolPrivacy() {
 		let state = DemoModeState()
 		let medication = ANMedicationConcept(clinicalName: "Fixture", prescribedUnit: .patch)
-		#expect(state.defaultMedicationSymbol(medication.defaultSymbol) == "bandage.fill")
+		let fallback = medication.defaultSymbol
+		#expect(state.medicationSymbol(custom: nil, fallback: fallback) == "bandage.fill")
+		#expect(state.medicationSymbol(custom: "lungs.fill", fallback: fallback) == "lungs.fill")
+
 		state.enable()
-		#expect(state.defaultMedicationSymbol(medication.defaultSymbol) == "pills.fill")
+		#expect(state.medicationSymbol(custom: nil, fallback: fallback) == "pills.fill")
+		#expect(state.medicationSymbol(custom: "lungs.fill", fallback: fallback) == "pills.fill")
+		#expect(state.medicationSymbol(custom: "heart.fill", fallback: "drop.fill") == "pills.fill")
 		#expect(medication.prescribedUnit == .patch)
+
+		state.confirmDisable(false)
+		#expect(state.medicationSymbol(custom: "lungs.fill", fallback: fallback) == "pills.fill")
+		state.confirmDisable(true)
+		#expect(state.medicationSymbol(custom: "lungs.fill", fallback: fallback) == "lungs.fill")
+	}
+
+	@Test("Demo colors are stable, independent of saved colors, and fit the shared button label policy")
+	func medicationColorPrivacy() {
+		let state = DemoModeState()
+		let colors: [Color] = [.red, .yellow]
+		let identifiers = (0..<3).map { index in
+			UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, UInt8(index)))
+		}
+		#expect(colors.map { state.medicationColor($0) } == colors)
+		state.enable()
+		let palette = identifiers.map { state.medicationColor(.red, id: $0) }
+		#expect(Set(palette).count == identifiers.count)
+		for (id, color) in zip(identifiers, palette) {
+			#expect(state.medicationColor(.yellow, id: id) == color)
+			#expect(color.meetsWCAGContrast(with: .white))
+			#expect(color.meetsWCAGContrast(with: .black))
+		}
+		state.confirmDisable(true)
+		#expect(colors.map { state.medicationColor($0) } == colors)
 	}
 
 	@Test("Warnings use the same wording and notes use a fixed placeholder in Demo Mode")

@@ -418,7 +418,7 @@ struct MedicationTrendsView: View {
 						if nextDate > context.date {
 							insightBadge(text: String(localized: "Next saved window \(nextDate.formatted(date: .abbreviated, time: .shortened))"), tint: .orange)
 						} else {
-							insightBadge(text: String(localized: "Saved limits met"), tint: med.displayColor)
+							insightBadge(text: String(localized: "Saved limits met"), tint: med.demoDisplayColor)
 						}
 					} else {
 						insightBadge(text: availability.message, tint: .secondary)
@@ -429,7 +429,7 @@ struct MedicationTrendsView: View {
 			if let refillProjection = viewModel.refillProjection {
 				HStack(alignment: .top, spacing: controlsSpacing) {
 					Image(systemSymbol: refillProjection.urgent ? .exclamationmarkTriangleFill : .shippingboxFill)
-						.foregroundStyle(refillProjection.urgent ? .orange : med.displayColor)
+						.foregroundStyle(refillProjection.urgent ? .orange : med.demoDisplayColor)
 						.accessibilityHidden(true)
 					Text(refillProjection.statusMessage)
 						.font(.customFont(fontFamily, style: .caption))
@@ -441,7 +441,7 @@ struct MedicationTrendsView: View {
 		.padding(clinicalCardPadding)
 		.background(
 			LinearGradient(
-				colors: [med.displayColor.opacity(0.12), med.displayColor.opacity(0.04)],
+				colors: [med.demoDisplayColor.opacity(0.12), med.demoDisplayColor.opacity(0.04)],
 				startPoint: .topLeading,
 				endPoint: .bottomTrailing
 			),
@@ -449,7 +449,7 @@ struct MedicationTrendsView: View {
 		)
 		.overlay(
 			RoundedRectangle(cornerRadius: chartContainerCornerRadius, style: .continuous)
-				.strokeBorder(med.displayColor.opacity(0.12), lineWidth: 1)
+				.strokeBorder(med.demoDisplayColor.opacity(0.12), lineWidth: 1)
 		)
 		.accessibilityElement(children: .combine)
 	}
@@ -519,7 +519,7 @@ struct MedicationTrendsView: View {
 					HStack(spacing: metricLabelSpacing) {
 						Image(systemSymbol: systemImage)
 							.font(.customFont(fontFamily, style: .caption))
-							.foregroundStyle(viewModel.selectedMedication?.displayColor ?? .accent)
+							.foregroundStyle(viewModel.selectedMedication?.demoDisplayColor ?? .accent)
 							.accessibilityHidden(true)
 						Text(title)
 							.font(.customFont(fontFamily, style: .caption))
@@ -614,7 +614,7 @@ struct MedicationTrendsView: View {
 							y: .value("Total", item.total)
 						)
 						.foregroundStyle(.linearGradient(
-							colors: [med.displayColor.opacity(0.4), med.displayColor.opacity(0.1), .clear],
+							colors: [med.demoDisplayColor.opacity(0.4), med.demoDisplayColor.opacity(0.1), .clear],
 							startPoint: .top,
 							endPoint: .bottom
 						))
@@ -625,7 +625,7 @@ struct MedicationTrendsView: View {
 							y: .value("Total", item.total)
 						)
 						.interpolationMethod(.linear)
-						.foregroundStyle(med.displayColor)
+						.foregroundStyle(med.demoDisplayColor)
 						.lineStyle(StrokeStyle(lineWidth: chartLineWidth))
 
 						// Point marks for data points
@@ -634,7 +634,7 @@ struct MedicationTrendsView: View {
 								x: .value("Day", item.day, unit: .day),
 								y: .value("Total", item.total)
 							)
-							.foregroundStyle(med.displayColor)
+							.foregroundStyle(med.demoDisplayColor)
 							.symbolSize(chartSymbolSize)
 						}
 					}
@@ -783,7 +783,7 @@ struct MedicationTrendsView: View {
 				CalendarHeatmapGrid(
 					data: data,
 					daysWindow: daysWindow,
-					medicationColor: med.displayColor,
+					medicationColor: med.demoDisplayColor,
 					medicationName: med.demoDisplayName,
 					amountText: series.map { selected in { seriesAmount($0, in: selected) } },
 					onDateTapped: { date in

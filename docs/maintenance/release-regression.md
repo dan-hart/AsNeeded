@@ -38,6 +38,16 @@ See the [synthetic demo data guide](demo-data/README.md) for a test fixture and 
 
 Exercise the interactions with Reduce Motion, VoiceOver, and accessibility text sizes. Feedback comes from the current selection or an existing completed operation. The changes introduce no storage paths, schemas, or preference keys.
 
+## Medication support banner
+
+On a disposable iPhone simulator with synthetic doses on at least two days and three or more launches, leave Hide Support Banners off. Scroll to the end of the Medication list. Check the visible gap before the support card in light and dark appearance. Close with X and confirm scrolling does not bring back the card. Switch to History and back, then repeat by opening a medication detail and returning. In both cases the banner can appear again. Choose Don't Show Again, switch tabs, and relaunch; verify it stays hidden and leaves no gap. The X should never change the saved setting.
+
+## 1.4 Demo Mode appearance and shortcut
+
+- **Start privately.** On a Medication list with Edit available, tap Edit, then Done. Hold Edit to turn on Demo Mode without editing the list. Verify that the button’s Demo Mode accessibility action has the same effect. If Edit is unavailable, use Settings → Data & Privacy.
+- **Mask appearance.** Use synthetic medications with distinct symbols and saved colors. Verify generic symbols and demo colors on the list, detail, dose picker and form, History, and Trends. Appearance controls must not reveal saved icons or colors.
+- **Keep exit deliberate.** Cancel the exit confirmation and verify Demo Mode stays on. Confirm exit and verify the original icons and colors return. Relaunch and verify Demo Mode starts off.
+
 ## Simulator upgrade rehearsal
 
 From the repo root, with an iPhone 17 compatible iOS simulator runtime installed:

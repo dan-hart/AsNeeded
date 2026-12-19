@@ -68,6 +68,17 @@ struct MedicationAppearancePickerComponent: View {
 	}
 
 	var body: some View {
+		Group {
+			if !demoMode.isEnabled { picker }
+		}
+		.onChange(of: demoMode.isEnabled, initial: true) { _, enabled in
+			guard enabled else { return }
+			dismiss()
+			onCancel()
+		}
+	}
+
+	private var picker: some View {
 		NavigationStack {
 			VStack(spacing: 0) {
 				// Preview Header
@@ -238,10 +249,11 @@ struct MedicationAppearancePickerComponent: View {
 	}
 
 	private var displaySymbol: String {
-		tempSymbol ?? demoMode.defaultMedicationSymbol(medication.defaultSymbol)
+		demoMode.medicationSymbol(custom: tempSymbol, fallback: medication.defaultSymbol)
 	}
 
 	private func performSave() {
+		guard !demoMode.isEnabled else { return }
 		selectedColorHex = tempColorHex
 		selectedSymbol = tempSymbol
 		hapticsManager.mediumImpact()

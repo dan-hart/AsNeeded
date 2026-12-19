@@ -21,8 +21,22 @@ final class DemoModeState: ObservableObject {
 		isEnabled ? .unit : unit
 	}
 
-	func defaultMedicationSymbol(_ unitBasedSymbol: String) -> String {
-		isEnabled ? "pills.fill" : unitBasedSymbol
+	func medicationSymbol(custom: String?, fallback: String) -> String {
+		isEnabled ? "pills.fill" : (custom ?? fallback)
+	}
+
+	// A fixed demo palette prevents the saved color from identifying medication.
+	// Each tint works with the existing white or high-contrast black controls.
+	private static let medicationPalette = [
+		Color(red: 31 / 255, green: 114 / 255, blue: 222 / 255),
+		Color(red: 0, green: 132 / 255, blue: 117 / 255),
+		Color(red: 156 / 255, green: 85 / 255, blue: 202 / 255),
+	]
+
+	func medicationColor(_ original: Color, id: UUID? = nil) -> Color {
+		guard isEnabled else { return original }
+		let index = Int(id?.uuid.15 ?? 0) % Self.medicationPalette.count
+		return Self.medicationPalette[index]
 	}
 
 	var warningSymbol: SFSymbol { .exclamationmarkTriangleFill }
@@ -47,7 +61,8 @@ final class DemoModeState: ObservableObject {
 extension ANMedicationConcept {
 	var demoDisplayName: String { DemoModeState.shared.name(displayName) }
 	var demoClinicalName: String { DemoModeState.shared.name(clinicalName) }
-	var demoDisplaySymbol: String { symbolInfo?.name ?? DemoModeState.shared.defaultMedicationSymbol(defaultSymbol) }
+	var demoDisplaySymbol: String { DemoModeState.shared.medicationSymbol(custom: symbolInfo?.name, fallback: defaultSymbol) }
+	var demoDisplayColor: Color { DemoModeState.shared.medicationColor(displayColor, id: id) }
 }
 
 private struct DemoNameRedaction: ViewModifier {

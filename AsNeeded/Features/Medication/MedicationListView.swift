@@ -8,6 +8,7 @@ import SwiftUI
 struct MedicationListView: View {
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@State private var showSupportPage = false
+	@State private var supportBannerVisit = UUID()
 	@StateObject private var doseLogSession = LogDoseView.Session()
 	@StateObject private var navigationManager = NavigationManager.shared
     @Binding var navigationPath: NavigationPath
@@ -39,10 +40,14 @@ struct MedicationListView: View {
     private let listRowBottomPadding: CGFloat = 5
     private let listRowTrailingPadding: CGFloat = 12
 	@ScaledMetric private var floatingButtonClearance: CGFloat = 88
-    private let supportViewBottomPadding: CGFloat = 16
+	private let supportBannerSectionSpacing: CGFloat = 24
 
     var body: some View {
         mainContent
+			.onAppear {
+				// Reset on returning to the screen, not on row reuse or body updates.
+				supportBannerVisit = UUID()
+			}
 			.alert("Couldn’t Log Dose", isPresented: $quickLogError) { Button("OK", role: .cancel) {} } message: { Text("We couldn’t save this change. Please try again.") }
 			.customNavigationTitle("Medication", displayMode: .large)
 			.navigationDestination(isPresented: $showSupportPage) { SupportView() }
@@ -66,6 +71,15 @@ struct MedicationListView: View {
                                 .font(.customFont(fontFamily, style: .body))
                                 .accessibilityLabel(viewModel.editMode == .inactive ? String(localized: "Edit medication list") : String(localized: "Done editing"))
                                 .accessibilityHint(viewModel.editMode == .inactive ? String(localized: "Enter edit mode to reorder or delete medications") : String(localized: "Exit edit mode"))
+								.highPriorityGesture(
+									LongPressGesture(minimumDuration: 0.65).onEnded { _ in enableDemoMode() },
+									isEnabled: canEnableDemoModeFromEdit
+								)
+								.accessibilityActions {
+									if canEnableDemoModeFromEdit {
+										Button("Demo Mode", action: enableDemoMode)
+									}
+								}
                             }
 
                             // Show archived toggle if there are any archived medications
@@ -235,6 +249,16 @@ struct MedicationListView: View {
 
     // MARK: - Computed Properties
 
+	private var canEnableDemoModeFromEdit: Bool {
+		viewModel.editMode == .inactive && !demoMode.isEnabled
+	}
+
+	private func enableDemoMode() {
+		guard canEnableDemoModeFromEdit else { return }
+		demoMode.enable()
+		hapticsManager.mediumImpact()
+	}
+
 	private var loggableMedications: [ANMedicationConcept] {
 		LogDosePickerModel.medications(from: viewModel.sortedMedications)
 	}
@@ -399,7 +423,8 @@ struct MedicationListView: View {
                 .onDelete(perform: viewModel.deleteMedications)
 
 				if viewModel.editMode == .inactive {
-					SupportSuggestionView(onSupportTapped: { showSupportPage = true })
+					SupportSuggestionView(topSpacing: supportBannerSectionSpacing, onSupportTapped: { showSupportPage = true })
+						.id(supportBannerVisit)
 						.listRowInsets(EdgeInsets())
 						.listRowBackground(Color.clear)
 						.listRowSeparator(.hidden)

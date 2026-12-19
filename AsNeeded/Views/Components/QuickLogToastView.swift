@@ -184,11 +184,12 @@ struct QuickLogToastView: View {
 
 	private var toneColor: Color {
 		if showsDemoWarning { return demoMode.warningColor }
-		guard let feedback else { return accentColor }
+		let presentedAccent = demoMode.medicationColor(accentColor)
+		guard let feedback else { return presentedAccent }
 
 		switch feedback.tone {
 		case .success:
-			return accentColor
+			return presentedAccent
 		case .caution:
 			return .orange
 		case .warning:

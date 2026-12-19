@@ -108,7 +108,7 @@ private struct LogDosePickerRow: View {
 	@State private var holdProgress: Double = 0
 
 	var body: some View {
-		let palette = medication.displayColor.filledButtonColors(for: colorScheme, contrast: contrast)
+		let palette = medication.demoDisplayColor.filledButtonColors(for: colorScheme, contrast: contrast)
 		HStack(spacing: 12) {
 			Image(systemName: medication.demoDisplaySymbol)
 				.font(.customFont(fontFamily, style: .title3))

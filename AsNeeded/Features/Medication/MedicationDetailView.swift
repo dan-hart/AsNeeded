@@ -492,18 +492,21 @@ struct MedicationDetailView: View {
 	private var heroSection: some View {
 		HStack(alignment: .top, spacing: 12) {
 			Button {
+				guard !demoMode.isEnabled else { return }
 				selectedColorHex = medication.displayColorHex
 				selectedSymbol = medication.symbolInfo?.name
 				showAppearancePicker = true
 			} label: {
 				Image(systemName: medication.demoDisplaySymbol)
 					.font(.customFont(fontFamily, style: .title2, weight: .semibold))
-					.foregroundStyle(medication.displayColor)
+					.foregroundStyle(medication.demoDisplayColor)
 					.padding(16)
 					.frame(minWidth: 64, minHeight: 64)
-					.background(medication.displayColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+					.background(medication.demoDisplayColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
 			}
 			.buttonStyle(.plain)
+			.disabled(demoMode.isEnabled)
+			.accessibilityHidden(demoMode.isEnabled)
 			.accessibilityLabel("Change appearance for \(medication.demoDisplayName)")
 
 			VStack(alignment: .leading, spacing: 4) {
@@ -696,8 +699,8 @@ struct MedicationDetailView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, rowSpacing)
-                        .background(medication.displayColor.opacity(0.1))
-                        .foregroundStyle(medication.displayColor)
+                        .background(medication.demoDisplayColor.opacity(0.1))
+                        .foregroundStyle(medication.demoDisplayColor)
                         .clipShape(RoundedRectangle(cornerRadius: buttonCornerRadius))
                     }
                     .buttonStyle(.plain)
@@ -808,10 +811,10 @@ struct MedicationDetailView: View {
 			.frame(maxWidth: .infinity)
 			.padding(.horizontal, 16)
 			.padding(.vertical, 16)
-			.foregroundStyle(isSecondary ? Color.primary : medication.displayColor.dynamicFilledButtonForeground)
+			.foregroundStyle(isSecondary ? Color.primary : medication.demoDisplayColor.dynamicFilledButtonForeground)
 		}
 		.buttonStyle(.borderedProminent)
-		.tint(isSecondary ? Color(.secondarySystemFill) : medication.displayColor.dynamicFilledButtonBackground)
+		.tint(isSecondary ? Color(.secondarySystemFill) : medication.demoDisplayColor.dynamicFilledButtonBackground)
 	}
 
 	private func refillStockMessage(_ feedback: MedicationDetailViewModel.RefillStockFeedback) -> String {

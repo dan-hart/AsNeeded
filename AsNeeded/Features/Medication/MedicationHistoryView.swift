@@ -214,7 +214,7 @@ struct MedicationHistoryView: View {
 			? String(localized: "Reflect") : String(localized: "Edit reflection")
 		let doseText = presentedDose(for: event)
 		let highlights = reflectionHighlights(for: reflection)
-		let tint = viewModel.isShowingAllMedications ? Color.accent : (medication?.displayColor ?? .accent)
+		let tint = viewModel.isShowingAllMedications ? Color.accent : (medication?.demoDisplayColor ?? .accent)
 		let isSavedEntry = feedback?.target == .entry(event.id)
 
 		return VStack(alignment: .leading, spacing: entrySpacing) {
@@ -391,7 +391,7 @@ struct MedicationHistoryView: View {
 	}
 
 	private func medicationIcon(for medication: ANMedicationConcept) -> some View {
-		let color = medication.displayColor
+		let color = medication.demoDisplayColor
 		return Image(systemName: medication.demoDisplaySymbol)
 			.font(.customFont(fontFamily, style: .caption, weight: .medium))
 			.symbolRenderingMode(.hierarchical)
@@ -538,7 +538,7 @@ struct MedicationHistoryView: View {
 					Image(systemSymbol: .checkmarkCircleFill)
 						.foregroundStyle(Color.accent)
 				} else {
-					Circle().fill(medication.displayColor).frame(width: 7, height: 7)
+					Circle().fill(medication.demoDisplayColor).frame(width: 7, height: 7)
 				}
 			}
 			.accessibilityHidden(true)
@@ -1377,7 +1377,7 @@ private struct HistoryEntryEditor: View {
 					symptomSeverityAfter: ratingBinding(\.symptomSeverityAfter),
 					effectiveness: ratingBinding(\.effectiveness),
 					sideEffectsText: $sideEffectsText,
-					tint: medication?.displayColor ?? .accent,
+					tint: medication?.demoDisplayColor ?? .accent,
 					minimumColumnWidth: 145
 				)
 				TextField("Add a note about this dose", text: textBinding(\.note), axis: .vertical)
@@ -1438,7 +1438,7 @@ private struct HistoryEntryEditor: View {
 								}) {
 									Image(systemSymbol: .minusCircleFill)
 										.font(.customFont(fontFamily, style: .title2))
-										.foregroundStyle((enteredAmount ?? 0) > 0.5 ? (viewModel.selectedMedication?.displayColor ?? .accent) : Color.secondary.opacity(0.5))
+										.foregroundStyle((enteredAmount ?? 0) > 0.5 ? (viewModel.selectedMedication?.demoDisplayColor ?? .accent) : Color.secondary.opacity(0.5))
 										.frame(minWidth: 44, minHeight: 44)
 								}
 								.buttonStyle(.borderless)
@@ -1465,7 +1465,7 @@ private struct HistoryEntryEditor: View {
 								}) {
 									Image(systemSymbol: .plusCircleFill)
 										.font(.customFont(fontFamily, style: .title2))
-										.foregroundStyle(viewModel.selectedMedication?.displayColor ?? .accent)
+										.foregroundStyle(viewModel.selectedMedication?.demoDisplayColor ?? .accent)
 										.frame(minWidth: 44, minHeight: 44)
 								}
 								.buttonStyle(.borderless)

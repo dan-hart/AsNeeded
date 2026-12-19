@@ -132,6 +132,7 @@ struct MedicationRowComponent: View {
 
     private var medicationIcon: some View {
         Button {
+			guard !demoMode.isEnabled else { return }
             hapticsManager.lightImpact()
             tempSelectedColor = medication.displayColorHex
             tempSelectedSymbol = medication.symbolInfo?.name
@@ -142,8 +143,8 @@ struct MedicationRowComponent: View {
                     .fill(
                         LinearGradient(
                             colors: [
-                                medication.displayColor.opacity(0.15),
-                                medication.displayColor.opacity(0.08),
+                                medication.demoDisplayColor.opacity(0.15),
+                                medication.demoDisplayColor.opacity(0.08),
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -154,10 +155,12 @@ struct MedicationRowComponent: View {
                 Image(systemName: medication.demoDisplaySymbol)
                     .font(.title3.weight(.semibold))
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(medication.displayColor)
+                    .foregroundStyle(medication.demoDisplayColor)
             }
         }
         .buttonStyle(.plain)
+		.disabled(demoMode.isEnabled)
+		.accessibilityHidden(demoMode.isEnabled)
         .accessibilityLabel("Change medication appearance")
         .accessibilityHint("Tap to change the color and symbol for \(medication.demoDisplayName)")
         .sheet(isPresented: $showingAppearancePicker) {
@@ -243,17 +246,17 @@ struct MedicationRowComponent: View {
 					.fixedSize(horizontal: true, vertical: true)
 			}
 			.fixedSize(horizontal: true, vertical: true)
-			.foregroundStyle(medication.displayColor.dynamicFilledButtonForeground)
+			.foregroundStyle(medication.demoDisplayColor.dynamicFilledButtonForeground)
 			.padding(.horizontal, 16)
 			.padding(.vertical, 12)
 			.frame(minWidth: 60, minHeight: 60)
-			.background(medication.displayColor.dynamicFilledButtonBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-			.shadow(color: medication.displayColor.opacity(0.4), radius: isPressed ? 2 : 8, x: 0, y: isPressed ? 1 : 4)
+			.background(medication.demoDisplayColor.dynamicFilledButtonBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+			.shadow(color: medication.demoDisplayColor.opacity(0.4), radius: isPressed ? 2 : 8, x: 0, y: isPressed ? 1 : 4)
 			.overlay {
 				RoundedRectangle(cornerRadius: 14, style: .continuous)
-					.strokeBorder(medication.displayColor.dynamicFilledButtonForeground.opacity(0.2), lineWidth: 1)
+					.strokeBorder(medication.demoDisplayColor.dynamicFilledButtonForeground.opacity(0.2), lineWidth: 1)
 			}
-			.doseLogHoldRing(RoundedRectangle(cornerRadius: 14), color: medication.displayColor.dynamicFilledButtonForeground,
+			.doseLogHoldRing(RoundedRectangle(cornerRadius: 14), color: medication.demoDisplayColor.dynamicFilledButtonForeground,
 				isHolding: isPressed && onQuickLog != nil, progress: holdProgress)
 			.scaleEffect(reduceMotion ? 1 : (isPressed || isLongPressing ? 0.95 : 1))
 		}

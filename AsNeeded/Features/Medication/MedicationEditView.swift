@@ -1183,7 +1183,7 @@ struct MedicationEditView: View {
 						clinicalGuidanceSection
 					}
 					refillInfoSection
-					appearanceSection
+					if !demoMode.isEnabled { appearanceSection }
 					archivedStatusSection
                 }
 				.padding(.vertical)

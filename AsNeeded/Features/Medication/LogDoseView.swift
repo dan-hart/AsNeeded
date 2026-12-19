@@ -489,10 +489,10 @@ struct LogDoseView: View {
 				.resizable()
 				.scaledToFit()
 				.symbolRenderingMode(.monochrome)
-				.foregroundStyle(medication.displayColor.dynamicFilledButtonForeground)
+				.foregroundStyle(medication.demoDisplayColor.dynamicFilledButtonForeground)
 				.frame(width: medicationSymbolSize, height: medicationSymbolSize)
 				.padding(mediumSpacing)
-				.background(medication.displayColor.dynamicFilledButtonBackground, in: Circle())
+				.background(medication.demoDisplayColor.dynamicFilledButtonBackground, in: Circle())
 				.accessibilityHidden(true)
 
 			VStack(alignment: .leading, spacing: smallSpacing) {
@@ -642,9 +642,9 @@ struct LogDoseView: View {
 		} label: {
 			Image(systemSymbol: symbol)
 				.font(.customFont(fontFamily, style: .caption, weight: .bold))
-				.foregroundStyle(medication.displayColor.dynamicFilledButtonForeground)
+				.foregroundStyle(medication.demoDisplayColor.dynamicFilledButtonForeground)
 				.frame(width: stepperIconSize, height: stepperIconSize)
-				.background(medication.displayColor.dynamicFilledButtonBackground, in: Circle())
+				.background(medication.demoDisplayColor.dynamicFilledButtonBackground, in: Circle())
 				.opacity(canStep ? 1 : 0.5)
 				.scaleEffect(canStep ? 1.0 : 0.9)
 		}
@@ -734,7 +734,7 @@ struct LogDoseView: View {
 					.padding(.horizontal, amountHorizontalPadding)
 					.background(
 						RoundedRectangle(cornerRadius: amountCornerRadius, style: .continuous)
-							.fill(medication.displayColor.opacity(0.1))
+							.fill(medication.demoDisplayColor.opacity(0.1))
 					)
 
 					amountStepButton(symbol: .plus, label: "Increase dose amount", direction: .increase)
@@ -772,13 +772,13 @@ struct LogDoseView: View {
 										.background {
 											if draft.selectedUnit == unit {
 												Capsule()
-													.fill(medication.displayColor.dynamicFilledButtonBackground)
+													.fill(medication.demoDisplayColor.dynamicFilledButtonBackground)
 											} else {
 												Capsule()
 													.fill(.regularMaterial)
 											}
 										}
-										.foregroundStyle(draft.selectedUnit == unit ? medication.displayColor.dynamicFilledButtonForeground : medication.displayColor)
+										.foregroundStyle(draft.selectedUnit == unit ? medication.demoDisplayColor.dynamicFilledButtonForeground : medication.demoDisplayColor)
 								}
 								.accessibilityLabel(unit.localizedDisplayName)
 								.accessibilityValue(draft.selectedUnit == unit ? String(localized: "Selected") : String(localized: "Not selected"))
@@ -829,12 +829,12 @@ struct LogDoseView: View {
 
                         Image(systemSymbol: .chevronUpChevronDown)
                             .font(.customFont(fontFamily, style: .caption))
-                            .foregroundStyle(medication.displayColor)
+                            .foregroundStyle(medication.demoDisplayColor)
                     }
                     .padding(dateDisplayPadding)
                     .background(
                         RoundedRectangle(cornerRadius: dateDisplayCornerRadius, style: .continuous)
-                            .fill(medication.displayColor.opacity(0.08))
+                            .fill(medication.demoDisplayColor.opacity(0.08))
                     )
                 }
                 .buttonStyle(.plain)
@@ -882,13 +882,13 @@ struct LogDoseView: View {
                                 .background {
                                     if draft.selectedQuickOption == label {
                                         Capsule()
-                                            .fill(medication.displayColor.dynamicFilledButtonBackground)
+                                            .fill(medication.demoDisplayColor.dynamicFilledButtonBackground)
                                     } else {
                                         Capsule()
                                             .fill(.regularMaterial)
                                     }
                                 }
-                                .foregroundStyle(draft.selectedQuickOption == label ? medication.displayColor.dynamicFilledButtonForeground : medication.displayColor)
+                                .foregroundStyle(draft.selectedQuickOption == label ? medication.demoDisplayColor.dynamicFilledButtonForeground : medication.demoDisplayColor)
                         }
                         .accessibilityLabel(Text(quickTimeLabel(label)))
                         .accessibilityValue(draft.selectedQuickOption == label ? String(localized: "Selected") : String(localized: "Not selected"))
@@ -1020,7 +1020,7 @@ struct LogDoseView: View {
 				symptomSeverityAfter: $draft.symptomSeverityAfter,
 				effectiveness: $draft.effectiveness,
 				sideEffectsText: $draft.sideEffectsText,
-				tint: medication.displayColor
+				tint: medication.demoDisplayColor
 			)
         }
         .padding(sectionPadding)
@@ -1057,7 +1057,7 @@ struct LogDoseView: View {
                 noteText: $draft.note,
                 placeholder: String(localized: "How are you feeling? Any side effects?"),
                 medicationName: medication.demoDisplayName,
-				accentColor: medication.displayColor,
+				accentColor: medication.demoDisplayColor,
                 onSave: {
                     // Haptic feedback when note is saved
                     hapticsManager.lightImpact()
@@ -1082,7 +1082,7 @@ struct LogDoseView: View {
 			HStack(spacing: quickButtonSpacing) {
 				if draft.isLogging {
 					ProgressView()
-						.tint(medication.displayColor.dynamicFilledButtonForeground)
+						.tint(medication.demoDisplayColor.dynamicFilledButtonForeground)
 				} else {
 					Image(systemSymbol: .checkmarkCircleFill)
 						.font(.customFont(fontFamily, style: .title3))
@@ -1094,19 +1094,19 @@ struct LogDoseView: View {
 			}
 			.multilineTextAlignment(.center)
 			.padding(.horizontal, buttonHorizontalPadding)
-			.foregroundStyle(medication.displayColor.dynamicFilledButtonForeground)
+			.foregroundStyle(medication.demoDisplayColor.dynamicFilledButtonForeground)
 			.frame(maxWidth: .infinity)
 			.padding(.vertical, buttonVerticalPadding)
 			.background(
 				RoundedRectangle(cornerRadius: buttonCornerRadius, style: .continuous)
 					.fill(
 						LinearGradient(
-							colors: [medication.displayColor.dynamicFilledButtonBackground, medication.displayColor.dynamicFilledButtonBackground],
+							colors: [medication.demoDisplayColor.dynamicFilledButtonBackground, medication.demoDisplayColor.dynamicFilledButtonBackground],
 							startPoint: .topLeading,
 							endPoint: .bottomTrailing
 						)
 					)
-					.shadow(color: medication.displayColor.opacity(0.3), radius: buttonShadowRadius, x: 0, y: shadowY)
+					.shadow(color: medication.demoDisplayColor.opacity(0.3), radius: buttonShadowRadius, x: 0, y: shadowY)
 			)
 			.overlay(
 				RoundedRectangle(cornerRadius: buttonCornerRadius, style: .continuous)
@@ -1207,10 +1207,10 @@ struct LogDoseView: View {
                 }
 					.accessibilityLabel(Text("Close"))
 				.disabled(draft.isLogging)
-				.tint(medication.displayColor)
+				.tint(medication.demoDisplayColor)
 				}
             }
-            .tint(medication.displayColor)
+            .tint(medication.demoDisplayColor)
 			.onAppear {
 				guard !demoMode.isEnabled, !hasSeenDoseStepTip else { return }
 				showingDoseStepTip = true
