@@ -44,9 +44,9 @@ On a disposable iPhone simulator with synthetic doses on at least two days and t
 
 ## 1.4 Demo Mode appearance and shortcut
 
-- **Start privately.** On a Medication list with Edit available, tap Edit, then Done. Hold Edit to turn on Demo Mode without editing the list. Verify that the button’s Demo Mode accessibility action has the same effect. If Edit is unavailable, use Settings → Data & Privacy.
+- **Start privately.** On the Medication tab, tap the crossed-out eye to turn on Demo Mode; it becomes an open eye. Check that the toolbar action remains accessible when Edit is unavailable. Verify that Edit and Done work independently and holding Edit does not enable Demo Mode.
 - **Mask appearance.** Use synthetic medications with distinct symbols and saved colors. Verify generic symbols and demo colors on the list, detail, dose picker and form, History, and Trends. Appearance controls must not reveal saved icons or colors.
-- **Keep exit deliberate.** Cancel the exit confirmation and verify Demo Mode stays on. Confirm exit and verify the original icons and colors return. Relaunch and verify Demo Mode starts off.
+- **Keep exit deliberate.** Tap the open eye and cancel the exit confirmation; verify Demo Mode stays on. Confirm exit and verify the original icons and colors return. Relaunch and verify Demo Mode starts off.
 
 ## Simulator upgrade rehearsal
 

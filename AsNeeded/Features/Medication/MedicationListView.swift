@@ -9,6 +9,7 @@ struct MedicationListView: View {
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@State private var showSupportPage = false
 	@State private var supportBannerVisit = UUID()
+	@State private var showDisableDemoConfirmation = false
 	@StateObject private var doseLogSession = LogDoseView.Session()
 	@StateObject private var navigationManager = NavigationManager.shared
     @Binding var navigationPath: NavigationPath
@@ -62,38 +63,29 @@ struct MedicationListView: View {
 				}
 			}
                 .toolbar {
-                    if viewModel.items.count > 1 || !viewModel.items.archived.isEmpty {
-                        ToolbarItemGroup(placement: .topBarLeading) {
-                            if viewModel.items.count > 1 {
-                                Button(viewModel.editMode == .inactive ? String(localized: "Edit") : String(localized: "Done")) {
-                                    viewModel.toggleEditMode()
-                                }
-                                .font(.customFont(fontFamily, style: .body))
-                                .accessibilityLabel(viewModel.editMode == .inactive ? String(localized: "Edit medication list") : String(localized: "Done editing"))
-                                .accessibilityHint(viewModel.editMode == .inactive ? String(localized: "Enter edit mode to reorder or delete medications") : String(localized: "Exit edit mode"))
-								.highPriorityGesture(
-									LongPressGesture(minimumDuration: 0.65).onEnded { _ in enableDemoMode() },
-									isEnabled: canEnableDemoModeFromEdit
-								)
-								.accessibilityActions {
-									if canEnableDemoModeFromEdit {
-										Button("Demo Mode", action: enableDemoMode)
-									}
-								}
-                            }
-
-                            // Show archived toggle if there are any archived medications
-                            if !viewModel.items.archived.isEmpty && viewModel.editMode == .inactive {
-                                Button(action: {
-                                    viewModel.toggleArchivedMedications()
-                                }) {
-                                    Image(systemSymbol: viewModel.showArchivedMedications ? .archiveboxFill : .archivebox)
-                                }
-                                .accessibilityLabel(viewModel.showArchivedMedications ? String(localized: "Hide archived medications") : String(localized: "Show archived medications"))
-                                .accessibilityHint("Toggle visibility of archived medications in the list")
-                            }
-                        }
-                    }
+					if viewModel.items.count > 1 {
+						ToolbarItem(placement: .topBarLeading) {
+							Button(viewModel.editMode == .inactive ? String(localized: "Edit") : String(localized: "Done")) {
+								viewModel.toggleEditMode()
+							}
+							.font(.customFont(fontFamily, style: .body))
+							.accessibilityLabel(viewModel.editMode == .inactive ? String(localized: "Edit medication list") : String(localized: "Done editing"))
+							.accessibilityHint(viewModel.editMode == .inactive ? String(localized: "Enter edit mode to reorder or delete medications") : String(localized: "Exit edit mode"))
+						}
+						ToolbarSpacer(.fixed, placement: .topBarLeading)
+					}
+					ToolbarItem(placement: .topBarLeading) {
+						demoModeToolbarButton
+					}
+					if !viewModel.items.archived.isEmpty && viewModel.editMode == .inactive {
+						ToolbarItem(placement: .topBarLeading) {
+							Button(action: viewModel.toggleArchivedMedications) {
+								Image(systemSymbol: viewModel.showArchivedMedications ? .archiveboxFill : .archivebox)
+							}
+							.accessibilityLabel(viewModel.showArchivedMedications ? String(localized: "Hide archived medications") : String(localized: "Show archived medications"))
+							.accessibilityHint("Toggle visibility of archived medications in the list")
+						}
+					}
                     ToolbarItem(placement: .primaryAction) {
                         Button(action: {
                             hapticsManager.mediumImpact()
@@ -106,6 +98,7 @@ struct MedicationListView: View {
                     }
                 }
                 .tint(.accent)
+				.confirmDemoModeDisable(isPresented: $showDisableDemoConfirmation)
                 .sheet(item: $viewModel.editMedication, onDismiss: {
 					if viewModel.editMedication == nil { medicationEditSession.reset() }
 				}) { med in
@@ -249,14 +242,27 @@ struct MedicationListView: View {
 
     // MARK: - Computed Properties
 
-	private var canEnableDemoModeFromEdit: Bool {
-		viewModel.editMode == .inactive && !demoMode.isEnabled
-	}
-
-	private func enableDemoMode() {
-		guard canEnableDemoModeFromEdit else { return }
-		demoMode.enable()
-		hapticsManager.mediumImpact()
+	private var demoModeToolbarButton: some View {
+		Button {
+			if demoMode.isEnabled {
+				showDisableDemoConfirmation = true
+			} else {
+				demoMode.enable()
+				hapticsManager.mediumImpact()
+			}
+		} label: {
+			// The symbol describes the next action, not the current visibility.
+			Image(systemSymbol: demoMode.isEnabled ? .eye : .eyeSlash)
+		}
+		.accessibilityLabel(
+			demoMode.isEnabled ? String(localized: "Demo Mode is on. Turn off Demo Mode") : String(localized: "Demo Mode")
+		)
+		.accessibilityHint(
+			demoMode.isEnabled
+				? String(localized: "Asks for confirmation before showing private details")
+				: String(localized: "Temporarily hide medication names and notes, show generic units, and simplify dose warnings. Turns off when the app relaunches.")
+		)
+		.accessibilityIdentifier("medication-demo-mode-toggle")
 	}
 
 	private var loggableMedications: [ANMedicationConcept] {

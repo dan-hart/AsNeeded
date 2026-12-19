@@ -8,4 +8,4 @@ Baseline: the `1.3.0` release tag. Add or update a bullet in the same change as 
 
 - With Hide Support Banners off, tap the X below the medication list. The banner should stay closed while you scroll and come back when you leave the list and return. Check the extra space above it. If you choose Don't Show Again, it should stay hidden after you return or relaunch.
 - Turn on Demo Mode with a few medications that have different custom icons and colors. In the list, medication details, dose picker, History, and Trends, check that any medication icons are generic and the brighter demo colors replace the saved colors. Turn Demo Mode off and verify that your original appearance comes back.
-- Try holding Edit on the Medication tab. That should turn on Demo Mode without opening the editor. A quick tap should still edit the list. Turning Demo Mode off should still ask you to confirm.
+- The crossed-out eye on the Medication tab turns on Demo Mode without opening the editor. The open eye asks for confirmation before showing your details again. Edit only edits the list.

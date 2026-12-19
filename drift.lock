@@ -98,7 +98,7 @@ sig = "97cbd9e825d6f58d"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationListView.swift"
-sig = "69d02522614fb042"
+sig = "91b7f9db8d81b6a3"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -818,7 +818,7 @@ sig = "7ef13b154737c983"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "docs/maintenance/release-regression.md"
-sig = "0602566a5229337b"
+sig = "e0b0a63f8ab42df5"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
