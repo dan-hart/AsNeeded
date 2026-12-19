@@ -78,7 +78,7 @@ sig = "ec0dd90050d5f377"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/LogDoseView.swift"
-sig = "7938c93251739152"
+sig = "eab162855bcc539e"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -598,7 +598,7 @@ sig = "59bd7729447ab9cd"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/LogDoseSessionTests.swift"
-sig = "a826585341cb9c6e"
+sig = "25dc38a8b24b017a"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -828,7 +828,7 @@ sig = "d52a02b181c98435"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "scripts/tests/drift.test.py"
-sig = "1104830b896107f5"
+sig = "ec0d7091e0726b84"
 
 [[bindings]]
 doc = "ai-rules/release-verification.md"
@@ -873,7 +873,7 @@ sig = "cda311ad626444cf"
 [[bindings]]
 doc = "docs/drift.md"
 target = "scripts/tests/drift.test.py"
-sig = "1104830b896107f5"
+sig = "ec0d7091e0726b84"
 
 [[bindings]]
 doc = "docs/maintenance/release-regression.md"

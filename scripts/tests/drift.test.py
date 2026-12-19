@@ -51,6 +51,16 @@ class DriftFreshnessTests(unittest.TestCase):
 					self.assertFalse(unbound, f"{rule} {column} missing Drift bindings: {', '.join(sorted(unbound))}")
 
 
+class LogDoseWarningWiringTests(unittest.TestCase):
+	def test_submit_disables_entire_draft_guidance_path_before_persistence(self):
+		root = Path(__file__).resolve().parents[2]
+		view = (root / "AsNeeded/Features/Medication/LogDoseView.swift").read_text()
+		self.assertIn("let doseAssessment = draft.assessmentWhileEditing(assessment)", view)
+		self.assertIn("if let doseAssessment, !demoMode.isEnabled", view)
+		self.assertRegex(view, r"draft\.isLogging = true[\s\S]*?await onLog")
+		self.assertRegex(view, r"if success \{[\s\S]*?dismiss\(\)[\s\S]*?\} else \{[\s\S]*?draft\.isLogging = false")
+
+
 class DosePickerWiringTests(unittest.TestCase):
 	def test_scrollable_picker_uses_nonexclusive_dose_press(self):
 		root = Path(__file__).resolve().parents[2]

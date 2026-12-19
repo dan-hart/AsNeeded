@@ -81,6 +81,31 @@ struct LogDoseSessionTests {
 		#expect(demo.review.isEmpty)
 	}
 
+	@Test("A saved event cannot become a warning about the draft being submitted")
+	func suppressesGuidanceThroughSuccessfulSaveAndRestoresItWhileEditing() throws {
+		let now = Date(timeIntervalSince1970: 1_700_582_400)
+		let medication = ANMedicationConcept(clinicalName: "Synthetic", prescribedUnit: .tablet,
+			prescribedDoseAmount: 1, minimumHoursBetweenDoses: 4, maximumDailyDoseAmount: 1.5)
+		let draft = LogDoseView.Draft(medication: medication, at: now)
+		let dose = ANDoseConcept(amount: 1, unit: .tablet)
+		let event = ANEventConcept(eventType: .doseTaken, medication: medication, dose: dose, date: now)
+		let service = MedicationDoseGuidanceService()
+		func assess(_ events: [ANEventConcept]) -> MedicationDoseGuidanceService.Assessment {
+			service.assessment(for: medication, proposedDose: dose, at: now.addingTimeInterval(1), events: events)
+		}
+
+		#expect(draft.assessmentWhileEditing(assess([]))?.severity == .clear)
+		draft.isLogging = true
+		let wouldWarn = assess([event])
+		#expect(wouldWarn.reasons.count >= 2)
+		#expect(draft.assessmentWhileEditing(wouldWarn) == nil)
+		// A failed save restores the draft UI. If a dose really exists in History,
+		// it still counts toward the next editable draft, including an ambiguous save.
+		draft.isLogging = false
+		let restored = try #require(draft.assessmentWhileEditing(assess([event])))
+		#expect(restored.reasons == wouldWarn.reasons)
+	}
+
 	@Test("Dose preview follows amount, unit, and selected time")
 	func dosePreview() {
 		let locale = Locale(identifier: "en_US")

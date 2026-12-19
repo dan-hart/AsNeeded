@@ -51,6 +51,12 @@ struct LogDoseView: View {
 		@Published var selectedQuickOption: String? = "Now"
 		@Published var isLogging = false
 
+		func assessmentWhileEditing(_ assess: @autoclosure () -> MedicationDoseGuidanceService.Assessment)
+			-> MedicationDoseGuidanceService.Assessment? {
+			// Persistence may publish the newly saved dose before this sheet is dismissed.
+			isLogging ? nil : assess()
+		}
+
 		init(medication: ANMedicationConcept, at date: Date = .now) {
 			selectedDate = date
 			amount = medication.prescribedDoseAmount ?? 1
@@ -347,7 +353,6 @@ struct LogDoseView: View {
 
 	private var doseDate: Date { draft.doseDate(at: .now) }
 	private var isBackdated: Bool { draft.isBackdated(at: .now) }
-	private var showsGuidanceWarning: Bool { !isBackdated && assessment.severity != .clear }
 	private var customDateSelection: Binding<Date> {
 		Binding(get: { draft.selectedDate }, set: { draft.selectDate($0) })
 	}
@@ -459,7 +464,7 @@ struct LogDoseView: View {
         value == 0 ? nil : value
     }
 
-	private func dailyGuidanceText(maximum: Double) -> String {
+	private func dailyGuidanceText(maximum: Double, assessment: MedicationDoseGuidanceService.Assessment) -> String {
 		let total = assessment.projectedDailyTotal
 		if let unit = medication.prescribedUnit, let conversion = presentedConversion, let mode = draft.displayMode,
 			proposedDose.unit == unit {
@@ -698,7 +703,7 @@ struct LogDoseView: View {
 			in: RoundedRectangle(cornerRadius: 14))
 	}
 
-    private func doseSection(warnings: WarningPresentation, proxy: ScrollViewProxy) -> some View {
+    private func doseSection(warnings: WarningPresentation, showsDemoWarning: Bool, proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: sectionSpacing) {
             Label("Dose Amount", systemSymbol: .pills)
                 .font(.customFont(fontFamily, style: .headline))
@@ -748,7 +753,7 @@ struct LogDoseView: View {
 							reviewGuidanceButton(count: warnings.review.count, proxy: proxy)
 						}
 					}
-				} else if demoMode.isEnabled && showsGuidanceWarning {
+				} else if showsDemoWarning {
 					demoGuidanceWarning
 				}
 
@@ -942,7 +947,7 @@ struct LogDoseView: View {
 					.foregroundStyle(.secondary)
 			}
 			if !isBackdated, let maximum = assessment.maxDailyAmount {
-				Label(dailyGuidanceText(maximum: maximum), systemSymbol: .chartBarFill)
+				Label(dailyGuidanceText(maximum: maximum, assessment: assessment), systemSymbol: .chartBarFill)
 					.font(.customFont(fontFamily, style: .footnote))
 					.foregroundStyle(.secondary)
 			}
@@ -1073,7 +1078,7 @@ struct LogDoseView: View {
         .padding(.horizontal)
     }
 
-	private var logButton: some View {
+	private func logButton(hasWarning: Bool) -> some View {
 		Button {
 			Task {
 				await performLogDose()
@@ -1123,20 +1128,24 @@ struct LogDoseView: View {
 		.disabled(!draft.amount.isFinite || draft.amount <= 0 || draft.isLogging)
 		.opacity(draft.amount <= 0 || draft.isLogging ? 0.6 : 1.0)
 		.accessibilityLabel(draft.isLogging ? String(localized: "Logging dose") : String(localized: "Log dose"))
-		.accessibilityHint((showsGuidanceWarning && !demoMode.isEnabled || perDoseWarning != nil) ? String(localized: "Saves this dose entry with the shown guidance warning") : String(localized: "Saves this dose entry"))
+		.accessibilityHint(hasWarning ? String(localized: "Saves this dose entry with the shown guidance warning") : String(localized: "Saves this dose entry"))
 	}
 
     var body: some View {
-		let doseAssessment = assessment
-		let perDoseIssue = perDoseWarning
-		let warnings = Self.warningPresentation(perDoseWarning: perDoseIssue, guidanceReasons: doseAssessment.reasons,
-			isBackdated: isBackdated, isDemoMode: demoMode.isEnabled, locale: locale)
+		let doseAssessment = draft.assessmentWhileEditing(assessment)
+		let perDoseIssue = doseAssessment == nil ? nil : perDoseWarning
+		let warnings = doseAssessment.map {
+			Self.warningPresentation(perDoseWarning: perDoseIssue, guidanceReasons: $0.reasons,
+				isBackdated: isBackdated, isDemoMode: demoMode.isEnabled, locale: locale)
+		} ?? WarningPresentation(notices: [])
+		let showsDemoWarning = demoMode.isEnabled && !isBackdated &&
+			(doseAssessment.map { $0.severity != .clear } ?? false)
         NavigationStack {
             VStack(spacing: 0) {
 				ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: contentSpacing) {
-						doseSection(warnings: warnings, proxy: proxy)
+						doseSection(warnings: warnings, showsDemoWarning: showsDemoWarning, proxy: proxy)
 
                         dateTimeSection
 
@@ -1156,7 +1165,7 @@ struct LogDoseView: View {
 
                         noteSection
 
-						if !demoMode.isEnabled && (!warnings.review.isEmpty || (!isBackdated &&
+						if let doseAssessment, !demoMode.isEnabled && (!warnings.review.isEmpty || (!isBackdated &&
 							(medication.minimumHoursBetweenDoses != nil || safetyProfile.minimumHoursBetweenDoses != nil ||
 								doseAssessment.maxDailyAmount != nil))) {
 							guidanceSection(warnings: warnings, assessment: doseAssessment, hasPerDoseIssue: perDoseIssue != nil)
@@ -1183,7 +1192,7 @@ struct LogDoseView: View {
 							medicationIdentity
 							dosePreview
 						}
-						logButton
+						logButton(hasWarning: warnings.inline != nil)
 					}
 					.padding(.horizontal, buttonHorizontalPadding)
 					.padding(.top, standardPadding)

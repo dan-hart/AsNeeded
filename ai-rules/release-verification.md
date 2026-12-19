@@ -16,6 +16,19 @@ Use the installed release tooling's current help. Do not embed account credentia
 
 For local AsNeeded exports, prefer the optional `scripts/export-testflight.sh` when its project-specific local signing options are configured. It pins the intended identity/profiles and avoids unrelated temporary signing keychains. `ASNEEDED_EXPORT_OPTIONS` supports other hosts; keep those local files outside Git. See [the verified repair](../docs/archive/1.2.0/testing/2026-10-27-signing-repair.md).
 
+## TestFlight 1.4 What to Test
+
+On every 1.4 TestFlight build, use the [cumulative change ledger](../docs/maintenance/testflight-1.4-changes.md) rather than copying the prior build's notes. When changing 1.4, update its tester checks in the same source revision. Before uploading, compare the exact archive revision against `1.3.0` and the previous TestFlight source revision (if any) to catch omissions, reversions, and unshipped work. Keep the tester instructions concise and order the newest or most important checks first.
+
+Generate a fresh file with the [local notes helper](../scripts/testflight-notes.py) on the maintainer's Mac. Use the exact build number and source revision from the verified artifact and release receipt, not the tip of a mutable branch. The helper reads the ledger at that commit and sends each bullet separately through the optional local Danvoice CLI. Review all output against the ledger for factual accuracy before posting. If Danvoice or review fails, resolve it before distributing; do not silently reuse stale copy or upload a working-tree draft.
+
+```sh
+python3 scripts/testflight-notes.py --build "$BUILD_NUMBER" --ref "$ARCHIVE_REVISION" \
+  --output-dir "$PRIVATE_NOTES_DIR"
+```
+
+Once the upload is processed, resolve the exact As Needed iOS build ID and create or update its `en-US` What to Test notes via `asc builds test-notes`. Read them back and compare them to the reviewed file before deliberately distributing or notifying testers. Keep the exact transmitted copy, build ID, and source revision with the local release receipt. A TestFlight upload does not authorize App Store changes or new audiences. This helper is local only and is not a contributor or CI dependency.
+
 ## Local release handoff
 
 Start from a fresh checkout of the reviewed commit. Set and commit the intended marketing version and build number for iPhone, widget, and Watch. Confirm the next unused build number in App Store Connect before preparing an artifact intended for upload. The handoff uses the checked-in Swift package lock for both tests and archive.
