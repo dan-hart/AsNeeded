@@ -415,7 +415,12 @@ struct MedicationDetailView: View {
             }
 
             VStack(alignment: .leading, spacing: detailSpacing) {
-                confidenceRow(icon: .clock, text: summary.timingText, color: .secondary)
+				if let event = summary.lastDose {
+					DoseTimestampButton(date: event.date, includesLastTakenLabel: true)
+						.id(event.id)
+				} else {
+					confidenceRow(icon: .clock, text: summary.timingText, color: .secondary)
+				}
 
 				if let hours = doseInterval {
 					confidenceRow(icon: .clock, text: String(localized: "At least \(hours.formattedAmount) hours between doses"), color: .secondary)
@@ -438,8 +443,7 @@ struct MedicationDetailView: View {
         .padding(adaptiveCardPadding)
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: cardCornerRadius))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel([summary.accessibilityLabel, doseInterval.map { String(localized: "Minimum interval: \($0.formattedAmount) hours") }, dailyDoseLimit.map { maximum in String(localized: "Maximum in rolling 24 hours: \(maximumDoseText(maximum, missingUnit: String(localized: "unit missing")))") }, String(localized: "Follow your prescription and care instructions.")].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityElement(children: .contain)
     }
 
     @ToolbarContentBuilder

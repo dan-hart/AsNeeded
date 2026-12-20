@@ -119,36 +119,6 @@ struct MedicationHistoryView: View {
 		Spacer()
 	}
 
-	private func historyDoseDetails(for date: Date, doseText: String?) -> some View {
-		let time = date.formatted(date: .omitted, time: .shortened)
-		let details = doseText.map { "\(time) – \($0)" } ?? time
-		let relative = relativeShortIfToday(date)
-		return ViewThatFits(in: .horizontal) {
-			HStack(alignment: .firstTextBaseline, spacing: 8) {
-				Text(details)
-					.font(.customFont(fontFamily, style: .subheadline))
-				if let relative {
-					Text(relative)
-						.font(.customFont(fontFamily, style: .footnote))
-						.foregroundStyle(.secondary)
-				}
-			}
-			.fixedSize(horizontal: true, vertical: true)
-
-			VStack(alignment: .leading, spacing: sectionHeaderSpacing) {
-				Text(details)
-					.font(.customFont(fontFamily, style: .subheadline))
-					.noTruncate()
-				if let relative {
-					Text(relative)
-						.font(.customFont(fontFamily, style: .footnote))
-						.foregroundStyle(.secondary)
-						.noTruncate()
-				}
-			}
-		}
-	}
-
 	@ViewBuilder
 	private func historyListView(_ groups: [MedicationHistoryViewModel.Day]) -> some View {
 		let showButtonDay: Date? = if !showDailyTotals, viewModel.isShowingAllMedications,
@@ -237,8 +207,11 @@ struct MedicationHistoryView: View {
 		let highlights = reflectionHighlights(for: reflection)
 		let tint = viewModel.isShowingAllMedications ? Color.accent : (medication?.demoDisplayColor ?? .accent)
 
+		let editAndTimeLayout = dynamicTypeSize.isAccessibilitySize
+			? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+			: AnyLayout(HStackLayout(alignment: .center, spacing: 8))
 		return VStack(alignment: .leading, spacing: entrySpacing) {
-			HStack(alignment: .center, spacing: 8) {
+			editAndTimeLayout {
 				Button {
 					editorPresentation = HistoryEditorPresentation(event: event, intent: .edit)
 				} label: {
@@ -255,7 +228,9 @@ struct MedicationHistoryView: View {
 									.noTruncate()
 							}
 
-							historyDoseDetails(for: event.date, doseText: doseText)
+							Text(doseText ?? String(localized: "dose amount not recorded"))
+								.font(.customFont(fontFamily, style: .subheadline))
+								.noTruncate()
 							if isSavedEntry {
 								feedbackLabel(String(localized: "Entry saved"))
 							}
@@ -267,7 +242,7 @@ struct MedicationHistoryView: View {
 					.contentShape(Rectangle())
 				}
 				.buttonStyle(.plain)
-				.accessibilityLabel(historyAccessibilityLabel(for: event, medication: medication, doseText: doseText, hasNote: note != nil))
+				.accessibilityLabel(historyAccessibilityLabel(medication: medication, doseText: doseText, hasNote: note != nil))
 				.accessibilityHint("Edit this dose entry")
 				.accessibilityValue(isSavedEntry ? Text("Entry saved") : Text(verbatim: ""))
 				.accessibilityFocused($focusedEntry, equals: event.id)
@@ -280,6 +255,7 @@ struct MedicationHistoryView: View {
 							}
 					}
 				}
+				DoseTimestampButton(date: event.date)
 			}
 
 			if let warning = viewModel.doseWarnings[event.id] {
@@ -655,19 +631,6 @@ struct MedicationHistoryView: View {
 		return nil
 	}
 
-	private func relativeShortIfToday(_ date: Date) -> String? {
-		let cal = Calendar.current
-		let currentTime = Date.now
-		let elapsed = currentTime.timeIntervalSince(date)
-		guard cal.isDate(date, inSameDayAs: currentTime), elapsed >= 0 else { return nil }
-		let diff = Int(elapsed)
-		if diff <= 60 { return String(localized: "Logged just now") }
-		let mins = diff / 60
-		if mins < 60 { return String(localized: "\(mins)m ago") }
-		let hrs = mins / 60
-		return String(localized: "\(hrs)h ago")
-	}
-
 	private func reflectionHighlights(for reflection: DoseReflection?) -> [String] {
 		guard !demoMode.isEnabled, let reflection else {
 			return []
@@ -694,12 +657,11 @@ struct MedicationHistoryView: View {
 		return Array(highlights.prefix(3))
 	}
 
-	private func historyAccessibilityLabel(for event: ANEventConcept, medication: ANMedicationConcept?, doseText: String?, hasNote: Bool) -> String {
+	private func historyAccessibilityLabel(medication: ANMedicationConcept?, doseText: String?, hasNote: Bool) -> String {
 		let medicationText = medication?.demoDisplayName ?? String(localized: "Medication")
 		let amountText = doseText ?? String(localized: "dose amount not recorded")
-		let timeText = event.date.formatted(date: .abbreviated, time: .shortened)
 		let noteText = hasNote ? String(localized: "Has note") : String(localized: "No note")
-		return String(localized: "\(medicationText), \(amountText), logged \(timeText). \(noteText).")
+		return [medicationText, amountText, noteText].formatted(.list(type: .and, width: .standard))
 	}
 
 	private func requestReflection(for event: ANEventConcept) {
@@ -1388,7 +1350,9 @@ private struct HistoryEntryEditor: View {
 					.font(.customFont(fontFamily, style: .headline))
 					.noTruncate()
 			}
-			LabeledContent("Time", value: event.date.formatted(date: .abbreviated, time: .shortened))
+			LabeledContent("Time") {
+				DoseTimestampButton(date: event.date)
+			}
 			if let amount = recordedAmount {
 				LabeledContent("Dose Amount", value: amount)
 			}

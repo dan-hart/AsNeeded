@@ -86,11 +86,10 @@ struct MedicationRowComponent: View {
 			VStack(alignment: .leading, spacing: 2) {
 				Text("Last logged · \(event.recordedAmountText(mode: .friendly, demo: demoMode.isEnabled))")
 					.font(.customFont(fontFamily, style: .subheadline, weight: .medium))
-				Text(event.date.formatted(date: .abbreviated, time: .shortened))
-					.font(.customFont(fontFamily, style: .subheadline))
-					.foregroundStyle(.secondary)
+				DoseTimestampButton(date: event.date)
+					.id(event.id)
 			}
-			.accessibilityElement(children: .combine)
+			.accessibilityElement(children: .contain)
 		} else {
 			Text("No doses logged yet")
 				.font(.customFont(fontFamily, style: .subheadline))

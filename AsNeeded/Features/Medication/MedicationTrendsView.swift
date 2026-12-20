@@ -729,15 +729,13 @@ private struct TrendsTimelineDay: View {
 						? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
 						: AnyLayout(HStackLayout(alignment: .firstTextBaseline))
 					layout {
-						Text(event.date.formatted(date: .omitted, time: .shortened))
-							.font(.customFont(fontFamily, style: .body))
-							.foregroundStyle(.secondary)
+						DoseTimestampButton(date: event.date)
 							.frame(maxWidth: .infinity, alignment: .leading)
 						Text(event.recordedAmountText(mode: mode, demo: demo))
 							.font(.customFont(fontFamily, style: .body, weight: .medium))
 							.fixedSize(horizontal: false, vertical: true)
 					}
-					.accessibilityElement(children: .combine)
+					.accessibilityElement(children: .contain)
 				}
 			}
 		}
@@ -784,9 +782,7 @@ private struct TrendDayDoseReview: View {
 			FriendlyDoseConversionService.text(for: $0, mode: mode == .friendly ? .measured : .friendly, using: mapping)
 		}
 		return VStack(alignment: .leading, spacing: 4) {
-			Text(event.date.formatted(date: .omitted, time: .shortened))
-				.font(.customFont(fontFamily, style: .subheadline))
-				.foregroundStyle(.secondary)
+			DoseTimestampButton(date: event.date)
 			Text(event.recordedAmountText(mode: mode, demo: demoMode.isEnabled))
 				.font(.customFont(fontFamily, style: .body))
 			if let equivalent {
@@ -800,7 +796,7 @@ private struct TrendDayDoseReview: View {
 					.foregroundStyle(.secondary)
 			}
 		}
-		.accessibilityElement(children: .combine)
+		.accessibilityElement(children: .contain)
 	}
 }
 

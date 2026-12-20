@@ -42,6 +42,11 @@ sig = "389e200209732b8d"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Extensions/DateExtensions/Date+RelativeFormatting.swift"
+sig = "27761c6cbe453b05"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Extensions/DoubleExtensions/Double+Formatting.swift"
 sig = "30f95cc943e6cc02"
 
@@ -88,7 +93,7 @@ sig = "ce9d0bf39b35dff6"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationDetailView.swift"
-sig = "83f34390278c8e78"
+sig = "70e3e10f937246d8"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -98,7 +103,7 @@ sig = "b2f787140ea88be7"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationHistoryView.swift"
-sig = "80ea2b52accd8a68"
+sig = "7998db54f59fea93"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -108,7 +113,7 @@ sig = "b01f233141706de3"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationTrendsView.swift"
-sig = "fcc3c2839c049d6d"
+sig = "0e67b4c62767e8ec"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -397,6 +402,11 @@ sig = "284583737aba3c6e"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/DoseTimestampButton.swift"
+sig = "04291025b68b07d1"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/EnhancedMedicationSearchField.swift"
 sig = "e9ed4b89871b8fe1"
 
@@ -423,7 +433,7 @@ sig = "e8ad33f5fa580a01"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/MedicationRowComponent.swift"
-sig = "92b6d97a27b98306"
+sig = "52e7d874145477fb"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -519,6 +529,11 @@ sig = "1350c11a57a19584"
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/DoseStockStabilityTests.swift"
 sig = "6836e8ee868ecf55"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DoseTimestampFormattingTests.swift"
+sig = "c164af6c75bb6742"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
