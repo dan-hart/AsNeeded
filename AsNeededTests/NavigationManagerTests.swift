@@ -15,6 +15,25 @@ struct NavigationManagerTests {
 		navigation = NavigationManager(defaults: preferences.defaults)
 	}
 
+	@Test("Add Medication from Trends replaces a deferred destination and opens only once")
+	@MainActor
+	func addFromEmptyTrends() {
+		navigation.selectedTab = 2
+		let previous = navigation.medicationRootRequestID
+		navigation.pendingLogMedicationID = UUID().uuidString
+		navigation.shouldShowLogDoseChooser = true
+		navigation.pendingMedicationDetail = UUID().uuidString
+		navigation.navigateToAddMedication()
+		#expect(navigation.shouldShowAddMedication)
+		#expect(navigation.selectedTab == 0)
+		#expect(navigation.medicationRootRequestID != previous)
+		#expect(navigation.pendingLogMedicationID == nil)
+		#expect(!navigation.shouldShowLogDoseChooser)
+		#expect(navigation.pendingMedicationDetail == nil)
+		navigation.clearAddMedicationNavigation()
+		#expect(!navigation.shouldShowAddMedication)
+	}
+
     @MainActor
     private func resetNavigationManager() {
         let manager = navigation

@@ -5,20 +5,17 @@ import SwiftUI
 import TipKit
 
 enum VisualizationType: String, CaseIterable {
+	case automatic
+	case timeline
 	case chart
 	case heatmap
 
 	var displayName: String {
 		switch self {
+		case .automatic: return String(localized: "Automatic")
+		case .timeline: return String(localized: "Timeline")
 		case .chart: return String(localized: "Chart")
 		case .heatmap: return String(localized: "Calendar")
-		}
-	}
-
-	var systemImage: String {
-		switch self {
-		case .chart: return "chart.xyaxis.line"
-		case .heatmap: return "calendar"
 		}
 	}
 }
@@ -32,14 +29,6 @@ struct MedicationTrendsView: View {
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@State private var showSupportPage = false
 	@StateObject private var viewModel = MedicationTrendsViewModel()
-	@StateObject private var quickLogCoordinator = MedicationListViewModel()
-	@StateObject private var doseLogSession = LogDoseView.Session()
-	@State private var showLogDosePicker = false
-	@State private var pickerQuery = ""
-	@State private var pendingPickerMedication: ANMedicationConcept?
-	@State private var quickLogError = false
-	@State private var floatingLogDoseScroll = FloatingLogDoseScrollState()
-	@ScaledMetric private var floatingButtonClearance: CGFloat = 88
 	@EnvironmentObject private var navigationManager: NavigationManager
 	@Environment(\.fontFamily) private var fontFamily
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -61,10 +50,10 @@ struct MedicationTrendsView: View {
 	}
 	private var daysWindow: Int { selectedRange?.dayCount(calendar: .current) ?? 14 }
 	private var rangeTitle: String { customRange == nil ? selectedPeriod.displayName : selectedRange?.displayName ?? selectedPeriod.displayName }
-	private var doseSeries: [MedicationTrendsViewModel.DoseSeries] {
-		guard let selectedRange else { return [] }
-		return viewModel.doseSeries(in: selectedRange, mode: doseDisplayMode, recordedOnly: demoMode.isEnabled)
+	private var activity: MedicationTrendsViewModel.Activity? {
+		selectedRange.map { viewModel.activity(in: $0, mode: doseDisplayMode, recordedOnly: demoMode.isEnabled) }
 	}
+	private var doseSeries: [MedicationTrendsViewModel.DoseSeries] { activity?.series ?? [] }
 	private var visibleDoseSeries: MedicationTrendsViewModel.DoseSeries? {
 		let group = demoMode.isEnabled ? selectedRecordedDoseGroup : selectedDoseGroup
 		let series = doseSeries
@@ -72,12 +61,9 @@ struct MedicationTrendsView: View {
 	}
 	private var canSwitchDoseMode: Bool {
 		guard !demoMode.isEnabled, let medication = viewModel.selectedMedication else { return false }
-		if !doseSeries.isEmpty { return true }
+		if activity?.hasConversions == true { return true }
 		guard let mapping = medication.friendlyDoseConversion, medication.quantity != nil else { return false }
 		return FriendlyDoseConversionService.supports(medication.prescribedUnit ?? .unit, using: mapping)
-	}
-	private var selectedTotals: [(day: Date, total: Double)] {
-		visibleDoseSeries?.totals ?? selectedRange.map { viewModel.dailyTotals(in: $0) } ?? []
 	}
 	private var daysWindowSelection: Binding<Int> {
 		Binding(get: { customRange == nil ? selectedPeriod.rawValue : 0 }, set: { value in
@@ -94,105 +80,76 @@ struct MedicationTrendsView: View {
 			selectedMedicationID: widgetScope?.medicationID, transientSelection: widgetScope != nil))
 		_temporaryDaysWindow = State(initialValue: widgetScope?.days)
 	}
-	@AppStorage(UserDefaultsKeys.trendsVisualizationType) private var visualizationType: VisualizationType = .chart
+	@AppStorage(UserDefaultsKeys.trendsVisualizationType) private var visualizationType: VisualizationType = .automatic
 
 	@ScaledMetric private var sectionSpacing: CGFloat = 16
 	@ScaledMetric private var controlsSpacing: CGFloat = 12
-	@ScaledMetric private var heatmapSpacing: CGFloat = 8
 	@ScaledMetric private var metricLabelSpacing: CGFloat = 6
 	@ScaledMetric private var metricTitleSpacing: CGFloat = 4
-	@ScaledMetric private var heatmapCellSpacing: CGFloat = 2
-	@ScaledMetric private var pickerMaxWidth: CGFloat = 160
 	private let metricCardPadding: CGFloat = 12
 	@ScaledMetric private var metricCardCornerRadius: CGFloat = 10
 	@State private var chartSelection: Date?
-	@ScaledMetric private var chartHeight: CGFloat = 280
+	private var chartHeight: CGFloat { dynamicTypeSize.isAccessibilitySize ? 230 : 210 }
 	@ScaledMetric private var chartPaddingH: CGFloat = 4
 	@ScaledMetric private var chartContainerPadding: CGFloat = 16
 	@ScaledMetric private var chartContainerCornerRadius: CGFloat = 12
-	@ScaledMetric private var heatmapCellHeight: CGFloat = 20
-	@ScaledMetric private var heatmapCellCornerRadius: CGFloat = 3
-	@ScaledMetric private var heatmapCellBorderWidth: CGFloat = 0.5
-	@ScaledMetric private var legendSquareCornerRadius: CGFloat = 2
-	@ScaledMetric private var legendSquareSize: CGFloat = 12
-	@ScaledMetric private var chartLineWidth: CGFloat = 2
-	@ScaledMetric private var chartSymbolSize: CGFloat = 30
-	@ScaledMetric private var clinicalCardPadding: CGFloat = 18
 	@ScaledMetric private var insightBadgePaddingH: CGFloat = 10
 	@ScaledMetric private var insightBadgePaddingV: CGFloat = 6
 
 	var body: some View {
 		NavigationStack {
 			ScrollView {
-				VStack(alignment: .leading, spacing: sectionSpacing) {
+				LazyVStack(alignment: .leading, spacing: sectionSpacing) {
 					if demoMode.isEnabled { DemoModeBanner() }
-					if let med = viewModel.selectedMedication {
-						switch visualizationType {
-						case .chart:
-							usageChart(for: med)
-						case .heatmap:
-							calendarHeatmap(for: med)
+					if let med = viewModel.selectedMedication, let activity {
+						medicationMenu
+						if activity.entryCount == 0 {
+							emptyPeriod(for: med)
+						} else {
+							activityContent(activity, for: med)
 						}
-
-						controlsSection
-						summaryCard(for: med)
-						metricsView(for: med)
-					} else {
-						controlsSection
-						Text(widgetScope != nil ? String(localized: "This medication is unavailable. Choose another medication in Edit Widget.") : viewModel.medications.isEmpty ? String(localized: "Add a medication in the Medication tab to see its recorded doses and trends.") : String(localized: "Select a medication in the toolbar to see its trends."))
+					} else if widgetScope != nil {
+						Text("This medication is unavailable. Choose another medication in Edit Widget.")
+							.font(.customFont(fontFamily, style: .body))
+					} else if viewModel.medications.isEmpty {
+						Text("No medications yet")
+							.font(.customFont(fontFamily, style: .title2, weight: .semibold))
+						Text("Trends shows the dates and amounts you’ve logged for each medication, through yesterday.")
 							.font(.customFont(fontFamily, style: .body))
 							.foregroundStyle(.secondary)
-							.frame(maxWidth: .infinity, alignment: .leading)
-					}
-
-					if viewModel.selectedMedication != nil,
-					   selectedTotals.contains(where: { $0.total > 0 }) {
-						SupportSuggestionView(onSupportTapped: { showSupportPage = true })
-							.padding(.bottom, chartContainerPadding)
+						Button {
+							navigationManager.navigateToAddMedication()
+						} label: {
+							Label("Add Medication", systemSymbol: .plusCircleFill)
+								.font(.customFont(fontFamily, style: .headline, weight: .semibold))
+								.filledButtonForeground(against: .accent)
+								.padding()
+								.background(Color.accent.dynamicFilledButtonBackground, in: RoundedRectangle(cornerRadius: 16))
+						}
+						.buttonStyle(.plain)
+					} else {
+						medicationMenu
 					}
 				}
-				.padding(.horizontal)
-				.padding(.vertical)
-			}
-			.collapsesFloatingLogDose(floatingLogDoseScroll)
-			.safeAreaInset(edge: .bottom, spacing: 0) {
-				if !loggableMedications.isEmpty { Color.clear.frame(height: floatingButtonClearance) }
-			}
-			.overlay(alignment: .bottomTrailing) {
-				if !loggableMedications.isEmpty { primaryLogDoseButton }
+				.padding()
 			}
 			.customNavigationTitle("Trends", displayMode: .large)
 			.navigationDestination(isPresented: $showSupportPage) { SupportView() }
-			.navigationSubtitle(Text(verbatim: "\(viewModel.selectedMedication?.demoDisplayName ?? String(localized: "Select Medication")) · \(rangeTitle)")
-				.font(.customFont(fontFamily, style: .subheadline)))
+			.onChange(of: viewModel.selectedMedicationID) { _, _ in
+				chartSelection = nil
+				selectedDoseGroup = nil
+				selectedRecordedDoseGroup = nil
+			}
+			.onChange(of: selectedRange) { _, _ in chartSelection = nil }
 			.toolbar {
-				ToolbarItemGroup(placement: .topBarTrailing) {
-					medicationMenu
-					timeRangeMenu
-					if canSwitchDoseMode {
-						DoseDisplayModeMenu(selection: $doseDisplayMode)
+				if viewModel.selectedMedication != nil {
+					ToolbarItemGroup(placement: .topBarTrailing) {
+						timeRangeMenu
+						if canSwitchDoseMode { DoseDisplayModeMenu(selection: $doseDisplayMode) }
 					}
 				}
 			}
 			.tint(.accent)
-			.alert("Couldn’t Log Dose", isPresented: $quickLogError) {
-				Button("OK", role: .cancel) {}
-			} message: { Text("We couldn’t save this change. Please try again.") }
-			.overlay(alignment: .top) {
-				if quickLogCoordinator.showQuickLogToast {
-					QuickLogToastView(
-						medicationName: quickLogCoordinator.quickLogMedicationName,
-						doseAmount: quickLogCoordinator.quickLogDoseAmount,
-						doseUnit: quickLogCoordinator.quickLogDoseUnit,
-						accentColor: quickLogCoordinator.quickLogAccentColor,
-						isVisible: quickLogCoordinator.showQuickLogToast,
-						feedback: quickLogCoordinator.quickLogFeedback,
-						isUndoing: quickLogCoordinator.isUndoingQuickLog,
-						onDismiss: { quickLogCoordinator.dismissQuickLogToast() },
-						onUndo: { eventID in Task { if !(await quickLogCoordinator.undoLastQuickLog(eventID: eventID)) { quickLogError = true } } })
-				}
-
-			}
 			.sheet(item: $reviewedDay) { day in
 				TrendDayDoseReview(date: day.date, mode: doseDisplayMode, entries: viewModel.events.filter {
 					Calendar.current.isDate($0.date, inSameDayAs: day.date)
@@ -203,110 +160,138 @@ struct MedicationTrendsView: View {
 					customRange = range
 				}
 			}
-			.sheet(isPresented: $quickLogCoordinator.showSupportView) {
-				NavigationStack {
-					SupportView()
-						.toolbar {
-							ToolbarItem(placement: .topBarTrailing) {
-								Button(role: .close) { quickLogCoordinator.showSupportView = false }
-									.accessibilityLabel("Close support")
-							}
-						}
-				}
-			}
-			.sheet(isPresented: $showLogDosePicker, onDismiss: {
-				pickerQuery = ""
-				guard let medication = pendingPickerMedication else { return }
-				pendingPickerMedication = nil
-				quickLogCoordinator.logMedication = loggableMedications.first { $0.id == medication.id }
-			}) {
-				LogDosePickerSheet(medications: loggableMedications, query: $pickerQuery,
-					onSelect: { medication in
-						pendingPickerMedication = medication
-						showLogDosePicker = false
-					}, onQuickLog: { medication in
-						await quickLogCoordinator.quickLog(medication: medication)
-					}, onQuickLogSuccess: { _ in
-						AppTips.didQuickLog()
-						showLogDosePicker = false
-					})
-			}
-			.sheet(item: $quickLogCoordinator.logMedication, onDismiss: {
-				if quickLogCoordinator.logMedication == nil { doseLogSession.reset() }
-			}) { med in
-				LogDoseView(medication: med, source: "trends_sheet", draft: doseLogSession.draft(for: med)) { dose, event, operationID, isBackdated in
-					await quickLogCoordinator.logDose(med: med, dose: dose, event: event,
-						source: "trends_sheet", operationID: operationID, isBackdated: isBackdated)
-				}
-			}
 			.onAppear {
 				viewModel.ensureValidSelection()
 			}
 		}
 	}
 
-	private var loggableMedications: [ANMedicationConcept] {
-		LogDosePickerModel.medications(from: quickLogCoordinator.sortedMedications)
+	@ViewBuilder
+	private func emptyPeriod(for med: ANMedicationConcept) -> some View {
+		VStack(alignment: .leading, spacing: 12) {
+			switch viewModel.emptyState {
+			case .noHistory:
+				Text("No doses logged yet")
+					.font(.customFont(fontFamily, style: .headline))
+				Text("Recorded amounts and times appear here after each day ends.")
+					.foregroundStyle(.secondary)
+				Button("View Medication") {
+					navigationManager.navigateToMedicationDetail(medicationID: med.id.uuidString)
+				}
+				.frame(minHeight: 44)
+			case .today:
+				Text("No entries in this period")
+					.font(.customFont(fontFamily, style: .headline))
+				Text("Trends shows complete days through yesterday. Today’s entries are in History.")
+					.foregroundStyle(.secondary)
+				Button("View Today in History") {
+					navigationManager.navigateToHistory(date: .now, medicationID: med.id.uuidString)
+				}
+				.frame(minHeight: 44)
+			case .outsideRange:
+				Text("No entries in this period")
+					.font(.customFont(fontFamily, style: .headline))
+				Text("This medication has entries on other dates.")
+					.foregroundStyle(.secondary)
+				Button("Choose Dates") { showCustomRange = true }
+					.frame(minHeight: 44)
+			}
+		}
+		.font(.customFont(fontFamily, style: .body))
 	}
 
-	private var floatingQuickLogMedication: ANMedicationConcept? {
-		LogDosePickerModel.quickLogMedication(selectedID: viewModel.selectedMedication?.id,
-			useLastLogged: false, lastLoggedID: nil, from: loggableMedications)
+	@ViewBuilder
+	private func activityContent(_ activity: MedicationTrendsViewModel.Activity, for med: ANMedicationConcept) -> some View {
+		let presentation = activity.presentation(for: visualizationType)
+		let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+		layout {
+			Text(activity.countText)
+				.font(.customFont(fontFamily, style: .headline))
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.fixedSize(horizontal: false, vertical: true)
+			if activity.canPlot {
+				Menu {
+					visualizationPicker
+				} label: {
+					Label(presentation.displayName, systemSymbol: .chevronUpChevronDown)
+						.font(.customFont(fontFamily, style: .body))
+						.frame(minHeight: 44)
+				}
+				.accessibilityLabel("Trends view")
+				.accessibilityValue(visualizationType == .automatic ? String(localized: "Automatic, \(presentation.displayName)") : presentation.displayName)
+			}
+		}
+		switch presentation {
+		case .automatic, .timeline:
+			ForEach(activity.days, id: \.date) { day in
+				TrendsTimelineDay(day: day, color: med.demoDisplayColor, mode: doseDisplayMode, demo: demoMode.isEnabled)
+			}
+		case .chart:
+			usageChart(for: med)
+		case .heatmap:
+			calendarHeatmap(for: med)
+		}
+		Button {
+			navigationManager.navigateToHistory(date: presentation == .chart ? chartSelection : nil,
+				medicationID: med.id.uuidString, range: selectedRange)
+		} label: {
+			Label("View History", systemSymbol: .clock)
+				.font(.customFont(fontFamily, style: .body))
+				.frame(minHeight: 44)
+		}
+		.accessibilityLabel("View history for \(med.demoDisplayName)")
+
+		if activity.supportsDailySummary {
+			reviewNotices(for: med)
+			metricsView(for: med)
+			SupportSuggestionView(onSupportTapped: { showSupportPage = true })
+		}
 	}
 
-	private var primaryLogDoseButton: some View {
-		let medication = floatingQuickLogMedication.flatMap { QuickLogHintPolicy.canQuickLog($0) ? $0 : nil }
-		return FloatingLogDoseButton(quickLogMedication: medication, scrollState: floatingLogDoseScroll, onChoose: {
-			pendingPickerMedication = nil
-			pickerQuery = ""
-			showLogDosePicker = true
-		}, onQuickLog: medication.map { medication in { await quickLog(medication) } })
-	}
-
-	private func quickLog(_ medication: ANMedicationConcept) async -> Bool {
-		guard let current = floatingQuickLogMedication, current.id == medication.id,
-			QuickLogHintPolicy.canQuickLog(current) else { return false }
-		let saved = await quickLogCoordinator.quickLog(medication: current)
-		if !saved { quickLogError = true }
-		return saved
-	}
-
-	private var controlsSection: some View {
-		VStack(alignment: .leading, spacing: controlsSpacing) {
-			Text("Showing complete days through yesterday. Today’s doses appear after the day is complete.")
+	@ViewBuilder
+	private var medicationMenu: some View {
+		let name = viewModel.selectedMedication?.demoDisplayName ?? String(localized: "Select Medication")
+		VStack(alignment: .leading, spacing: 2) {
+			if viewModel.medications.count > 1 {
+				Menu {
+					Picker("Medication", selection: $viewModel.selectedMedicationID) {
+						ForEach(viewModel.medications, id: \.id) { medication in
+							Text(medication.demoDisplayName)
+								.demoNameRedacted()
+								.font(.customFont(fontFamily, style: .body))
+								.tag(Optional(medication.id))
+						}
+					}
+				} label: {
+					HStack {
+						medicationTitle(name)
+						Image(systemSymbol: .chevronDownCircleFill)
+							.foregroundStyle(viewModel.selectedMedication?.demoDisplayColor ?? .accent)
+							.accessibilityHidden(true)
+					}
+					.frame(minHeight: 44, alignment: .leading)
+				}
+				.buttonStyle(.plain)
+				.accessibilityLabel("Trends medication filter")
+				.accessibilityValue(name)
+			} else {
+				medicationTitle(name)
+					.accessibilityAddTraits(.isHeader)
+			}
+			Text(selectedRange?.displayName ?? rangeTitle)
 				.font(.customFont(fontFamily, style: .subheadline))
 				.foregroundStyle(.secondary)
 				.fixedSize(horizontal: false, vertical: true)
-
-
-			if dynamicTypeSize.isAccessibilitySize {
-				visualizationPicker
-					.pickerStyle(.menu)
-			} else {
-				visualizationPicker
-					.pickerStyle(.segmented)
-			}
 		}
-		.padding(clinicalCardPadding)
-		.background(.regularMaterial, in: RoundedRectangle(cornerRadius: chartContainerCornerRadius, style: .continuous))
 	}
 
-	private var medicationMenu: some View {
-		Menu {
-			Picker("Medication", selection: $viewModel.selectedMedicationID) {
-				ForEach(viewModel.medications, id: \.id) { medication in
-					Text(medication.demoDisplayName)
-						.demoNameRedacted()
-						.font(.customFont(fontFamily, style: .body))
-						.tag(Optional(medication.id))
-				}
-			}
-		} label: {
-			Label("Filter Medications", systemSymbol: .line3HorizontalDecrease)
-		}
-		.disabled(viewModel.medications.isEmpty)
-		.accessibilityLabel("Trends medication filter")
-		.accessibilityValue(viewModel.selectedMedication?.demoDisplayName ?? String(localized: "Not selected"))
+	private func medicationTitle(_ name: String) -> some View {
+		Text(name)
+			.demoNameRedacted()
+			.font(.customFont(fontFamily, style: .title2, weight: .bold))
+			.foregroundStyle(Color.primary)
+			.multilineTextAlignment(.leading)
+			.noTruncate()
 	}
 
 	private var timeRangeMenu: some View {
@@ -391,67 +376,26 @@ struct MedicationTrendsView: View {
 	}
 
 	@ViewBuilder
-	private func summaryCard(for med: ANMedicationConcept) -> some View {
-		VStack(alignment: .leading, spacing: controlsSpacing) {
-			VStack(alignment: .leading, spacing: controlsSpacing) {
-				VStack(alignment: .leading, spacing: metricTitleSpacing) {
-					Text(med.demoDisplayName)
-						.demoNameRedacted()
-						.font(.customFont(fontFamily, style: .title3, weight: .semibold))
-						.foregroundStyle(.primary)
-						.noTruncate()
-
-					Text(viewModel.patternSummary)
-						.font(.customFont(fontFamily, style: .subheadline))
-						.foregroundStyle(.secondary)
-						.fixedSize(horizontal: false, vertical: true)
-				}
-
-
-				TimelineView(.periodic(from: .now, by: 1)) { context in
-					let availability = viewModel.doseAvailability(at: context.date)
-					if demoMode.isEnabled {
-						if needsReview(availability, at: context.date) {
-							insightBadge(text: demoMode.warningTitle, tint: demoMode.warningColor, symbol: demoMode.warningSymbol)
-						}
-					} else if let nextDate = availability.eligibleDate {
-						if nextDate > context.date {
-							insightBadge(text: String(localized: "Next saved window \(nextDate.formatted(date: .abbreviated, time: .shortened))"), tint: .orange)
-						} else {
-							insightBadge(text: String(localized: "Saved limits met"), tint: med.demoDisplayColor)
-						}
-					} else {
-						insightBadge(text: availability.message, tint: .secondary)
-					}
-				}
-			}
-
-			if let refillProjection = viewModel.refillProjection {
-				HStack(alignment: .top, spacing: controlsSpacing) {
-					Image(systemSymbol: refillProjection.urgent ? .exclamationmarkTriangleFill : .shippingboxFill)
-						.foregroundStyle(refillProjection.urgent ? .orange : med.demoDisplayColor)
-						.accessibilityHidden(true)
-					Text(refillProjection.statusMessage)
-						.font(.customFont(fontFamily, style: .caption))
-						.foregroundStyle(.secondary)
-						.fixedSize(horizontal: false, vertical: true)
+	private func reviewNotices(for med: ANMedicationConcept) -> some View {
+		TimelineView(.everyMinute) { context in
+			let availability = viewModel.doseAvailability(at: context.date)
+			if needsReview(availability, at: context.date) {
+				if demoMode.isEnabled {
+					insightBadge(text: demoMode.warningTitle, tint: demoMode.warningColor, symbol: demoMode.warningSymbol)
+				} else if let nextDate = availability.eligibleDate {
+					insightBadge(text: String(localized: "Next saved window \(nextDate.formatted(date: .abbreviated, time: .shortened))"), tint: .orange)
+				} else {
+					insightBadge(text: availability.message, tint: .secondary)
 				}
 			}
 		}
-		.padding(clinicalCardPadding)
-		.background(
-			LinearGradient(
-				colors: [med.demoDisplayColor.opacity(0.12), med.demoDisplayColor.opacity(0.04)],
-				startPoint: .topLeading,
-				endPoint: .bottomTrailing
-			),
-			in: RoundedRectangle(cornerRadius: chartContainerCornerRadius, style: .continuous)
-		)
-		.overlay(
-			RoundedRectangle(cornerRadius: chartContainerCornerRadius, style: .continuous)
-				.strokeBorder(med.demoDisplayColor.opacity(0.12), lineWidth: 1)
-		)
-		.accessibilityElement(children: .combine)
+
+		if let projection = viewModel.refillNotice {
+			Label(projection.statusMessage, systemSymbol: projection.urgent ? .exclamationmarkTriangleFill : .shippingboxFill)
+				.font(.customFont(fontFamily, style: .subheadline))
+				.foregroundStyle(projection.urgent ? .orange : med.demoDisplayColor)
+				.fixedSize(horizontal: false, vertical: true)
+		}
 	}
 
 	@ViewBuilder
@@ -492,15 +436,21 @@ struct MedicationTrendsView: View {
 
 			LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: controlsSpacing), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: controlsSpacing) {
 				metricCard(title: String(localized: "Daily Average"), value: avgText, systemImage: .chartLineUptrendXyaxis)
-				metricCard(title: String(localized: "Quantity"), value: qtyText, systemImage: .pill)
+				if med.quantity != nil {
+					metricCard(title: String(localized: "Quantity"), value: qtyText, systemImage: .pill)
+				}
 
 				if viewModel.usagePercentage != nil {
 					metricCard(title: String(localized: "Usage"), value: usageText, systemImage: .chartPieFill)
 						.accessibilityLabel("Medication usage progress: \(usageText)")
 				}
 
-				metricCard(title: String(localized: "Until Refill"), value: refillText, systemImage: .calendar)
-				metricCard(title: String(localized: "Estimated Supply"), value: etaText, systemImage: .hourglass)
+				if viewModel.daysUntilRefill != nil {
+					metricCard(title: String(localized: "Until Refill"), value: refillText, systemImage: .calendar)
+				}
+				if viewModel.estimatedDaysRemaining != nil {
+					metricCard(title: String(localized: "Estimated Supply"), value: etaText, systemImage: .hourglass)
+				}
 
 				if viewModel.refillCycleStatus != .unknown {
 					metricCard(title: String(localized: "Refill Status"), value: cycleStatusText, systemImage: .arrowTrianglehead2ClockwiseRotate90)
@@ -568,28 +518,10 @@ struct MedicationTrendsView: View {
 		return dynamicTypeSize >= .xxLarge ? 3 : 4
 	}
 
-	private func visualizationHeader(_ title: String, medication: ANMedicationConcept) -> some View {
-		VStack(alignment: .leading, spacing: metricTitleSpacing) {
-			Text(medication.demoDisplayName)
-				.demoNameRedacted()
-				.font(.customFont(fontFamily, style: .title3, weight: .semibold))
-				.noTruncate()
-			Text(verbatim: "\(title) · \(selectedRange?.displayName ?? rangeTitle)")
-				.font(.customFont(fontFamily, style: .subheadline))
-				.foregroundStyle(.secondary)
-				.fixedSize(horizontal: false, vertical: true)
-		}
-	}
-
 	@ViewBuilder
 	private func usageChart(for med: ANMedicationConcept) -> some View {
-		let data = selectedTotals
-		if data.isEmpty {
-			Text("No doses recorded in this range. Choose another range or open History to review your entries.")
-				.font(.customFont(fontFamily, style: .body))
-				.foregroundStyle(.secondary)
-				.frame(maxWidth: .infinity, alignment: .leading)
-		} else {
+		if let series = visibleDoseSeries, !series.totals.isEmpty {
+			let data = series.totals
 			let labelCount = min(data.count, chartAxisLabelCount)
 			// Keep both ends of the range visible, with evenly spaced dates between them.
 			let axisDates = (0 ..< labelCount).map { index in
@@ -597,9 +529,14 @@ struct MedicationTrendsView: View {
 			}
 			let selectedPoint = MedicationTrendsViewModel.chartPoint(at: chartSelection, in: data, calendar: .current)
 			VStack(alignment: .leading, spacing: controlsSpacing) {
-				visualizationHeader(String(localized: "Daily Usage"), medication: med)
-				doseSeriesControl
-				chartReadout(for: selectedPoint)
+				if doseSeries.count == 1 {
+					let unit = demoMode.isEnabled ? ANUnitConcept.unit.localizedDisplayName : series.group.title
+					Text("Daily totals · \(unit)")
+						.font(.customFont(fontFamily, style: .headline))
+						.fixedSize(horizontal: false, vertical: true)
+				} else {
+					doseSeriesControl
+				}
 
 				Chart {
 					if let selectedPoint {
@@ -608,35 +545,15 @@ struct MedicationTrendsView: View {
 							.accessibilityHidden(true)
 					}
 					ForEach(data, id: \.day) { item in
-						// Area mark for visual appeal
-						AreaMark(
+						BarMark(
 							x: .value("Day", item.day, unit: .day),
 							y: .value("Total", item.total)
 						)
-						.foregroundStyle(.linearGradient(
-							colors: [med.demoDisplayColor.opacity(0.4), med.demoDisplayColor.opacity(0.1), .clear],
-							startPoint: .top,
-							endPoint: .bottom
-						))
-
-						// Line mark for clarity
-						LineMark(
-							x: .value("Day", item.day, unit: .day),
-							y: .value("Total", item.total)
-						)
-						.interpolationMethod(.linear)
 						.foregroundStyle(med.demoDisplayColor)
-						.lineStyle(StrokeStyle(lineWidth: chartLineWidth))
-
-						// Point marks for data points
-						if item.total > 0 {
-							PointMark(
-								x: .value("Day", item.day, unit: .day),
-								y: .value("Total", item.total)
-							)
-							.foregroundStyle(med.demoDisplayColor)
-							.symbolSize(chartSymbolSize)
-						}
+						.cornerRadius(3)
+						.accessibilityLabel(Text(item.day.formatted(date: .abbreviated, time: .omitted)))
+						.accessibilityValue(Text(seriesAmount(item.total, in: series)))
+						.accessibilityHidden(item.total == 0)
 					}
 				}
 				.chartXSelection(value: Binding(get: { chartSelection }, set: { position in
@@ -649,8 +566,6 @@ struct MedicationTrendsView: View {
 							proxy.selectXValue(at: drag.location.x)
 						}
 				}
-				.onChange(of: med.id) { _, _ in chartSelection = nil }
-				.onChange(of: selectedRange) { _, _ in chartSelection = nil }
 				.chartXAxis {
 					AxisMarks(values: axisDates) { value in
 						AxisGridLine()
@@ -661,7 +576,7 @@ struct MedicationTrendsView: View {
 						) {
 							if let date = value.as(Date.self) {
 								Group {
-									if dynamicTypeSize.isAccessibilitySize && daysWindow > 7 {
+									if dynamicTypeSize.isAccessibilitySize && daysWindow > 31 {
 										VStack(spacing: 0) {
 											Text(date, format: .dateTime.month(.abbreviated))
 											Text(date, format: .dateTime.day())
@@ -672,7 +587,7 @@ struct MedicationTrendsView: View {
 									}
 								}
 								.font(.customFont(fontFamily, style: .caption))
-								.foregroundStyle(.secondary)
+								.foregroundStyle(Color.secondary)
 								.fixedSize()
 							}
 						}
@@ -684,16 +599,12 @@ struct MedicationTrendsView: View {
 							.foregroundStyle(.secondary.opacity(0.2))
 						if let amount = value.as(Double.self) {
 							AxisValueLabel {
-								Text(demoMode.isEnabled ? RecordedDoseGroup.original(.unit).text(for: amount) : amount.formattedAmount)
+								Text(amount.formattedAmount)
 									.font(.customFont(fontFamily, style: .caption))
-									.foregroundStyle(.secondary)
+									.foregroundStyle(Color.secondary)
 							}
 						}
 					}
-				}
-				.chartBackground { _ in
-					Rectangle()
-						.fill(.clear)
 				}
 				.frame(height: chartHeight)
 				.padding(.horizontal, chartPaddingH)
@@ -711,13 +622,13 @@ struct MedicationTrendsView: View {
 					chartSelection = data[index].day
 				}
 				.onTapGesture {
-					if visibleDoseSeries != nil, let date = selectedPoint?.day {
+					if let date = selectedPoint?.day {
 						reviewedDay = ReviewedDay(date: date)
 					} else if let medicationID = viewModel.selectedMedicationID {
 						navigationManager.navigateToHistory(medicationID: medicationID.uuidString, range: selectedRange)
 					}
 				}
-				if visibleDoseSeries != nil, let date = selectedPoint?.day {
+				if let date = selectedPoint?.day {
 					Button {
 						reviewedDay = ReviewedDay(date: date)
 					} label: {
@@ -726,20 +637,8 @@ struct MedicationTrendsView: View {
 							.frame(minHeight: 44)
 					}
 				}
-				Button {
-					if let medicationID = viewModel.selectedMedicationID {
-						navigationManager.navigateToHistory(date: visibleDoseSeries == nil ? nil : chartSelection,
-							medicationID: medicationID.uuidString, range: selectedRange)
-					}
-				} label: {
-					Label("View History", systemSymbol: .clock)
-						.font(.customFont(fontFamily, style: .body))
-						.frame(minHeight: 44)
-				}
-				.accessibilityLabel("View history for \(med.demoDisplayName)")
+				chartReadout(for: selectedPoint)
 			}
-			.padding(chartContainerPadding)
-			.background(.regularMaterial, in: RoundedRectangle(cornerRadius: chartContainerCornerRadius))
 		}
 	}
 
@@ -757,8 +656,12 @@ struct MedicationTrendsView: View {
 	}
 
 	private func chartReadoutText(for point: (day: Date, total: Double)?) -> String {
-		guard let point else { return String(localized: "Drag across the chart to see daily usage.") }
+		guard let point else {
+			return doseSeries.count > 1 ? String(localized: "Days without bars have no entries in this series.")
+				: String(localized: "Days without bars have no entries.")
+		}
 		let date = point.day.formatted(date: .abbreviated, time: .omitted)
+		guard point.total > 0 else { return String(localized: "\(date) · No entries in this series") }
 		let amount = visibleDoseSeries.map { seriesAmount(point.total, in: $0) }
 			?? viewModel.preferredUnit.map { demoMode.displayUnit($0).localizedCompactAmount(for: point.total) }
 			?? point.total.formattedAmount
@@ -767,17 +670,9 @@ struct MedicationTrendsView: View {
 
 	@ViewBuilder
 	private func calendarHeatmap(for med: ANMedicationConcept) -> some View {
-		let series = visibleDoseSeries
-		let data = series.map { viewModel.calendarHeatmapData(for: $0) }
-			?? selectedRange.map { viewModel.calendarHeatmapData(in: $0) } ?? []
-		if data.isEmpty {
-			Text("No doses recorded in this range. Choose another range or open History to review your entries.")
-				.font(.customFont(fontFamily, style: .body))
-				.foregroundStyle(.secondary)
-				.frame(maxWidth: .infinity, alignment: .leading)
-		} else {
+		if let series = visibleDoseSeries {
+			let data = viewModel.calendarHeatmapData(for: series)
 			VStack(alignment: .leading, spacing: controlsSpacing) {
-				visualizationHeader(String(localized: "Usage Calendar"), medication: med)
 				doseSeriesControl
 
 				CalendarHeatmapGrid(
@@ -785,18 +680,58 @@ struct MedicationTrendsView: View {
 					daysWindow: daysWindow,
 					medicationColor: med.demoDisplayColor,
 					medicationName: med.demoDisplayName,
-					amountText: series.map { selected in { seriesAmount($0, in: selected) } },
-					onDateTapped: { date in
-						if series != nil {
-							reviewedDay = ReviewedDay(date: date)
-						} else if let medicationID = viewModel.selectedMedicationID {
-							navigationManager.navigateToHistory(date: date, medicationID: medicationID.uuidString, range: selectedRange)
-						}
-					}
+					amountText: { seriesAmount($0, in: series) },
+					onDateTapped: { reviewedDay = ReviewedDay(date: $0) }
 				)
 			}
 			.padding(chartContainerPadding)
 			.background(.regularMaterial, in: RoundedRectangle(cornerRadius: chartContainerCornerRadius))
+		}
+	}
+}
+
+private extension MedicationTrendsViewModel.Activity {
+	var countText: String {
+		if entryCount == 1 { return String(localized: "1 entry on 1 day") }
+		if days.count == 1 { return String(localized: "\(entryCount) entries on 1 day") }
+		return String(localized: "\(entryCount) entries on \(days.count) days")
+	}
+}
+
+private struct TrendsTimelineDay: View {
+	let day: MedicationTrendsViewModel.Activity.Day
+	let color: Color
+	let mode: DoseDisplayMode
+	let demo: Bool
+	@Environment(\.fontFamily) private var fontFamily
+	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+	var body: some View {
+		HStack(alignment: .firstTextBaseline, spacing: 10) {
+			Image(systemSymbol: .circleFill)
+				.font(.customFont(fontFamily, style: .caption2))
+				.foregroundStyle(color)
+				.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: 8) {
+				Text(day.date.formatted(date: .abbreviated, time: .omitted))
+					.font(.customFont(fontFamily, style: .headline))
+					.accessibilityAddTraits(.isHeader)
+				ForEach(day.entries, id: \.id) { event in
+					let layout = dynamicTypeSize.isAccessibilitySize
+						? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+						: AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+					layout {
+						Text(event.date.formatted(date: .omitted, time: .shortened))
+							.font(.customFont(fontFamily, style: .body))
+							.foregroundStyle(.secondary)
+							.frame(maxWidth: .infinity, alignment: .leading)
+						Text(event.recordedAmountText(mode: mode, demo: demo))
+							.font(.customFont(fontFamily, style: .body, weight: .medium))
+							.fixedSize(horizontal: false, vertical: true)
+					}
+					.accessibilityElement(children: .combine)
+				}
+			}
 		}
 	}
 }
@@ -837,12 +772,6 @@ private struct TrendDayDoseReview: View {
 
 	private func entryRow(_ event: ANEventConcept) -> some View {
 		let mapping = demoMode.isEnabled ? nil : RecordedDoseGroup.usableMapping(for: event)
-		let primary = event.dose.map { dose in
-			if !demoMode.isEnabled, let text = FriendlyDoseConversionService.text(for: dose, mode: mode, using: mapping) {
-				return text
-			}
-			return demoMode.displayUnit(dose.unit).localizedCompactAmount(for: dose.amount)
-		}
 		let equivalent = event.dose.flatMap {
 			FriendlyDoseConversionService.text(for: $0, mode: mode == .friendly ? .measured : .friendly, using: mapping)
 		}
@@ -850,7 +779,7 @@ private struct TrendDayDoseReview: View {
 			Text(event.date.formatted(date: .omitted, time: .shortened))
 				.font(.customFont(fontFamily, style: .subheadline))
 				.foregroundStyle(.secondary)
-			Text(primary ?? String(localized: "No usable amount recorded"))
+			Text(event.recordedAmountText(mode: mode, demo: demoMode.isEnabled))
 				.font(.customFont(fontFamily, style: .body))
 			if let equivalent {
 				Text("Equivalent dose: \(equivalent)")

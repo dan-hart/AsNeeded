@@ -41,6 +41,7 @@ final class NavigationManager: ObservableObject {
 	func applyWidgetRoute(_ route: WidgetNavigationRoute, medications: [ANMedicationConcept]) -> Bool {
 		// The newest destination replaces deferred actions, including ones blocked behind a sheet.
 		pendingLogMedicationID = nil
+		shouldShowAddMedication = false
 		shouldShowLogDoseChooser = false
 		pendingMedicationDetail = nil
 		clearHistoryNavigation()
@@ -92,7 +93,11 @@ final class NavigationManager: ObservableObject {
 
     /// Navigate to medication tab to add a new medication
     func navigateToAddMedication() {
-        shouldShowAddMedication = true
+		pendingMedicationDetail = nil
+		shouldShowLogDoseChooser = false
+		pendingLogMedicationID = nil
+		medicationRootRequestID = UUID()
+		shouldShowAddMedication = true
         selectedTab = 0 // Medication tab index
     }
 

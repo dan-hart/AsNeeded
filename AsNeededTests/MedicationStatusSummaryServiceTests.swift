@@ -5,6 +5,23 @@ import Testing
 
 @Suite("MedicationStatusSummaryService Tests", .tags(.unit))
 struct MedicationStatusSummaryServiceTests {
+	@Test("The card uses the latest effective dose for this medication, ignoring future records and stock edits")
+	func cardLastDose() {
+		let med = medication()
+		let service = MedicationStatusSummaryService()
+		let unrelated = event(medication: medication(), hoursAgo: 1)
+		let future = event(medication: med, hoursAgo: -1)
+		let edit = ANEventConcept(eventType: .reconcile, medication: med, dose: nil, date: referenceDate)
+		let noise = [unrelated, future, edit]
+		#expect(service.summary(for: med, at: referenceDate, events: noise, profile: .empty).lastDose == nil)
+		let recent = event(medication: med, hoursAgo: 3, amount: 0.5)
+		let older = event(medication: med, hoursAgo: 24, amount: 2)
+		let result = service.summary(for: med, at: referenceDate, events: noise + [recent, older], profile: .empty)
+		#expect(result.lastDose?.id == recent.id)
+		#expect(result.lastDose?.dose?.amount == 0.5)
+		#expect(result.lastDose?.date == recent.date)
+	}
+
 	private let calendar = Calendar(identifier: .gregorian)
 
 	private var referenceDate: Date {

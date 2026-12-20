@@ -59,13 +59,13 @@ struct LogDoseView: View {
 
 		init(medication: ANMedicationConcept, at date: Date = .now) {
 			selectedDate = date
-			amount = medication.prescribedDoseAmount ?? 1
+			// A name-only medication has no dose to suggest. Zero keeps submission disabled.
+			amount = medication.prescribedUnit == nil ? 0 : medication.prescribedDoseAmount ?? 0
 			selectedUnit = medication.prescribedUnit ?? .unit
 			conversion = medication.friendlyDoseConversion
 			if let conversion, let unit = storageUnit(for: medication, using: conversion) {
 				conversionStoredUnit = unit
 				selectedUnit = unit
-				amount = medication.prescribedDoseAmount ?? 0
 				displayMode = .friendly
 			}
 			initialUnit = selectedUnit

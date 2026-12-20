@@ -20,11 +20,40 @@ final class MedicationTrendsViewModel: ObservableObject {
 		}
 	}
 
+	struct Activity {
+		struct Day {
+			let date: Date
+			let entries: [ANEventConcept]
+		}
+
+		enum EmptyState {
+			case noHistory, today, outsideRange
+		}
+
+		let days: [Day]
+		let entryCount: Int
+		let series: [DoseSeries]
+		let hasConversions: Bool
+
+		var canPlot: Bool {
+			!series.isEmpty && series.reduce(0) { $0 + $1.entryCount } == entryCount &&
+				series.allSatisfy { $0.totals.allSatisfy { $0.total.isFinite } }
+		}
+
+		var supportsDailySummary: Bool { days.count >= 4 && series.count == 1 && canPlot }
+
+		func presentation(for preference: VisualizationType) -> VisualizationType {
+			guard canPlot else { return .timeline }
+			if preference == .automatic { return supportsDailySummary ? .chart : .timeline }
+			return preference
+		}
+	}
+
 	private struct SeriesCache {
 		let range: TrendsDateRange
 		let mode: DoseDisplayMode
 		let recordedOnly: Bool
-		let series: [DoseSeries]
+		let activity: Activity
 	}
 
 	@AppStorage(UserDefaultsKeys.trendsSelectedMedicationID) var selectedMedicationIDString: String = ""
@@ -264,6 +293,12 @@ final class MedicationTrendsViewModel: ObservableObject {
 		)
 	}
 
+	/// Only show actionable stock information. The general projection can contain a setup prompt.
+	var refillNotice: MedicationDoseGuidanceService.RefillProjection? {
+		guard let projection = refillProjection, projection.urgent || projection.refillSoon else { return nil }
+		return projection
+	}
+
 	func doseAvailability(at date: Date = .now) -> MedicationDoseGuidanceService.Availability {
 		guard let medication = selectedMedication else { return .notConfigured }
 		return doseGuidanceService.availability(for: medication, at: date, events: events, profile: safetyProfile)
@@ -315,31 +350,45 @@ final class MedicationTrendsViewModel: ObservableObject {
 	}
 
 	func doseSeries(in requestedRange: TrendsDateRange, mode: DoseDisplayMode, recordedOnly: Bool = false) -> [DoseSeries] {
+		activity(in: requestedRange, mode: mode, recordedOnly: recordedOnly).series
+	}
+
+	var emptyState: Activity.EmptyState {
+		let date = now()
+		guard let last = events.last(where: { $0.date <= date }) else { return .noHistory }
+		return calendar.isDate(last.date, inSameDayAs: date) ? .today : .outsideRange
+	}
+
+	/// Both the timeline and the plot use the same filtered events. An empty chart bucket is never a logged day.
+	func activity(in requestedRange: TrendsDateRange, mode: DoseDisplayMode, recordedOnly: Bool = false) -> Activity {
 		validateDerivedCache()
-		guard let range = requestedRange.resolved(calendar: calendar, now: now()) else { return [] }
-		if let cachedSeries, cachedSeries.range == range, cachedSeries.recordedOnly == recordedOnly,
-			recordedOnly || cachedSeries.mode == mode { return cachedSeries.series }
 		let calendar = calendar
-		guard let end = calendar.dateInterval(of: .day, for: range.end)?.end else { return [] }
-		let inRange = events.filter { $0.date >= range.start && $0.date < end }
-		guard recordedOnly || inRange.contains(where: { RecordedDoseGroup.usableMapping(for: $0) != nil }) else {
-			cachedSeries = SeriesCache(range: range, mode: mode, recordedOnly: recordedOnly, series: [])
-			return []
+		guard let range = requestedRange.resolved(calendar: calendar, now: now()),
+			let end = calendar.dateInterval(of: .day, for: range.end)?.end else {
+			return Activity(days: [], entryCount: 0, series: [], hasConversions: false)
 		}
+		if let cachedSeries, cachedSeries.range == range, cachedSeries.recordedOnly == recordedOnly,
+			recordedOnly || cachedSeries.mode == mode { return cachedSeries.activity }
+		let inRange = events.filter { $0.date >= range.start && $0.date < end }
+		var entriesByDay: [Date: [ANEventConcept]] = [:]
+		var hasConversions = false
 		var totals: [RecordedDoseGroup: [Date: Double]] = [:]
 		var counts: [RecordedDoseGroup: Int] = [:]
 		var converted: [RecordedDoseGroup] = []
 		var original: [RecordedDoseGroup] = []
 		for event in inRange.reversed() {
+			let day = calendar.startOfDay(for: event.date)
+			entriesByDay[day, default: []].append(event)
 			guard let dose = event.dose, dose.amount.isFinite, dose.amount > 0 else { continue }
 			let projected: (group: RecordedDoseGroup, amount: Double)?
 			if recordedOnly {
 				projected = (RecordedDoseGroup.recordedGroup(for: dose, mapping: event.friendlyDoseConversion), dose.amount)
 			} else {
-				projected = RecordedDoseGroup.project(dose, mapping: RecordedDoseGroup.usableMapping(for: event), mode: mode)
+				let mapping = RecordedDoseGroup.usableMapping(for: event)
+				if mapping != nil { hasConversions = true }
+				projected = RecordedDoseGroup.project(dose, mapping: mapping, mode: mode)
 			}
 			guard let projected else { continue }
-			let day = calendar.startOfDay(for: event.date)
 			if counts[projected.group] == nil {
 				if !recordedOnly, case .original = projected.group {
 					original.append(projected.group)
@@ -354,8 +403,10 @@ final class MedicationTrendsViewModel: ObservableObject {
 			DoseSeries(group: group, totals: dailyBuckets(in: range, totals: totals[group] ?? [:]),
 				entryCount: counts[group] ?? 0)
 		}
-		cachedSeries = SeriesCache(range: range, mode: mode, recordedOnly: recordedOnly, series: series)
-		return series
+		let days = entriesByDay.map { Activity.Day(date: $0.key, entries: $0.value) }.sorted { $0.date > $1.date }
+		let activity = Activity(days: days, entryCount: inRange.count, series: series, hasConversions: hasConversions)
+		cachedSeries = SeriesCache(range: range, mode: mode, recordedOnly: recordedOnly, activity: activity)
+		return activity
 	}
 
 	private func dailyBuckets(in range: TrendsDateRange, totals: [Date: Double]) -> [(day: Date, total: Double)] {
@@ -517,7 +568,7 @@ final class MedicationTrendsViewModel: ObservableObject {
 
 	var patternSummary: String {
 		guard !completeDayEvents.isEmpty else {
-			return String(localized: "Log a few doses to see timing patterns after the day is complete.")
+			return String(localized: "Recorded amounts and times appear here after the day is complete.")
 		}
 
 		let preferredTimeBucket = mostCommonTimeBucket()

@@ -2,39 +2,12 @@ import ANModelKit
 import SFSafeSymbols
 import SwiftUI
 
-/// A comprehensive medication row component with adaptive layout and interactive logging
-///
-/// Features:
-/// - Adaptive layout that switches between standard and accessibility modes
-/// - Animated medication icon with smart type detection
-/// - Quantity tracking with color-coded stock indicators
-/// - Interactive log button with haptic feedback
-/// - Comprehensive accessibility support
-/// - Edit mode integration for list management
-///
-/// **Appearance:**
-/// - Card-style design with glass morphism background
-/// - Gradient borders and shadows for depth
-/// - Color-coded quantity indicators (red/orange/green)
-/// - Animated log button with symbol effects
-/// - Responsive to Dynamic Type and edit mode states
-///
-/// **Use Cases:**
-/// - Medication list displays in health apps
-/// - Patient medication management interfaces
-/// - Pharmacy management systems
-/// - Medical record display components
-/// - Healthcare provider dashboards
-/// - Any interface displaying medication information with interaction capabilities
 struct MedicationRowComponent: View {
 	@ObservedObject private var demoMode = DemoModeState.shared
     let medication: ANMedicationConcept
     var statusSummary: MedicationStatusSummaryService.Summary?
     var onLogTapped: () -> Void = {}
 	var onOpen: (() -> Void)?
-    var onQuickLog: (() async -> Bool)? = nil // Quick log with default dose
-    var onQuickLogSuccess: (() -> Void)? = nil // Called when quick log succeeds to show toast
-	var showQuickLogHintAnchor = false
     var onAppearanceChanged: ((String?, String?) -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -42,38 +15,33 @@ struct MedicationRowComponent: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.fontFamily) private var fontFamily
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isPressed = false
-    @State private var isLongPressing = false
-	@State private var holdProgress: Double = 0
     @State private var showingAppearancePicker = false
     @State private var tempSelectedColor: String?
     @State private var tempSelectedSymbol: String?
     private let hapticsManager = HapticsManager.shared
 
     private let rowPadding: CGFloat = 16
-    private let iconContentSpacing: CGFloat = 14
     @ScaledMetric private var medicationIconSize: CGFloat = 40
 
     var body: some View {
-		HStack(alignment: .center, spacing: 12) {
-			VStack(alignment: .leading, spacing: 8) {
-				HStack(spacing: 10) {
-					if !dynamicTypeSize.isAccessibilitySize, editMode?.wrappedValue != .active {
-						medicationIcon
-							.frame(minWidth: 44, minHeight: 44)
-					}
+		VStack(alignment: .leading, spacing: 10) {
+			HStack(spacing: 10) {
+				if !dynamicTypeSize.isAccessibilitySize, editMode?.wrappedValue != .active {
+					medicationIcon.frame(minWidth: 44, minHeight: 44)
+				}
+				VStack(alignment: .leading, spacing: 4) {
 					medicationHeader
-						.frame(maxWidth: .infinity, alignment: .leading)
+					if editMode?.wrappedValue != .active {
+						lastDose
+					}
 				}
-				if editMode?.wrappedValue != .active {
-					medicationDetails
-						.frame(maxWidth: .infinity, alignment: .leading)
-				}
+				.frame(maxWidth: .infinity, alignment: .leading)
 			}
-			.frame(maxWidth: .infinity, alignment: .leading)
-
 			if editMode?.wrappedValue != .active {
-				enhancedLogButton
+				medicationDetails
+				if !medication.isArchived {
+					logButton
+				}
 			}
 		}
 		.padding(dynamicTypeSize.isAccessibilitySize ? rowPadding : 12)
@@ -108,27 +76,27 @@ struct MedicationRowComponent: View {
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: editMode?.wrappedValue)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Medication: \(medication.demoDisplayName)")
-        .accessibilityHint("Tap to view details or log dose")
-		.accessibilityAction { if editMode?.wrappedValue != .active { onOpen?() } }
 		.accessibilityAction(named: "View details") { if editMode?.wrappedValue != .active { onOpen?() } }
-        .accessibilityAction(named: "Log custom dose") {
-			guard editMode?.wrappedValue != .active else { return }
-            onLogTapped()
-        }
-        .accessibilityAction(named: "Quick log default dose") {
-            guard editMode?.wrappedValue != .active, let onQuickLog else { return }
-            Task {
-                let success = await onQuickLog()
-                if success {
-                    await MainActor.run {
-                        onQuickLogSuccess?()
-                    }
-                }
-            }
-        }
-    }
+	}
 
-    // MARK: - View Components
+	// MARK: - View Components
+	@ViewBuilder
+	private var lastDose: some View {
+		if let event = statusSummary?.lastDose {
+			VStack(alignment: .leading, spacing: 2) {
+				Text("Last logged · \(event.recordedAmountText(mode: .friendly, demo: demoMode.isEnabled))")
+					.font(.customFont(fontFamily, style: .subheadline, weight: .medium))
+				Text(event.date.formatted(date: .abbreviated, time: .shortened))
+					.font(.customFont(fontFamily, style: .subheadline))
+					.foregroundStyle(.secondary)
+			}
+			.accessibilityElement(children: .combine)
+		} else {
+			Text("No doses logged yet")
+				.font(.customFont(fontFamily, style: .subheadline))
+				.foregroundStyle(.secondary)
+		}
+	}
 
     private var medicationIcon: some View {
         Button {
@@ -231,49 +199,22 @@ struct MedicationRowComponent: View {
 		}
 	}
 
-    private var enhancedLogButton: some View {
-		Button {
-			onLogTapped()
-		} label: {
-			VStack(spacing: 6) {
-				Image(systemSymbol: .plusCircleFill)
-					.font(.customFont(fontFamily, style: .caption, weight: .semibold))
-					.symbolRenderingMode(.monochrome)
-					.accessibilityHidden(true)
-				Text("Log")
-					.font(.customFont(fontFamily, style: .caption2, weight: .bold))
-					.lineLimit(1)
-					.fixedSize(horizontal: true, vertical: true)
-			}
-			.fixedSize(horizontal: true, vertical: true)
-			.foregroundStyle(medication.demoDisplayColor.dynamicFilledButtonForeground)
-			.padding(.horizontal, 16)
-			.padding(.vertical, 12)
-			.frame(minWidth: 60, minHeight: 60)
-			.background(medication.demoDisplayColor.dynamicFilledButtonBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-			.shadow(color: medication.demoDisplayColor.opacity(0.4), radius: isPressed ? 2 : 8, x: 0, y: isPressed ? 1 : 4)
-			.overlay {
-				RoundedRectangle(cornerRadius: 14, style: .continuous)
-					.strokeBorder(medication.demoDisplayColor.dynamicFilledButtonForeground.opacity(0.2), lineWidth: 1)
-			}
-			.doseLogHoldRing(RoundedRectangle(cornerRadius: 14), color: medication.demoDisplayColor.dynamicFilledButtonForeground,
-				isHolding: isPressed && onQuickLog != nil, progress: holdProgress)
-			.scaleEffect(reduceMotion ? 1 : (isPressed || isLongPressing ? 0.95 : 1))
+	private var logButton: some View {
+		Button(action: onLogTapped) {
+			Text("Log Dose")
+				.font(.customFont(fontFamily, style: .headline, weight: .semibold))
+				.foregroundStyle(medication.demoDisplayColor.dynamicFilledButtonForeground)
+				.padding(.vertical, 10)
+				.frame(maxWidth: .infinity, minHeight: 44)
+				.background(medication.demoDisplayColor.dynamicFilledButtonBackground, in: RoundedRectangle(cornerRadius: 14))
+				.contentShape(Rectangle())
 		}
 		.buttonStyle(.plain)
-        .contentShape(Rectangle())
-		.anchorPreference(key: QuickLogHintAnchorKey.self, value: .bounds) { showQuickLogHintAnchor ? $0 : nil }
-		.doseLogPressGesture(
-			isPressed: $isPressed, isLongPressing: $isLongPressing, holdProgress: $holdProgress,
-			onTap: onLogTapped, onQuickLog: onQuickLog, onQuickLogSuccess: onQuickLogSuccess
-		)
-        .accessibilityLabel("Log dose for \(medication.demoDisplayName)")
-        .accessibilityHint("Tap to customize dose, hold to log default dose")
+		.accessibilityLabel("Log Dose for \(medication.demoDisplayName)")
+		.accessibilityHint("Review the amount and time before saving.")
+	}
 
-    }
-
-    // MARK: - Helper Methods
-
+	// MARK: - Helper Methods
     private func quantityColor(for quantity: Double) -> Color {
         if quantity < 10 {
             return .red

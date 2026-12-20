@@ -27,6 +27,14 @@ The known product differences already in the 1.3 beta are year and custom ranges
 
 See the [synthetic demo data guide](demo-data/README.md) for a test fixture and [PRIVACY-001](../../BUSINESS_RULES.md#privacy-001) for the feature boundary.
 
+## 1.4 Medication and Trends
+
+These checks replace the 1.3 floating action, row hold and chart checks below for 1.4. Keep testing the History floating action and picker holds.
+
+- Add a name-only medication from either empty tab. Check that Log Dose opens review directly, starts at zero without a saved dose, and cannot save on hold. Cancel, submit a reviewed amount, then undo. Check the affected card after each operation. Verify warnings, stock, edit mode and archived rows.
+- Compare zero, one and two records. Verify the today shortcut and the older-records date picker. Compare six entries on three dates with six on four dates. Confirm that changing medication or range recomputes the count and Automatic view. Try mixed units and each manual view. Scrub bars and gaps and verify the History handoff.
+- Repeat at accessibility text sizes. Check VoiceOver action names, amount and time grouping, adjustable chart values and Demo Mode masking.
+
 ## 1.3 interaction refinements
 
 - **Floating Log Dose:** Scroll down and back up in Medication, History, and Trends. Check that the icon makes room for content, the label comes back, and tapping the icon still opens the chooser. Hold the icon with an eligible medication and check the ordinary log confirmation.

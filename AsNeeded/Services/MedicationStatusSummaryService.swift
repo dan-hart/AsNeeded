@@ -7,6 +7,7 @@ struct MedicationStatusSummaryService {
 		let badgeText: String
 		let headline: String
 		let timingText: String
+		let lastDose: ANEventConcept?
 		let nextWindowText: String?
 		let reviewReasons: [String]
 		let dailyText: String?
@@ -52,11 +53,10 @@ struct MedicationStatusSummaryService {
 			events: events,
 			profile: profile
 		)
-		let timingText = lastDoseText(
-			for: medication,
-			at: date,
-			events: events
-		)
+		let lastDose = events.lazy.filter {
+			$0.eventType == .doseTaken && $0.medication?.id == medication.id && $0.date <= date
+		}.max { $0.date < $1.date }
+		let timingText = lastDoseText(lastDose, at: date)
 		let availability = guidanceService.availability(for: medication, at: date, events: events, profile: profile)
 		let nextWindowText = availability.eligibleDate.flatMap { nextDate in
 			guard nextDate > date else { return nil as String? }
@@ -106,6 +106,7 @@ struct MedicationStatusSummaryService {
 			badgeText: badgeText,
 			headline: headline,
 			timingText: timingText,
+			lastDose: lastDose,
 			nextWindowText: nextWindowText,
 			reviewReasons: assessment.reasons,
 			dailyText: dailyText,
@@ -114,12 +115,8 @@ struct MedicationStatusSummaryService {
 		)
 	}
 
-	private func lastDoseText(
-		for medication: ANMedicationConcept,
-		at date: Date,
-		events: [ANEventConcept]
-	) -> String {
-		guard let lastDose = doseEvents(for: medication, through: date, events: events).last else {
+	private func lastDoseText(_ lastDose: ANEventConcept?, at date: Date) -> String {
+		guard let lastDose else {
 			return String(localized: "No doses logged yet")
 		}
 
@@ -152,20 +149,6 @@ struct MedicationStatusSummaryService {
 		}
 
 		return projection.statusMessage
-	}
-
-	private func doseEvents(
-		for medication: ANMedicationConcept,
-		through date: Date,
-		events: [ANEventConcept]
-	) -> [ANEventConcept] {
-		events
-			.filter { event in
-				event.eventType == .doseTaken &&
-					event.medication?.id == medication.id &&
-					event.date <= date
-			}
-			.sorted { $0.date < $1.date }
 	}
 
 	private var timeFormatter: DateFormatter {

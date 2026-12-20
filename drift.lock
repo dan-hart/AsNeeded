@@ -78,7 +78,12 @@ sig = "ec0dd90050d5f377"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/LogDoseView.swift"
-sig = "eab162855bcc539e"
+sig = "cd02b54d87c64dde"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/Medication.swift"
+sig = "ce9d0bf39b35dff6"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -98,12 +103,12 @@ sig = "97cbd9e825d6f58d"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationListView.swift"
-sig = "91b7f9db8d81b6a3"
+sig = "47e98aa17f093025"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationTrendsView.swift"
-sig = "65f4dd08e6736e30"
+sig = "ced44f7ebd36c5c8"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -128,7 +133,7 @@ sig = "437a2f35ea654d19"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/ViewModels/MedicationTrendsViewModel.swift"
-sig = "c9352995a2354b93"
+sig = "d85e44dce8094a15"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -293,7 +298,7 @@ sig = "157dd745db9864c5"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/MedicationStatusSummaryService.swift"
-sig = "3815f21c5c01b674"
+sig = "68a975812d473cc8"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -303,7 +308,7 @@ sig = "779797f061267674"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/NavigationManager.swift"
-sig = "83d80c0e004f7261"
+sig = "42d7ac3b0f789310"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -418,7 +423,7 @@ sig = "e8ad33f5fa580a01"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/MedicationRowComponent.swift"
-sig = "6f95f90e466f374a"
+sig = "44b44449468a536a"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -598,7 +603,12 @@ sig = "59bd7729447ab9cd"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/LogDoseSessionTests.swift"
-sig = "25dc38a8b24b017a"
+sig = "193264eef45ce0a8"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/LongHistoryWorkloadTests.swift"
+sig = "836cb40b3b0815ef"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -658,12 +668,17 @@ sig = "29843bca681b3aa3"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/MedicationStatusSummaryServiceTests.swift"
-sig = "f026e8c4108f8c51"
+sig = "aaf9a8c422d931ea"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/MedicationTrendsViewModelTests.swift"
-sig = "234474a9d2d87613"
+sig = "5129ff8d2ef6900f"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/NavigationManagerTests.swift"
+sig = "e1eb85dde2271216"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -818,7 +833,7 @@ sig = "7ef13b154737c983"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "docs/maintenance/release-regression.md"
-sig = "e0b0a63f8ab42df5"
+sig = "34525483369555e4"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -828,7 +843,7 @@ sig = "d52a02b181c98435"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "scripts/tests/drift.test.py"
-sig = "ec0d7091e0726b84"
+sig = "532c071e02c6279e"
 
 [[bindings]]
 doc = "ai-rules/release-verification.md"
@@ -873,12 +888,12 @@ sig = "cda311ad626444cf"
 [[bindings]]
 doc = "docs/drift.md"
 target = "scripts/tests/drift.test.py"
-sig = "ec0d7091e0726b84"
+sig = "532c071e02c6279e"
 
 [[bindings]]
 doc = "docs/maintenance/release-regression.md"
 target = "AsNeededTests/LongHistoryWorkloadTests.swift"
-sig = "ebacc60c1d40c283"
+sig = "836cb40b3b0815ef"
 
 [[bindings]]
 doc = "docs/maintenance/release-regression.md"

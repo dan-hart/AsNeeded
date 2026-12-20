@@ -5,6 +5,26 @@ import Testing
 
 @MainActor
 struct LogDoseSessionTests {
+	@Test("Opening review never invents a dose or reuses a draft from a different card")
+	func reviewOnlyPrefillsSavedDose() {
+		let session = LogDoseView.Session()
+		let saved = ANMedicationConcept(clinicalName: "Saved", prescribedUnit: .tablet, prescribedDoseAmount: 0.5)
+		let draft = session.draft(for: saved)
+		#expect(draft.amount == 0.5)
+		#expect(draft.selectedUnit == .tablet)
+		draft.amount = 2
+		for medication in [
+			ANMedicationConcept(clinicalName: "Name only"),
+			ANMedicationConcept(clinicalName: "No amount", prescribedUnit: .puff),
+			ANMedicationConcept(clinicalName: "No unit", prescribedDoseAmount: 3)
+		] {
+			let empty = session.draft(for: medication)
+			#expect(empty.amount == 0)
+			#expect(!empty.isLogging)
+		}
+		#expect(session.draft(for: saved).amount == 0.5)
+	}
+
 	@Test("The per-dose warning tracks quantity and clears at the saved boundary")
 	func livePerDoseWarning() {
 		var medication = ANMedicationConcept(clinicalName: "Example", prescribedUnit: .milligram,

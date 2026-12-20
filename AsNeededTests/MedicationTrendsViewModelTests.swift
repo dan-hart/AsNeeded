@@ -10,6 +10,146 @@ import Testing
 @MainActor
 @Suite("MedicationTrendsViewModel Tests", .tags(.medication, .viewModel, .trends, .unit))
 struct MedicationTrendsViewModelTests {
+	// MARK: - Activity and automatic visualization
+	@Test("Automatic compares recorded dates within the selected window", arguments: [
+		[1], [1, 1], [1, 2], [1, 1, 2, 2, 3, 3], [1, 1, 2, 2, 3, 4], Array(1...10) + Array(1...8)
+	])
+	func activityBoundary(offsets: [Int]) async throws {
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = try #require(TimeZone(identifier: "America/Chicago"))
+		let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 10)))
+		let store = DataStore(testIdentifier: UUID().uuidString)
+		let med = createTestMedication()
+		try await store.addMedication(med)
+		for (index, offset) in offsets.enumerated() {
+			let date = try #require(calendar.date(byAdding: .day, value: -offset, to: today))
+			try await store.addEvent(createTestEvent(medication: med, date: date.addingTimeInterval(Double(index) * 60),
+				amount: 0.5, unit: .tablet))
+		}
+		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, selectedMedicationID: med.id,
+			calendar: { calendar }, now: { today })
+		let range = try #require(TrendsPeriod.fourteenDays.range(calendar: calendar, now: today))
+		let result = model.activity(in: range, mode: .friendly)
+		#expect(result.entryCount == offsets.count)
+		#expect(result.days.count == Set(offsets).count)
+		#expect(result.days.map(\.date) == result.days.map(\.date).sorted(by: >))
+		for day in result.days {
+			#expect(day.entries.map(\.date) == day.entries.map(\.date).sorted(by: >))
+		}
+		let series = try #require(result.series.first)
+		#expect(series.totals.count == 14)
+		#expect(series.totals.filter { $0.total > 0 }.count == result.days.count)
+		#expect(series.totals.reduce(0.0) { $0 + $1.total } == Double(offsets.count) / 2)
+		#expect(result.presentation(for: .automatic) == (Set(offsets).count >= 4 ? .chart : .timeline))
+		for preference in [VisualizationType.timeline, .chart, .heatmap] {
+			#expect(result.presentation(for: preference) == preference)
+		}
+		let yesterday = try #require(TrendsDateRange(start: range.end, end: range.end, calendar: calendar, now: today))
+		let narrowed = model.activity(in: yesterday, mode: .friendly)
+		#expect(narrowed.days.count == 1)
+		#expect(narrowed.presentation(for: .automatic) == .timeline)
+	}
+
+	@Test("No history, today and other dates remain distinct across medication switches and deletes")
+	func activityEmptyAndUndo() async throws {
+		let calendar = Calendar.current
+		let today = calendar.startOfDay(for: .now)
+		let range = try #require(TrendsPeriod.fourteenDays.range(calendar: calendar, now: today))
+		let store = DataStore(testIdentifier: UUID().uuidString)
+		let first = createTestMedication()
+		let other = createTestMedication(name: "Other")
+		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, now: { today })
+		#expect(model.selectedMedication == nil)
+		try await store.addMedication(first)
+		try await store.addMedication(other)
+		try await store.addEvent(.init(eventType: .reconcile, medication: first, dose: nil, date: range.end))
+		try await store.addEvent(createTestEvent(medication: other, date: range.end, amount: 3, unit: .tablet))
+		await model.refreshAfterForeground()
+		model.selectedMedicationID = first.id
+		#expect(model.emptyState == .noHistory)
+		#expect(model.activity(in: range, mode: .friendly).days.isEmpty)
+		let older = createTestEvent(medication: first, date: range.start.addingTimeInterval(-1), amount: 1, unit: .tablet)
+		try await store.addEvent(older)
+		await model.refreshAfterForeground()
+		#expect(model.emptyState == .outsideRange)
+		#expect(model.activity(in: range, mode: .friendly).days.isEmpty)
+		let current = createTestEvent(medication: first, date: today, amount: 1, unit: .tablet)
+		try await store.addEvent(current)
+		await model.refreshAfterForeground()
+		#expect(model.emptyState == .today)
+		#expect(model.activity(in: range, mode: .friendly).days.isEmpty)
+		let earliest = createTestEvent(medication: first, date: range.start, amount: 2, unit: .tablet)
+		let latest = createTestEvent(medication: first, date: today.addingTimeInterval(-1), amount: 1, unit: .tablet)
+		try await store.addEvent(latest)
+		try await store.addEvent(earliest)
+		await model.refreshAfterForeground()
+		#expect(model.activity(in: range, mode: .friendly).days.map(\.date) == [range.end, range.start])
+		model.selectedMedicationID = other.id
+		#expect(model.activity(in: range, mode: .friendly).entryCount == 1)
+		model.selectedMedicationID = first.id
+		#expect(model.activity(in: range, mode: .friendly).entryCount == 2)
+		try await store.deleteEvents(ids: [earliest.id, latest.id, current.id, older.id])
+		await model.refreshAfterForeground()
+		#expect(model.activity(in: range, mode: .friendly).days.isEmpty)
+		#expect(model.emptyState == .noHistory)
+	}
+
+	@Test("Separate original units never contribute to the same bar or force an automatic chart")
+	func incompatibleSeriesStayOnTimeline() async throws {
+		let calendar = Calendar.current
+		let today = calendar.startOfDay(for: .now)
+		let store = DataStore(testIdentifier: UUID().uuidString)
+		let med = createTestMedication()
+		try await store.addMedication(med)
+		let range = try #require(TrendsPeriod.thirtyDays.range(calendar: calendar, now: today))
+		for index in 1...5 {
+			let date = try #require(calendar.date(byAdding: .day, value: -index, to: today))
+			try await store.addEvent(createTestEvent(medication: med, date: date, amount: 1, unit: index == 1 ? .puff : .tablet))
+		}
+		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, selectedMedicationID: med.id)
+		for demo in [false, true] {
+			let result = model.activity(in: range, mode: .friendly, recordedOnly: demo)
+			#expect(result.presentation(for: .automatic) == .timeline)
+			#expect(result.presentation(for: .chart) == .chart)
+			#expect(result.series.map(\.entryCount).sorted() == [1, 4])
+			#expect(!result.hasConversions)
+		}
+	}
+
+	@Test("Refill notices never prompt for more logs when no stock is tracked")
+	func refillNoticeRequiresActualSignal() async throws {
+		let store = DataStore(testIdentifier: UUID().uuidString)
+		let noStock = ANMedicationConcept(clinicalName: "Untracked")
+		let lowStock = createTestMedication(quantity: 1)
+		try await store.addMedication(noStock)
+		try await store.addMedication(lowStock)
+		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, selectedMedicationID: noStock.id)
+		#expect(model.refillNotice == nil)
+		model.selectedMedicationID = lowStock.id
+		#expect(model.refillNotice?.lowStock == true)
+	}
+
+	@Test("An entry with no amount remains in the timeline without a fabricated bar")
+	func missingAmount() throws {
+		let event = ANEventConcept(eventType: .doseTaken, medication: createTestMedication(), dose: nil, date: .now)
+		let result = MedicationTrendsViewModel.Activity(days: [.init(date: event.date, entries: [event])],
+			entryCount: 1, series: [], hasConversions: false)
+		#expect(!result.canPlot)
+		#expect(result.presentation(for: .chart) == .timeline)
+		#expect(event.recordedAmountText(mode: .friendly, demo: false) == String(localized: "No usable amount recorded"))
+	}
+
+	@Test("Last logged amount uses the recorded conversion and respects Demo Mode")
+	func recordedAmount() throws {
+		let mapping = try #require(ANFriendlyDoseConversion(friendlyUnit: .pill, measuredAmount: 500,
+			measuredUnit: .milligram, linkedCountUnit: .tablet))
+		let event = ANEventConcept(eventType: .doseTaken, medication: createTestMedication(),
+			dose: .init(amount: 1, unit: .tablet), date: .now, friendlyDoseConversion: mapping)
+		#expect(event.recordedAmountText(mode: .friendly, demo: false) == "1 pill")
+		#expect(event.recordedAmountText(mode: .measured, demo: false) == "500 mg")
+		#expect(event.recordedAmountText(mode: .friendly, demo: true) == ANUnitConcept.unit.localizedCompactAmount(for: 1))
+	}
+
 	init() throws { preferences = try IsolatedTestPreferences() }
 
 	@Test("Chart selection maps to the plotted local day across the spring clock change")

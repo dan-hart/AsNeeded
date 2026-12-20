@@ -97,14 +97,28 @@ class DosePickerWiringTests(unittest.TestCase):
 		button = (root / "AsNeeded/Views/Components/FloatingLogDoseButton.swift").read_text()
 		self.assertIn("Color.accent.filledButtonColors(for: colorScheme, contrast: contrast)", button)
 		self.assertIn(".background(palette.background, in: Capsule())", button)
-		for tab in ("MedicationListView", "MedicationHistoryView", "MedicationTrendsView"):
+		features = root / "AsNeeded/Features/Medication"
+		history = (features / "MedicationHistoryView.swift").read_text()
+		wiring = history.split("private var primaryLogDoseButton:", 1)[1].split("private func quickLog(", 1)[0]
+		self.assertIn("FloatingLogDoseButton(", wiring)
+		self.assertIn("showLogDosePicker = true", wiring)
+		self.assertNotIn("tint:", wiring)
+		self.assertNotIn("displayColor", wiring)
+		for tab in ("MedicationListView", "MedicationTrendsView"):
 			with self.subTest(tab=tab):
-				source = (root / f"AsNeeded/Features/Medication/{tab}.swift").read_text()
-				wiring = source.split("private var primaryLogDoseButton:", 1)[1].split("private func quickLog(", 1)[0]
-				self.assertIn("FloatingLogDoseButton(", wiring)
-				self.assertIn("showLogDosePicker = true", wiring)
-				self.assertNotIn("tint:", wiring)
-				self.assertNotIn("displayColor", wiring)
+				self.assertNotIn("FloatingLogDoseButton(", (features / f"{tab}.swift").read_text())
+
+	def test_card_opens_review_without_a_hold_save(self):
+		root = Path(__file__).resolve().parents[2]
+		row = (root / "AsNeeded/Views/Components/MedicationRowComponent.swift").read_text()
+		self.assertIn("Button(action: onLogTapped)", row)
+		self.assertNotIn("doseLogPressGesture", row)
+		self.assertNotIn("onQuickLog", row)
+		source = (root / "AsNeeded/Features/Medication/MedicationListView.swift").read_text()
+		action = source.split("onLogTapped:", 1)[1].split("onOpen:", 1)[0]
+		self.assertIn("viewModel.logMedication = med", action)
+		self.assertNotIn("showLogDosePicker", action)
+		self.assertNotIn("quickLog(", action)
 
 
 class DisplayPrecisionPolicyTests(unittest.TestCase):

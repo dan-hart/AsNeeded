@@ -18,29 +18,18 @@ struct MedicationListView: View {
 	@Environment(\.scenePhase) private var scenePhase
     @Environment(\.fontFamily) private var fontFamily
 	@State private var quickLogError = false
-	@State private var floatingLogDoseScroll = FloatingLogDoseScrollState()
 	@State private var showLogDosePicker = false
 	@State private var pendingPickerMedication: ANMedicationConcept?
 	@State private var logDoseSearchQuery = ""
     private let hapticsManager = HapticsManager.shared
 
     private let emptyStateSpacing: CGFloat = 32
-    private let emptyStateInnerSpacing: CGFloat = 16
     private let emptyStateSubSpacing: CGFloat = 8
-    @ScaledMetric private var iconSize: CGFloat = 80
     private let iconCornerRadius: CGFloat = 18
-    private let shadowRadius: CGFloat = 8
-    private let shadowY: CGFloat = 4
-    private let emptyHorizontalPadding: CGFloat = 24
-    private let buttonVerticalPadding: CGFloat = 16
-    private let buttonHorizontalPadding: CGFloat = 32
-    private let buttonCornerRadius: CGFloat = 16
-    private let buttonShadowRadius: CGFloat = 8
     private let listRowTopPadding: CGFloat = 5
     private let listRowLeadingPadding: CGFloat = 12
     private let listRowBottomPadding: CGFloat = 5
     private let listRowTrailingPadding: CGFloat = 12
-	@ScaledMetric private var floatingButtonClearance: CGFloat = 88
 	private let supportBannerSectionSpacing: CGFloat = 24
 
     var body: some View {
@@ -52,15 +41,10 @@ struct MedicationListView: View {
 			.alert("Couldn’t Log Dose", isPresented: $quickLogError) { Button("OK", role: .cancel) {} } message: { Text("We couldn’t save this change. Please try again.") }
 			.customNavigationTitle("Medication", displayMode: .large)
 			.navigationDestination(isPresented: $showSupportPage) { SupportView() }
-			.safeAreaInset(edge: .bottom, spacing: 0) {
-				if !loggableMedications.isEmpty && viewModel.editMode == .inactive {
-					Color.clear.frame(height: floatingButtonClearance)
-				}
-			}
-			.overlay(alignment: .bottomTrailing) {
-				if !loggableMedications.isEmpty && viewModel.editMode == .inactive {
-					primaryLogDoseButton
-				}
+			.task(id: navigationManager.shouldShowAddMedication) {
+				guard navigationManager.shouldShowAddMedication else { return }
+				navigationManager.clearAddMedicationNavigation()
+				viewModel.showAddSheet = true
 			}
                 .toolbar {
 					if viewModel.items.count > 1 {
@@ -86,17 +70,17 @@ struct MedicationListView: View {
 							.accessibilityHint("Toggle visibility of archived medications in the list")
 						}
 					}
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(action: {
-                            hapticsManager.mediumImpact()
-                            viewModel.showAddSheet = true
-                        }) {
-                            Label("Add Medication", systemSymbol: .plus)
-                        }
-                        .accessibilityLabel("Add new medication")
-                        .accessibilityHint("Opens form to add a new medication to your list")
-                    }
-                }
+					if !viewModel.items.isEmpty {
+						ToolbarItem(placement: .primaryAction) {
+							Button {
+								hapticsManager.mediumImpact()
+								viewModel.showAddSheet = true
+							} label: {
+								Label("Add Medication", systemSymbol: .plus)
+							}
+						}
+					}
+				}
                 .tint(.accent)
 				.confirmDemoModeDisable(isPresented: $showDisableDemoConfirmation)
                 .sheet(item: $viewModel.editMedication, onDismiss: {
@@ -269,29 +253,6 @@ struct MedicationListView: View {
 		LogDosePickerModel.medications(from: viewModel.sortedMedications)
 	}
 
-	private var floatingQuickLogMedication: ANMedicationConcept? {
-		LogDosePickerModel.quickLogMedication(selectedID: nil, useLastLogged: true,
-			lastLoggedID: DataStore.shared.lastLoggedMedication?.id, from: loggableMedications)
-	}
-
-	private var primaryLogDoseButton: some View {
-		let medication = floatingQuickLogMedication
-		return FloatingLogDoseButton(quickLogMedication: medication, scrollState: floatingLogDoseScroll, onChoose: {
-			pendingPickerMedication = nil
-			logDoseSearchQuery = ""
-			showLogDosePicker = true
-		}, onQuickLog: medication.flatMap { QuickLogHintPolicy.canQuickLog($0) ? $0 : nil }.map { medication in {
-			guard floatingQuickLogMedication?.id == medication.id else { return false }
-			return await quickLog(medication)
-		} })
-	}
-
-	private func quickLog(_ medication: ANMedicationConcept) async -> Bool {
-		let saved = await viewModel.quickLog(medication: medication)
-		if !saved { quickLogError = true }
-		return saved
-	}
-
     @ViewBuilder
     private var mainContent: some View {
         Group {
@@ -309,55 +270,39 @@ struct MedicationListView: View {
 
     @ViewBuilder
     private var emptyStateView: some View {
-        VStack(spacing: emptyStateSpacing) {
-			if demoMode.isEnabled { DemoModeBanner().padding(.horizontal, 16) }
-            Spacer()
-
-            VStack(spacing: emptyStateInnerSpacing) {
-                Image("AppIconDisplay")
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: iconSize, height: iconSize)
-                    .clipShape(RoundedRectangle(cornerRadius: iconCornerRadius, style: .continuous))
-                    .shadow(color: .black.opacity(0.1), radius: shadowRadius, x: 0, y: shadowY)
-
-                VStack(spacing: emptyStateSubSpacing) {
-                    Text("Welcome to As Needed")
-                        .font(.customFont(fontFamily, style: .title2, weight: .semibold))
-                        .foregroundColor(.primary)
-
-                    Text("Track your medications and view trends")
-                        .font(.customFont(fontFamily, style: .subheadline))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, emptyHorizontalPadding)
-                }
-            }
-
-            Button(action: {
-                hapticsManager.mediumImpact()
-                viewModel.showAddSheet = true
-            }) {
-                Label("Add Your First Medication", systemSymbol: .plusCircleFill)
-                    .font(.customFont(fontFamily, style: .headline, weight: .semibold))
-                    .filledButtonForeground(against: .accent)
-                    .padding(.vertical, buttonVerticalPadding)
-                    .padding(.horizontal, buttonHorizontalPadding)
-                    .background(
-                        RoundedRectangle(cornerRadius: buttonCornerRadius)
-                            .fill(Color.accent.dynamicFilledButtonBackground)
-                    )
-                    .shadow(color: .accent.opacity(0.3), radius: buttonShadowRadius, x: 0, y: shadowY)
-            }
-            .buttonStyle(.plain)
-            .scaleEffect(1.0)
-            .animation(.easeInOut(duration: 0.1), value: viewModel.showAddSheet)
-            .accessibilityLabel("Add your first medication")
-            .accessibilityHint("Get started by adding your first medication to track")
-
-            Spacer()
-        }
-    }
+		ScrollView {
+			VStack(spacing: emptyStateSpacing) {
+				if demoMode.isEnabled { DemoModeBanner() }
+				Image("AppIconDisplay")
+					.resizable()
+					.frame(width: 80, height: 80)
+					.clipShape(RoundedRectangle(cornerRadius: iconCornerRadius))
+					.accessibilityHidden(true)
+				VStack(spacing: emptyStateSubSpacing) {
+					Text("No medications yet")
+						.font(.customFont(fontFamily, style: .title2, weight: .semibold))
+					Text("Only a name is required. You can add dose details later.")
+						.font(.customFont(fontFamily, style: .body))
+						.foregroundStyle(.secondary)
+				}
+				Button {
+					hapticsManager.mediumImpact()
+					viewModel.showAddSheet = true
+				} label: {
+					Label("Add Medication", systemSymbol: .plusCircleFill)
+						.font(.customFont(fontFamily, style: .headline, weight: .semibold))
+						.filledButtonForeground(against: .accent)
+						.padding()
+						.background(Color.accent.dynamicFilledButtonBackground, in: RoundedRectangle(cornerRadius: 16))
+				}
+				.buttonStyle(.plain)
+			}
+			.multilineTextAlignment(.center)
+			.padding()
+			.frame(maxWidth: .infinity)
+		}
+		.defaultScrollAnchor(.center, for: .alignment)
+	}
 
     @ViewBuilder
     private var medicationListContent: some View {
@@ -378,10 +323,6 @@ struct MedicationListView: View {
                                 viewModel.logMedication = med
                             },
 							onOpen: { navigationPath.append(med) },
-                            onQuickLog: QuickLogHintPolicy.canQuickLog(med) ? {
-                                await quickLog(med)
-                            } : nil,
-                            onQuickLogSuccess: { AppTips.didQuickLog() },
                             onAppearanceChanged: { newColorHex, newSymbol in
                                 Task {
                                     var updatedMed = med
@@ -437,7 +378,6 @@ struct MedicationListView: View {
 						.environment(\.defaultMinListRowHeight, 0)
 				}
             }
-            .collapsesFloatingLogDose(floatingLogDoseScroll)
             .listStyle(.plain)
             .environment(\.editMode, $viewModel.editMode)
             .scrollContentBackground(.hidden)

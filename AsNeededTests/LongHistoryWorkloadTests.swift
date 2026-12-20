@@ -78,6 +78,13 @@ struct LongHistoryWorkloadTests {
 		let warmTrends = warmTrendsStart.duration(to: clock.now)
 		#expect(cachedTotals.map(\.total) == totals.map(\.total))
 
+		let activity = trends.activity(in: range, mode: .friendly)
+		#expect(activity.presentation(for: .automatic) == .chart)
+		#expect(activity.days.count == totals.count)
+		#expect(activity.entryCount == totals.count * 3)
+		#expect(activity.series.first?.totals.map(\.total) == totals.map(\.total))
+		#expect(trends.activity(in: range, mode: .friendly).days.first?.entries.count == 3)
+
 		let exportStart = clock.now
 		let data = try await store.exportDataAsJSON(includeSettings: true)
 		let exportTime = exportStart.duration(to: clock.now)

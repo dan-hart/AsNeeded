@@ -81,6 +81,16 @@ extension Sequence where Element == ANMedicationConcept {
 }
 
 extension ANEventConcept {
+	/// Use the conversion saved with this entry, even if the medication has since changed.
+	func recordedAmountText(mode: DoseDisplayMode, demo: Bool) -> String {
+		guard let dose, dose.amount.isFinite, dose.amount > 0 else {
+			return String(localized: "No usable amount recorded")
+		}
+		if demo { return ANUnitConcept.unit.localizedCompactAmount(for: dose.amount) }
+		return FriendlyDoseConversionService.text(for: dose, mode: mode, using: RecordedDoseGroup.usableMapping(for: self))
+			?? dose.unit.localizedCompactAmount(for: dose.amount)
+	}
+
     // Centralized access to the shared events store.
     @MainActor
     static var store: Store<ANEventConcept> { DataStore.shared.eventsStore }
