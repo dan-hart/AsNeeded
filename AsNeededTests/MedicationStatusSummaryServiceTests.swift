@@ -22,6 +22,46 @@ struct MedicationStatusSummaryServiceTests {
 		#expect(result.lastDose?.date == recent.date)
 	}
 
+	@Test("Card keeps the effective last entry and current warnings as dose limits expire")
+	func cardGuidance() {
+		let med = medication(quantity: 1)
+		let service = MedicationStatusSummaryService()
+		let profile = MedicationSafetyProfile(minimumHoursBetweenDoses: 4, maxDailyAmount: 5)
+		let latest = event(medication: med, hoursAgo: 2)
+		let events = [
+			event(medication: medication(), hoursAgo: 1),
+			event(medication: med, hoursAgo: -30),
+			latest,
+			event(medication: med, hoursAgo: 3),
+			ANEventConcept(eventType: .reconcile, medication: med, dose: nil, date: referenceDate),
+		]
+		for (hours, warningCount) in [(0, 2), (2, 1), (24, 0)] {
+			let date = referenceDate.addingTimeInterval(Double(hours) * 3600)
+			let card = service.cardSummary(for: med, at: date, events: events, profile: profile)
+			let detail = service.summary(for: med, at: date, events: events, profile: profile)
+			#expect(card.lastDose?.id == latest.id)
+			#expect(card.reviewReasons == detail.reviewReasons)
+			#expect(card.reviewReasons.count == warningCount)
+			#expect(card.nextWindowText == detail.nextWindowText)
+			#expect((card.nextWindowText == nil) == (hours == 24))
+			#expect(detail.refillText.contains("Low stock"))
+		}
+	}
+
+	@Test("Card shows duplicate guidance and does not invent a dose when history is empty")
+	func cardDuplicateAndEmpty() {
+		let med = medication()
+		let service = MedicationStatusSummaryService()
+		let empty = service.cardSummary(for: med, at: referenceDate, events: [], profile: .empty)
+		#expect(empty.lastDose == nil)
+		#expect(empty.reviewReasons.isEmpty)
+		#expect(empty.nextWindowText == nil)
+		let recent = event(medication: med, hoursAgo: 0)
+		let card = service.cardSummary(for: med, at: referenceDate, events: [recent], profile: .empty)
+		#expect(card.lastDose?.id == recent.id)
+		#expect(card.reviewReasons == ["This looks close to a recent duplicate log."])
+	}
+
 	private let calendar = Calendar(identifier: .gregorian)
 
 	private var referenceDate: Date {

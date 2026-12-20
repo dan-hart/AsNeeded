@@ -393,6 +393,73 @@ struct AtomicPersistenceTests {
 		}
 	}
 
+	@Test("Fresh reads reject an undecodable event without replacing cached or persisted records")
+	func malformedEventAbortsTheEntireRead() async throws {
+		let fixture = try AtomicFixture()
+		defer { fixture.cleanup() }
+		let medication = ANMedicationConcept(clinicalName: "Synthetic decode", quantity: 4, prescribedUnit: .tablet)
+		try await fixture.store.addMedication(medication)
+		let event = ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 1, unit: .tablet), date: .now)
+		try await fixture.store.recordDose(event)
+		let engine = try #require(SQLiteStorageEngine(directory: FileManager.Directory(url: fixture.directory),
+			databaseFilename: SharedPlatformContracts.Storage.eventsDBName))
+		let key = CacheKey(UUID().uuidString)
+		try await engine.write(Data("invalid".utf8), key: key)
+		await #expect(throws: DecodingError.self) { try await fixture.store.prepareForAccess() }
+		await #expect(throws: DecodingError.self) { try await fixture.store.deleteEvents(ids: [event.id]) }
+		#expect(fixture.store.events.map(\.id) == [event.id])
+		#expect(await engine.read(key: key) == Data("invalid".utf8))
+		try await engine.remove(key: key)
+		let snapshot = try await fixture.store.prepareForAccess()
+		#expect(snapshot.events.map(\.id) == [event.id])
+		#expect(snapshot.medications.first?.quantity == 3)
+	}
+
+	@Test("A recovered read refreshes stale cached edits and removals from a second store")
+	func recoveredReadRefreshesCachedRecords() async throws {
+		let fixture = try AtomicFixture()
+		defer { fixture.cleanup() }
+		let medication = ANMedicationConcept(clinicalName: "Synthetic read", quantity: 10, prescribedUnit: .tablet)
+		try await fixture.store.addMedication(medication)
+		var event = ANEventConcept(eventType: .doseTaken, medication: medication, dose: ANDoseConcept(amount: 1, unit: .tablet), date: Date())
+		try await fixture.store.recordDose(event)
+		let second = DataStore(storageDirectory: fixture.directory, defaults: fixture.defaults, defaultsDomainName: fixture.suite)
+		try await second.prepareForAccess()
+		event.note = "Updated by second store"
+		try await second.updateEvent(event)
+		let edited = try await fixture.store.prepareForAccess()
+		#expect(edited.events.first?.note == event.note)
+		#expect(fixture.store.eventsStore.items.first?.note == event.note)
+		try await second.deleteEvents(ids: [event.id])
+		let restored = try await fixture.store.prepareForAccess()
+		#expect(restored.events.isEmpty)
+		#expect(fixture.store.eventsStore.items.isEmpty)
+		#expect(fixture.store.medicationsStore.items.first?.quantity == 10)
+	}
+
+	@Test("A write reconciles another store's edits and Undo removes only the new dose")
+	func writeAfterExternalChanges() async throws {
+		let fixture = try AtomicFixture()
+		defer { fixture.cleanup() }
+		let medication = ANMedicationConcept(clinicalName: "Synthetic transaction", quantity: 10, prescribedUnit: .tablet)
+		try await fixture.store.addMedication(medication)
+		var original = ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 1, unit: .tablet), date: .now)
+		try await fixture.store.recordDose(original)
+		let second = DataStore(storageDirectory: fixture.directory, defaults: fixture.defaults, defaultsDomainName: fixture.suite)
+		try await second.prepareForAccess()
+		original.note = "External edit"
+		try await second.updateEvent(original)
+		let newDose = ANEventConcept(eventType: .doseTaken, medication: medication, dose: .init(amount: 2, unit: .tablet), date: .now)
+		try await fixture.store.recordDose(newDose)
+		#expect(fixture.store.events.first { $0.id == original.id }?.note == original.note)
+		#expect(fixture.store.medications.first?.quantity == 7)
+		try await fixture.store.deleteEvents(ids: [newDose.id])
+		let result = try await second.prepareForAccess()
+		#expect(result.events.map(\.id) == [original.id])
+		#expect(result.events.first?.note == original.note)
+		#expect(result.medications.first?.quantity == 9)
+	}
+
 	@Test("Concurrent saves calculate stock from committed data", arguments: [false, true])
 	func concurrentSavesDoNotLoseStockUpdates(independentInstances: Bool) async throws {
 		let fixture = try AtomicFixture()

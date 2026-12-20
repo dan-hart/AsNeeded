@@ -212,6 +212,7 @@ final class MedicationHistoryViewModel: ObservableObject {
 	private let defaults: UserDefaults
 	private var storedSelection: String?
 	private var storeObservationTasks: [Task<Void, Never>] = []
+	private var isTabActive = true
 	private let notificationCenter: NotificationCenter
 	private var cachedGroupedHistory: [Day]?
 	private var medicationsByID: [UUID: ANMedicationConcept] = [:]
@@ -287,8 +288,21 @@ final class MedicationHistoryViewModel: ObservableObject {
 		]
 	}
 
+	/// Keep the list and scroll position mounted while another tab is visible.
+	/// On return, consume the latest stable state synchronously, even when its
+	/// stream notification has not yet been delivered.
+	func setTabActive(_ active: Bool) {
+		guard isTabActive != active else { return }
+		isTabActive = active
+		if active {
+			applyCommittedState()
+			refreshForClockChange()
+		}
+	}
+
 	/// Refreshes date-relative presentation even when no medication data changes.
 	func refreshForClockChange() {
+		guard isTabActive else { return }
 		// The grouping cache checks its calendar and date bounds on the next read.
 		objectWillChange.send()
 	}
@@ -305,6 +319,7 @@ final class MedicationHistoryViewModel: ObservableObject {
 	}
 
 	private func applyCommittedState() {
+		guard isTabActive else { return }
 		// Imports can replace the preference and records in one commit.
 		let restored = defaults.string(forKey: UserDefaultsKeys.historySelectedMedicationID)
 		if storedSelection != restored {

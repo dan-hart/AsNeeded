@@ -762,7 +762,7 @@ struct LogDoseView: View {
 				if !demoMode.isEnabled, presentedDisplayMode == nil {
 					// Unit Selector
 					ScrollView(.horizontal, showsIndicators: false) {
-						HStack(spacing: unitScrollSpacing) {
+						LazyHStack(spacing: unitScrollSpacing) {
 							ForEach(ANUnitConcept.allCases, id: \.self) { unit in
 								Button(action: {
 									withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {

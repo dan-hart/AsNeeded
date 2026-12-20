@@ -101,6 +101,24 @@ struct LastLoggedMedicationTests {
 		#expect(LastLoggedMedicationResolver.resolve(medications: [current], events: [valid, orphan], lastLoggedEventIDs: [UUID()])?.id == current.id)
 	}
 
+	@Test("A stale first pointer respects remaining recording order before the date and ID fallback")
+	func stalePointerAndDateTies() {
+		let first = ANMedicationConcept(clinicalName: "First")
+		let second = ANMedicationConcept(clinicalName: "Second")
+		let medications = [first, second]
+		let time = Date(timeIntervalSince1970: 200)
+		let earlier = ANEventConcept(eventType: .doseTaken, medication: second, date: time.addingTimeInterval(-60))
+		let a = ANEventConcept(id: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)), eventType: .doseTaken, medication: first, date: time)
+		let b = ANEventConcept(id: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2)), eventType: .doseTaken, medication: second, date: time)
+		let adjustment = ANEventConcept(eventType: .reconcile, medication: second, date: time.addingTimeInterval(60))
+		for events in [[b, adjustment, earlier, a], [a, earlier, adjustment, b]] {
+			let stale = [UUID(), adjustment.id]
+			#expect(LastLoggedMedicationResolver.resolve(medications: medications, events: events, lastLoggedEventIDs: stale + [earlier.id, a.id])?.id == second.id)
+			#expect(LastLoggedMedicationResolver.resolve(medications: medications, events: events, lastLoggedEventIDs: stale)?.id == first.id)
+			#expect(LastLoggedMedicationResolver.resolve(medications: medications, events: events, lastLoggedEventIDs: [])?.id == first.id)
+		}
+	}
+
 	@Test("Recency is removed on reset and never transferred as app settings")
 	func localPreferencePolicy() {
 		let key = UserDefaultsKeys.lastLoggedDoseEventIDs

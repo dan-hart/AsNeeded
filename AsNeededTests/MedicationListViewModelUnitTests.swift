@@ -24,6 +24,21 @@ struct MedicationListViewModelUnitTests {
         defaults.set(false, forKey: UserDefaultsKeys.hideSupportBanners)
     }
 
+	@Test("A sheet coordinator can save and undo without bootstrapping another medication list")
+	func doseCoordinatorDoesNotNeedListObservation() async throws {
+		let med = createTestMedication(name: "Synthetic", quantity: 10)
+		try await dataStore.addMedication(med)
+		let coordinator = MedicationListViewModel(dataStore: dataStore, defaults: defaults, observesMedicationList: false)
+		let dose = ANDoseConcept(amount: 1, unit: .milligram)
+		let event = ANEventConcept(eventType: .doseTaken, medication: med, dose: dose, date: .now)
+		#expect(await coordinator.logDose(med: med, dose: dose, event: event))
+		#expect(coordinator.quickLogFeedback?.undoEventID == event.id)
+		#expect(dataStore.events.map(\.id) == [event.id])
+		#expect(await coordinator.undoLastQuickLog(eventID: event.id))
+		#expect(dataStore.events.isEmpty)
+		#expect(dataStore.medications.first?.quantity == 10)
+	}
+
     @Test("ViewModel initializes with correct data from DataStore")
     func viewModelInitializesWithData() async throws {
         // Given

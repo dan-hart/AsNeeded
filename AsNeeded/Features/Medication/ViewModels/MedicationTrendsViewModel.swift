@@ -14,6 +14,18 @@ final class MedicationTrendsViewModel: ObservableObject {
 		let totals: [(day: Date, total: Double)]
 		let entryCount: Int
 
+		func chartBars(format: (Double) -> String) -> [(day: Date, total: Double, amount: String)] {
+			// Scope reuse to this render so the unit, locale and demo settings stay current.
+			var labels: [UInt64: String] = [:]
+			return totals.map { day, total in
+				let key = total.bitPattern
+				if let label = labels[key] { return (day, total, label) }
+				let label = format(total)
+				labels[key] = label
+				return (day, total, label)
+			}
+		}
+
 		var average: Double {
 			guard !totals.isEmpty else { return 0 }
 			return totals.reduce(0) { $0 + $1.total } / Double(totals.count)
@@ -74,21 +86,31 @@ final class MedicationTrendsViewModel: ObservableObject {
 	}
 
 	@Published var medications: [ANMedicationConcept] = [] {
-		didSet { cachedDailyTotals = nil }
+		didSet {
+			cachedDailyTotals = nil
+			cachedAverageDailyUsage = nil
+		}
 	}
 
 	private let dataStore: DataStore
 	private let safetyProfileStore: MedicationSafetyProfileStore
-	private let doseGuidanceService: MedicationDoseGuidanceService
+	private let injectedGuidanceService: MedicationDoseGuidanceService?
+	private var doseGuidanceService: MedicationDoseGuidanceService {
+		injectedGuidanceService ?? MedicationDoseGuidanceService(calendar: calendar)
+	}
 	private var calendar: Calendar { calendarProvider() }
 	private let calendarProvider: () -> Calendar
 	private let now: () -> Date
 	private var storeObservationTasks: [Task<Void, Never>] = []
 	private let notificationCenter: NotificationCenter
+	private var isTabActive = true
 	private var allEvents: [ANEventConcept] = []
 	private var cachedSelection: UUID?
 	private var cachedCalendar = Calendar.current
-	private var cachedEvents: [ANEventConcept]?
+	private var cachedEvents: [ANEventConcept]? {
+		didSet { cachedAverageDailyUsage = nil }
+	}
+	private var cachedAverageDailyUsage: Double?
 	private var cachedDailyTotals: [Date: Double]?
 	private var cachedSeries: SeriesCache?
 
@@ -98,7 +120,7 @@ final class MedicationTrendsViewModel: ObservableObject {
 		selectedMedicationID: UUID? = nil,
 		transientSelection: Bool = false,
 		safetyProfileStore: MedicationSafetyProfileStore = .shared,
-		doseGuidanceService: MedicationDoseGuidanceService = MedicationDoseGuidanceService(),
+		doseGuidanceService: MedicationDoseGuidanceService? = nil,
 		notificationCenter: NotificationCenter = .default,
 		calendar: @escaping () -> Calendar = { .current },
 		now: @escaping () -> Date = Date.init
@@ -108,7 +130,7 @@ final class MedicationTrendsViewModel: ObservableObject {
 		self.dataStore = dataStore
 		self.notificationCenter = notificationCenter
 		self.safetyProfileStore = safetyProfileStore
-		self.doseGuidanceService = doseGuidanceService
+		self.injectedGuidanceService = doseGuidanceService
 		self.now = now
 		self.calendarProvider = calendar
 		if let initialID = selectedMedicationID {
@@ -150,10 +172,9 @@ final class MedicationTrendsViewModel: ObservableObject {
 		let snapshots = dataStore.committedSnapshots()
 		storeObservationTasks = [
 			Task { [weak self] in
-				for await snapshot in snapshots {
+				for await _ in snapshots {
 					guard !Task.isCancelled else { return }
-					self?.loadData(snapshot: snapshot)
-					self?.ensureValidSelection()
+					self?.applyCommittedState()
 				}
 			},
 			Task { [dataStore] in
@@ -164,6 +185,21 @@ final class MedicationTrendsViewModel: ObservableObject {
 				}
 			}
 		]
+	}
+
+	/// Coalesce changes while the chart is hidden. A save followed by Undo can
+	/// leave the original series valid without ever rebuilding it.
+	func setTabActive(_ active: Bool) {
+		guard isTabActive != active else { return }
+		isTabActive = active
+		if active { applyCommittedState() }
+	}
+
+	private func applyCommittedState() {
+		// A buffered stream notification must not restore an older chart on return.
+		guard isTabActive, let state = dataStore.latestCommittedState else { return }
+		loadData(snapshot: state.snapshot)
+		ensureValidSelection()
 	}
 
 	/// Refreshes date-relative presentation even when no medication data changes.
@@ -178,9 +214,8 @@ final class MedicationTrendsViewModel: ObservableObject {
 	func refreshAfterForeground() async {
 		refreshForClockChange()
 		do {
-			let snapshot = try await dataStore.prepareForAccess()
-			loadData(snapshot: snapshot)
-			ensureValidSelection()
+			try await dataStore.prepareForAccess()
+			applyCommittedState()
 		} catch {
 			DHLogger.data.logPrivacySafeError("Unable to refresh medication data", error: error)
 		}
@@ -286,11 +321,19 @@ final class MedicationTrendsViewModel: ObservableObject {
 			return nil
 		}
 
-		return doseGuidanceService.refillProjection(
-			for: medication,
-			events: events,
-			profile: safetyProfile
-		)
+		let doses = events
+		let date = now()
+		// The sorted selection is independent of the chart period. If the clock
+		// precedes any entry, let guidance filter the history at this instant.
+		let allEffective = doses.last.map { $0.date <= date } ?? true
+		if allEffective, let cachedAverageDailyUsage {
+			return doseGuidanceService.refillProjection(for: medication, at: date,
+				averageDailyUsage: cachedAverageDailyUsage, profile: safetyProfile)
+		}
+		let projection = doseGuidanceService.refillProjection(for: medication, at: date,
+			events: doses, profile: safetyProfile)
+		if allEffective { cachedAverageDailyUsage = projection.averageDailyUsage }
+		return projection
 	}
 
 	/// Only show actionable stock information. The general projection can contain a setup prompt.

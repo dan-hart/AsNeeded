@@ -22,6 +22,15 @@ struct SupportPromptPolicyTests {
 		#expect(SupportPromptPolicy.shouldShow(launchCount: 3, doseDates: [previousDay, now, now], at: now))
 	}
 
+	@Test("The third dose and the second active day can arrive in either order")
+	func unorderedThresholds() {
+		let future = now.addingTimeInterval(86_400)
+		for dates in [[now, previousDay, future, now], [now, now, now, future, previousDay]] {
+			#expect(!SupportPromptPolicy.shouldShow(launchCount: 3, doseDates: Array(dates.dropLast()), at: now))
+			#expect(SupportPromptPolicy.shouldShow(launchCount: 3, doseDates: dates, at: now))
+		}
+	}
+
 	@Test("Future-dated records cannot establish use")
 	func futureDates() {
 		#expect(!SupportPromptPolicy.shouldShow(launchCount: 3, doseDates: [now, now, now.addingTimeInterval(86_400)], at: now))

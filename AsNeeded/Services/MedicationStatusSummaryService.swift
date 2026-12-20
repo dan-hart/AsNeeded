@@ -29,13 +29,23 @@ struct MedicationStatusSummaryService {
 		self.guidanceService = guidanceService
 	}
 
-	func summary(
+	/// Cards show the last dose, the next window and review reasons. Only the
+	/// detail screen needs the full refill projection and its formatted labels.
+	struct CardSummary: Equatable {
+		let lastDose: ANEventConcept?
+		let nextWindowText: String?
+		fileprivate let assessment: MedicationDoseGuidanceService.Assessment
+		fileprivate let availability: MedicationDoseGuidanceService.Availability
+
+		var reviewReasons: [String] { assessment.reasons }
+	}
+
+	func cardSummary(
 		for medication: ANMedicationConcept,
 		at date: Date = .now,
 		events: [ANEventConcept],
-		profile: MedicationSafetyProfile,
-		displayUnit: ANUnitConcept? = nil
-	) -> Summary {
+		profile: MedicationSafetyProfile
+	) -> CardSummary {
 		let proposedDose = ANDoseConcept(
 			amount: medication.prescribedDoseAmount ?? 1,
 			unit: medication.prescribedUnit ?? .unit
@@ -47,16 +57,9 @@ struct MedicationStatusSummaryService {
 			events: events,
 			profile: profile
 		)
-		let projection = guidanceService.refillProjection(
-			for: medication,
-			at: date,
-			events: events,
-			profile: profile
-		)
 		let lastDose = events.lazy.filter {
 			$0.eventType == .doseTaken && $0.medication?.id == medication.id && $0.date <= date
 		}.max { $0.date < $1.date }
-		let timingText = lastDoseText(lastDose, at: date)
 		let availability = guidanceService.availability(for: medication, at: date, events: events, profile: profile)
 		let nextWindowText = availability.eligibleDate.flatMap { nextDate in
 			guard nextDate > date else { return nil as String? }
@@ -65,9 +68,31 @@ struct MedicationStatusSummaryService {
 				? time : String(localized: "\(dateFormatter.string(from: nextDate)) at \(time)")
 			return String(localized: "Next dose window: \(window)")
 		}
+		return CardSummary(lastDose: lastDose, nextWindowText: nextWindowText,
+			assessment: assessment, availability: availability)
+	}
+
+	func summary(
+		for medication: ANMedicationConcept,
+		at date: Date = .now,
+		events: [ANEventConcept],
+		profile: MedicationSafetyProfile,
+		displayUnit: ANUnitConcept? = nil
+	) -> Summary {
+		let card = cardSummary(for: medication, at: date, events: events, profile: profile)
+		let assessment = card.assessment
+		let availability = card.availability
+		let nextWindowText = card.nextWindowText
+		let timingText = lastDoseText(card.lastDose, at: date)
+		let projection = guidanceService.refillProjection(
+			for: medication,
+			at: date,
+			events: events,
+			profile: profile
+		)
 		let dailyText: String?
 		if availability.eligibleDate != nil {
-			dailyText = self.dailyText(from: assessment, unit: displayUnit ?? proposedDose.unit)
+			dailyText = self.dailyText(from: assessment, unit: displayUnit ?? medication.prescribedUnit ?? .unit)
 		} else {
 			dailyText = (medication.maximumDailyDoseAmount ?? profile.maxDailyAmount).map { maximum in
 				let quantity = medication.prescribedUnit.map { unit in
@@ -106,7 +131,7 @@ struct MedicationStatusSummaryService {
 			badgeText: badgeText,
 			headline: headline,
 			timingText: timingText,
-			lastDose: lastDose,
+			lastDose: card.lastDose,
 			nextWindowText: nextWindowText,
 			reviewReasons: assessment.reasons,
 			dailyText: dailyText,

@@ -121,6 +121,17 @@ struct MedicationDoseGuidanceService {
 		events: [ANEventConcept],
 		profile: MedicationSafetyProfile = .empty
 	) -> Availability {
+		availability(for: medication, at: date, profile: profile) {
+			filteredDoseEvents(for: medication, events: events, through: date)
+		}
+	}
+
+	private func availability(
+		for medication: ANMedicationConcept,
+		at date: Date,
+		profile: MedicationSafetyProfile,
+		loadDoses: () -> [DoseEntry]
+	) -> Availability {
 		let limits = SavedDoseLimits(medication: medication, profile: profile)
 		let interval = limits.minimumHours
 		let maximum = limits.maximumIn24Hours
@@ -128,7 +139,7 @@ struct MedicationDoseGuidanceService {
 		guard [interval, maximum].compactMap({ $0 }).allSatisfy({ $0.isFinite && $0 > 0 }) else {
 			return .unavailable("Enter positive, finite dose limits in medication settings.")
 		}
-		let doses = filteredDoseEvents(for: medication, events: events, through: date)
+		let doses = loadDoses()
 		guard let lastDose = doses.last else { return .noDoseHistory }
 		var candidate = date
 		if let interval {
@@ -185,7 +196,7 @@ struct MedicationDoseGuidanceService {
 		}
 		let availability: Availability = incompatibleProposedUnit
 			? .unavailable("The dose unit does not match the saved 24-hour quantity limit. No conversion is assumed.")
-			: availability(for: proposedMedication, at: date, events: filteredEvents, profile: profile)
+			: availability(for: proposedMedication, at: date, profile: profile) { filteredEvents }
 		let nextEligibleDate = availability.eligibleDate
 
 		var reasons: [String] = []
@@ -280,6 +291,16 @@ struct MedicationDoseGuidanceService {
 	) -> RefillProjection {
 		let filteredEvents = filteredDoseEvents(for: medication, events: events, through: date)
 		let averageDailyUsage = averageDailyUsage(for: filteredEvents, preferredUnit: medication.prescribedUnit)
+		return refillProjection(for: medication, at: date, averageDailyUsage: averageDailyUsage, profile: profile)
+	}
+
+	/// Reevaluate stock, dates and thresholds even when the underlying usage hasn't changed.
+	func refillProjection(
+		for medication: ANMedicationConcept,
+		at date: Date,
+		averageDailyUsage: Double,
+		profile: MedicationSafetyProfile
+	) -> RefillProjection {
 		let estimatedDaysRemaining: Int?
 		let projectedRunOutDate: Date?
 
@@ -340,22 +361,27 @@ struct MedicationDoseGuidanceService {
 		)
 	}
 
+	// Guidance only needs the time and dose. Avoid copying and sorting medication
+	// snapshots, notes and reflection data for every row.
+	private struct DoseEntry {
+		let date: Date
+		let dose: ANDoseConcept?
+	}
+
 	private func filteredDoseEvents(
 		for medication: ANMedicationConcept,
 		events: [ANEventConcept],
 		through date: Date
-	) -> [ANEventConcept] {
-		events
-			.filter { event in
-				event.eventType == .doseTaken &&
-					event.medication?.id == medication.id &&
-					event.date <= date
-			}
-			.sorted { $0.date < $1.date }
+	) -> [DoseEntry] {
+		events.compactMap { event -> DoseEntry? in
+			guard event.eventType == .doseTaken, event.medication?.id == medication.id,
+				event.date <= date else { return nil }
+			return DoseEntry(date: event.date, dose: event.dose)
+		}.sorted { $0.date < $1.date }
 	}
 
 	private func dailyAmount(
-		for events: [ANEventConcept],
+		for events: [DoseEntry],
 		endingAt date: Date,
 		unit: ANUnitConcept?
 	) -> Double {
@@ -378,37 +404,23 @@ struct MedicationDoseGuidanceService {
 	}
 
 	private func averageDailyUsage(
-		for events: [ANEventConcept],
+		for events: [DoseEntry],
 		preferredUnit: ANUnitConcept?
 	) -> Double {
-		let relevantEvents = events.filter { event in
-			guard let dose = event.dose else {
-				return false
-			}
-
-			if let preferredUnit {
-				return dose.unit == preferredUnit
-			}
-
-			return true
+		var days = Set<Date>()
+		var total = 0.0
+		for event in events {
+			guard let dose = event.dose, preferredUnit == nil || dose.unit == preferredUnit else { continue }
+			days.insert(calendar.startOfDay(for: event.date))
+			total += dose.amount
 		}
-
-		guard !relevantEvents.isEmpty else {
-			return 0
-		}
-
-		let grouped = Dictionary(grouping: relevantEvents) { event in
-			calendar.startOfDay(for: event.date)
-		}
-		let activeDays = max(1, grouped.count)
-		let total = relevantEvents.compactMap { $0.dose?.amount }.reduce(0, +)
-		return total / Double(activeDays)
+		return total / Double(max(1, days.count))
 	}
 
 	private func isDuplicateCandidate(
 		for proposedDose: ANDoseConcept?,
 		at date: Date,
-		events: [ANEventConcept],
+		events: [DoseEntry],
 		profile: MedicationSafetyProfile
 	) -> Bool {
 		guard let lastEvent = events.last else {

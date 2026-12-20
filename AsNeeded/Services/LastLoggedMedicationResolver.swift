@@ -13,17 +13,34 @@ enum LastLoggedMedicationResolver {
 			guard event.eventType == .doseTaken, let medicationID = event.medication?.id else { return nil }
 			return medications.first { $0.id == medicationID && !$0.isArchived }
 		}
-		let eventsByID = Dictionary(events.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-		for id in lastLoggedEventIDs {
-			if let event = eventsByID[id], let medication = currentMedication(for: event) {
-				return medication
+		// The usual case needs only the first saved ID. If it is stale, index
+		// positions once so a long list of stale IDs never causes repeated scans.
+		if let firstID = lastLoggedEventIDs.first,
+			let event = events.first(where: { $0.id == firstID }),
+			let medication = currentMedication(for: event) {
+			return medication
+		}
+		if lastLoggedEventIDs.count > 1 {
+			let positions = Dictionary(events.indices.lazy.map { (events[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
+			for id in lastLoggedEventIDs.dropFirst() {
+				if let index = positions[id], let medication = currentMedication(for: events[index]) {
+					return medication
+				}
 			}
 		}
-		// Undo, deletion and archiving can invalidate the saved pointer. Preserve
-		// an available historical target, or let the caller open the selector.
-		return events.sorted {
-			if $0.date != $1.date { return $0.date > $1.date }
-			return $0.id.uuidString < $1.id.uuidString
-		}.lazy.compactMap { currentMedication(for: $0) }.first
+
+		// Undo, deletion and archiving can invalidate the saved pointer. Find
+		// the latest available dose without sorting or copying the full history.
+		var latest: (date: Date, id: UUID, medication: ANMedicationConcept)?
+		for event in events {
+			if let latest {
+				if event.date < latest.date { continue }
+				if event.date == latest.date, event.id.uuidString >= latest.id.uuidString { continue }
+			}
+			if let medication = currentMedication(for: event) {
+				latest = (event.date, event.id, medication)
+			}
+		}
+		return latest?.medication
 	}
 }

@@ -6,6 +6,23 @@ import Testing
 @MainActor
 @Suite("Dose limit migration", .tags(.unit))
 struct MedicationDoseLimitMigrationTests {
+	@Test("Only legacy dose limits require refreshing a recovered notification snapshot")
+	func needsMigrationForNotifications() throws {
+		let suite = "DoseLimitMigration.Notification.\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let profiles = MedicationSafetyProfileStore(defaults: defaults, mirrorToSharedDefaults: false)
+		let id = UUID()
+		let migration = MedicationDoseLimitMigration()
+		#expect(!migration.needsMigration(profileStore: profiles))
+		profiles.save(.init(cautionHoursBetweenDoses: 6, lowStockThreshold: 10), for: id)
+		#expect(!migration.needsMigration(profileStore: profiles))
+		profiles.save(.init(minimumHoursBetweenDoses: 4), for: id)
+		#expect(migration.needsMigration(profileStore: profiles))
+		profiles.save(.init(maxDailyAmount: 5), for: id)
+		#expect(migration.needsMigration(profileStore: profiles))
+	}
+
 	@Test("Legacy limits migrate once, preserving model values and other guardrails")
 	func migrationAndRestart() async throws {
 		let suite = "DoseLimitMigration.\(UUID().uuidString)"

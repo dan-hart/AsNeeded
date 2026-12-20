@@ -4,6 +4,8 @@ Baseline: the `1.3.0` release tag. Add or update a bullet in the same change as 
 
 ## Tester checks
 
+- Try saving and undoing a sample dose. In simulator tests with 5,844 sample doses, the wait to see Undo dropped by 59% and Undo itself took 73% less time. Check that the last dose and stock update together and return to their exact previous values after Undo, even after reopening the app.
+- Scroll through Medication and History, switch between 30 Days and All Time, then try 14 Days and 2 Years in Trends. With a long sample history, opening History took 71% less time in the simulator. Let me know where you still notice a pause.
 - Add a few sample medications. Look under Personalize Appearance for a suggested color and symbol. Check that the colors stand apart and the ten suggested symbols don’t repeat until they’re all in use.
 - Pick a different color and symbol for one sample, then save and reopen the app. Check that your choices stick and your existing medications look the same in light and dark mode.
 - With sample data, add a medication using just a name. Tap Log Dose on its card. Check that you need to enter an amount before saving. Cancel and confirm nothing was logged.

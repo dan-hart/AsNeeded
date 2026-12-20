@@ -5,7 +5,7 @@ import SwiftUI
 struct MedicationRowComponent: View {
 	@ObservedObject private var demoMode = DemoModeState.shared
     let medication: ANMedicationConcept
-    var statusSummary: MedicationStatusSummaryService.Summary?
+	var statusSummary: MedicationStatusSummaryService.CardSummary?
     var onLogTapped: () -> Void = {}
 	var onOpen: (() -> Void)?
     var onAppearanceChanged: ((String?, String?) -> Void)? = nil

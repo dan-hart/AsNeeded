@@ -163,9 +163,20 @@ struct SupportBannerLabel: View {
 /// Optional support prompts follow established use, independently of review requests.
 enum SupportPromptPolicy {
 	static func shouldShow(launchCount: Int, doseDates: [Date], at date: Date = .now, calendar: Calendar = .current) -> Bool {
-		let recordedDates = doseDates.filter { $0 <= date }
-		return launchCount >= 3 && recordedDates.count >= 3 &&
-			Set(recordedDates.map { calendar.startOfDay(for: $0) }).count >= 2
+		guard launchCount >= 3 else { return false }
+		var count = 0
+		var firstDay: Date?
+		var hasSecondDay = false
+		for doseDate in doseDates where doseDate <= date {
+			count += 1
+			if !hasSecondDay {
+				let day = calendar.startOfDay(for: doseDate)
+				if let firstDay { hasSecondDay = day != firstDay }
+				else { firstDay = day }
+			}
+			if count >= 3, hasSecondDay { return true }
+		}
+		return false
 	}
 }
 
@@ -183,15 +194,25 @@ struct EstablishedUseSupportModifier: ViewModifier {
 			let store = DataStore.shared
 			let snapshots = store.committedSnapshots()
 			do {
-				let snapshot = try await store.prepareForAccess()
-				doseDates = snapshot.events.filter { $0.eventType == .doseTaken }.map(\.date)
+				// Subscribe first, then reuse the recovered state when a parent screen
+				// has already loaded it. The banner never needs intermediate writes.
+				if let committed = store.latestCommittedState {
+					updateDates(from: committed.snapshot)
+				} else {
+					updateDates(from: try await store.prepareForAccess())
+				}
 				for await snapshot in snapshots {
 					guard !Task.isCancelled else { return }
-					doseDates = snapshot.events.filter { $0.eventType == .doseTaken }.map(\.date)
+					updateDates(from: snapshot)
 				}
 			} catch {
 				doseDates = []
 			}
 		}
+	}
+
+	private func updateDates(from snapshot: MedicationPersistenceSnapshot) {
+		let dates = snapshot.events.compactMap { $0.eventType == .doseTaken ? $0.date : nil }
+		if dates != doseDates { doseDates = dates }
 	}
 }

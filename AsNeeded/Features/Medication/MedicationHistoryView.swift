@@ -23,6 +23,14 @@ private struct HistoryEditorPresentation: Identifiable {
 	var id: UUID { event.id }
 }
 
+// List can evaluate offscreen sections while collecting row identities.
+// Defer formatting and accessibility labels until the content is requested.
+private struct HistoryContent<Content: View>: View {
+	@ViewBuilder let content: () -> Content
+
+	var body: some View { content() }
+}
+
 struct MedicationHistoryView: View {
 	private enum Anchor: Hashable {
 		case day(Date)
@@ -49,7 +57,7 @@ struct MedicationHistoryView: View {
 	@StateObject private var doseLogSession = LogDoseView.Session()
 	@StateObject private var viewModel = MedicationHistoryViewModel()
 	// Reuse the existing atomic dose/Undo coordinator on both tabs.
-	@StateObject private var quickLogCoordinator = MedicationListViewModel()
+	@StateObject private var quickLogCoordinator = MedicationListViewModel(observesMedicationList: false)
 	@State private var quickLogError = false
 	@State private var floatingLogDoseScroll = FloatingLogDoseScrollState()
 	@State private var showLogDosePicker = false
@@ -154,13 +162,20 @@ struct MedicationHistoryView: View {
 		ScrollViewReader { proxy in
 			List {
 				ForEach(groups, id: \.day) { group in
-					Section(header: sectionHeader(for: group, offersDailyTotals: group.day == showButtonDay)) {
+					Section(header: HistoryContent {
+						sectionHeader(for: group, offersDailyTotals: group.day == showButtonDay)
+					}) {
 						ForEach(group.entries, id: \.id) { event in
-							historyRow(for: event)
-								.id(Anchor.entry(event.id))
+							// Give List a single row without evaluating the first entry of
+							// every day. Row backgrounds belong on the outer container.
+							let isSavedEntry = feedback?.target == .entry(event.id)
+							VStack(alignment: .leading, spacing: 0) {
+								HistoryContent { historyRow(for: event, isSavedEntry: isSavedEntry) }
+							}
+							.listRowBackground(isSavedEntry ? Color.accent.opacity(0.12) : nil)
 						}
 						if showDailyTotals, viewModel.isShowingAllMedications, !group.medicationTotals.isEmpty {
-							dailyTotalsRow(for: group)
+							HistoryContent { dailyTotalsRow(for: group) }
 								.swipeActions(edge: .trailing, allowsFullSwipe: false) {
 									Button {
 										showDailyTotals = false
@@ -171,7 +186,6 @@ struct MedicationHistoryView: View {
 								}
 						}
 					}
-					.id(Anchor.day(group.day))
 				}
 				SupportSuggestionView(onSupportTapped: { showSupportPage = true })
 					.listRowInsets(EdgeInsets())
@@ -183,9 +197,16 @@ struct MedicationHistoryView: View {
 			.listStyle(.insetGrouped)
 			.onChange(of: scrollRequest, initial: true) { _, request in
 				guard let request else { return }
-				let anchor: UnitPoint = if case .entry = request.target { .center } else { .top }
+				// Reuse ForEach IDs. Leave the section header and jump feedback visible
+				// above the first entry, clear of the collapsed navigation bar.
 				withAnimation(reduceMotion ? nil : .default) {
-					proxy.scrollTo(request.target, anchor: anchor)
+					switch request.target {
+					case let .entry(id): proxy.scrollTo(id, anchor: .center)
+					case let .day(day):
+						if let first = groups.first(where: { $0.day == day })?.entries.first {
+							proxy.scrollTo(first.id, anchor: UnitPoint(x: 0.5, y: dynamicTypeSize.isAccessibilitySize ? 0.4 : 0.2))
+						}
+					}
 				}
 				scrollRequest = nil
 			}
@@ -205,7 +226,7 @@ struct MedicationHistoryView: View {
 		.tint(.accent)
 	}
 
-	private func historyRow(for event: ANEventConcept) -> some View {
+	private func historyRow(for event: ANEventConcept, isSavedEntry: Bool) -> some View {
 		let medication = event.medication.map { viewModel.currentMedication(for: $0) }
 		let reflection = DoseReflectionCodec.reflection(from: event.note)
 		let note = reflection?.note
@@ -215,7 +236,6 @@ struct MedicationHistoryView: View {
 		let doseText = presentedDose(for: event)
 		let highlights = reflectionHighlights(for: reflection)
 		let tint = viewModel.isShowingAllMedications ? Color.accent : (medication?.demoDisplayColor ?? .accent)
-		let isSavedEntry = feedback?.target == .entry(event.id)
 
 		return VStack(alignment: .leading, spacing: entrySpacing) {
 			HStack(alignment: .center, spacing: 8) {
@@ -346,7 +366,6 @@ struct MedicationHistoryView: View {
 				}
 			}
 		}
-		.listRowBackground(isSavedEntry ? Color.accent.opacity(0.12) : nil)
 		.contentShape(Rectangle())
 		.accessibilityElement(children: .contain)
 		.accessibilityActions {
@@ -714,6 +733,8 @@ struct MedicationHistoryView: View {
 	// MARK: - Private Methods
 
 	private func applyHistoryNavigation() {
+		guard navigationManager.selectedTab == 1 else { return }
+		viewModel.setTabActive(true)
 		guard lastHistoryRequestID != navigationManager.historyRequestID else { return }
 		lastHistoryRequestID = navigationManager.historyRequestID
 		let targetDate = navigationManager.historyTargetDate
@@ -726,13 +747,16 @@ struct MedicationHistoryView: View {
 			}
 			viewModel.selectedMedicationID = uuid.uuidString
 		} else { viewModel.ensureValidSelection() }
-		viewModel.dateFilter = targetRange.map(HistoryDateFilter.custom) ?? .allTime
+		let filter = targetRange.map(HistoryDateFilter.custom) ?? .allTime
+		if viewModel.dateFilter != filter { viewModel.dateFilter = filter }
 		feedback = nil
 		scrollRequest = nil
 		if let date = targetDate ?? targetRange?.end, let day = viewModel.jumpTarget(for: date).landedDay {
 			scrollRequest = ScrollRequest(target: .day(day))
 		}
-		navigationManager.clearHistoryNavigation()
+		if targetDate != nil || targetRange != nil || navigationManager.historyTargetMedicationID != nil {
+			navigationManager.clearHistoryNavigation()
+		}
 	}
 
 	private func feedbackLabel(_ message: String, icon: SFSymbol = .checkmarkCircle) -> some View {
@@ -1010,6 +1034,13 @@ struct MedicationHistoryView: View {
 				}
 
 				.onAppear { applyHistoryNavigation() }
+				.onDisappear {
+					if navigationManager.selectedTab != 1 { viewModel.setTabActive(false) }
+				}
+				.onChange(of: navigationManager.selectedTab) { _, tab in
+					if tab == 1 { applyHistoryNavigation() }
+					else { viewModel.setTabActive(false) }
+				}
 				.onChange(of: navigationManager.historyRequestID) { _, _ in applyHistoryNavigation() }
 				.onChange(of: viewModel.selectedMedicationID) { _, _ in feedback = nil }
 				.onReceive(timer) { _ in viewModel.refreshForClockChange() }

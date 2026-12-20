@@ -144,6 +144,28 @@ struct MedicationDoseGuidanceServiceTests {
 		])
 	}
 
+	@Test("Guidance preserves equal-time ordering and local active days across the fall clock change")
+	func localActiveDaysAndEqualTimes() throws {
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = try #require(TimeZone(identifier: "America/Chicago"))
+		let service = MedicationDoseGuidanceService(calendar: calendar)
+		let day = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 1)))
+		let medication = medication()
+		let now = day.addingTimeInterval(24.5 * 3600)
+		func entry(_ hours: Double, _ amount: Double, _ unit: ANUnitConcept = .tablet) -> ANEventConcept {
+			ANEventConcept(eventType: .doseTaken, medication: medication,
+				dose: .init(amount: amount, unit: unit), date: day.addingTimeInterval(hours * 3600))
+		}
+		let events = [entry(24.5, 1), entry(-1, 1), entry(2.5, 2), entry(1.5, 3),
+			entry(21, 20, .milliliter), entry(25, 100), entry(24.5, 2)]
+		let assessment = service.assessment(for: medication, proposedDose: .init(amount: 2, unit: .tablet),
+			at: now, events: events)
+		#expect(assessment.lastDoseDate == now)
+		#expect(assessment.isDuplicateCandidate)
+		#expect(assessment.dailyTotal == 8)
+		#expect(service.refillProjection(for: medication, at: now, events: events).averageDailyUsage == 4.5)
+	}
+
 	@Test("Assessment marks duplicate candidates within duplicate window")
 	func assessmentMarksDuplicateCandidates() {
 		let medication = medication()

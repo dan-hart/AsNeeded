@@ -576,9 +576,14 @@ final class NotificationManager: ObservableObject {
 		guard let dataStore = availabilityDataStore else { return }
 		let snapshot: MedicationPersistenceSnapshot
 		do {
-			try await dataStore.prepareForAccess()
-			try await MedicationDoseLimitMigration().migrate(dataStore: dataStore)
-			snapshot = try await dataStore.prepareForAccess()
+			let recovered = try await dataStore.prepareForAccess()
+			let migration = MedicationDoseLimitMigration()
+			if migration.needsMigration(profileStore: .shared) {
+				try await migration.migrate(dataStore: dataStore)
+				snapshot = try await dataStore.prepareForAccess()
+			} else {
+				snapshot = recovered
+			}
 		} catch {
 			logger.logPrivacySafeError("Unable to migrate restored dose limits for notifications", error: error)
 			await cancelAvailabilityNotifications()
@@ -591,11 +596,12 @@ final class NotificationManager: ObservableObject {
 		let service = MedicationDoseGuidanceService()
 		let profiles = MedicationSafetyProfileStore.shared.allProfiles()
 		let planner = MedicationAvailabilityNotificationPlanner()
-		let candidates = snapshot.medications.map { medication in
-			MedicationAvailabilityNotificationPlanner.Candidate(
+		let candidates = snapshot.medications.compactMap { medication -> MedicationAvailabilityNotificationPlanner.Candidate? in
+			guard authorized, medication.nextDoseNotificationEnabled == true, !medication.isArchived else { return nil }
+			return MedicationAvailabilityNotificationPlanner.Candidate(
 				medicationID: medication.id,
 				medicationName: medication.displayName,
-				enabled: authorized && medication.nextDoseNotificationEnabled == true,
+				enabled: true,
 				archived: medication.isArchived,
 				eligibleDate: service.availability(
 					for: medication,

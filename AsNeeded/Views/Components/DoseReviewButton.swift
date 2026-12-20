@@ -3,7 +3,7 @@ import SwiftUI
 
 struct DoseReviewButton: View {
 	let medicationName: String
-	let summary: MedicationStatusSummaryService.Summary
+	let summary: MedicationStatusSummaryService.CardSummary
 
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@Environment(\.fontFamily) private var fontFamily

@@ -129,6 +129,59 @@ struct MedicationTrendsViewModelTests {
 		#expect(model.refillNotice?.lowStock == true)
 	}
 
+	@Test("Refill estimates follow the effective dose cutoff and calendar even after a chart change")
+	func refillUsageClockAndCalendar() async throws {
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+		let midnight = try #require(calendar.date(from: DateComponents(year: 2025, month: 4, day: 3)))
+		var now = midnight
+		let store = DataStore(testIdentifier: UUID().uuidString)
+		let medication = createTestMedication()
+		try await store.addMedication(medication)
+		for (offset, amount) in [(-1800.0, 2.0), (1800.0, 4.0)] {
+			try await store.addEvent(createTestEvent(medication: medication,
+				date: midnight.addingTimeInterval(offset), amount: amount, unit: .tablet))
+		}
+		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, selectedMedicationID: medication.id,
+			calendar: { calendar }, now: { now })
+		#expect(model.refillProjection?.averageDailyUsage == 2)
+		now = midnight.addingTimeInterval(1800)
+		#expect(model.refillProjection?.averageDailyUsage == 3)
+		let range = try #require(TrendsPeriod.fourteenDays.range(calendar: calendar, now: now))
+		_ = model.activity(in: range, mode: .friendly)
+		#expect(model.refillProjection?.averageDailyUsage == 3)
+		now = midnight
+		#expect(model.refillProjection?.averageDailyUsage == 2)
+		now = midnight.addingTimeInterval(3600)
+		#expect(model.refillProjection?.averageDailyUsage == 3)
+		calendar.timeZone = try #require(TimeZone(secondsFromGMT: 7200))
+		#expect(model.refillProjection?.averageDailyUsage == 6)
+	}
+
+	@Test("Refill notices use current stock, saved thresholds and time when usage is unchanged")
+	func refillUsageRefreshesNotice() async throws {
+		let store = DataStore(testIdentifier: UUID().uuidString)
+		let safety = MedicationSafetyProfileStore(defaults: defaults, mirrorToSharedDefaults: false)
+		var medication = createTestMedication()
+		try await store.addMedication(medication)
+		var now = Date(timeIntervalSince1970: 1_737_374_400)
+		try await store.addEvent(createTestEvent(medication: medication, date: now.addingTimeInterval(-3600),
+			amount: 1, unit: .tablet))
+		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, selectedMedicationID: medication.id,
+			safetyProfileStore: safety, now: { now })
+		let first = try #require(model.refillProjection?.projectedRunOutDate)
+		#expect(model.refillNotice == nil)
+		now = now.addingTimeInterval(60)
+		#expect(model.refillProjection?.projectedRunOutDate == first.addingTimeInterval(60))
+		safety.save(.init(lowStockThreshold: 120), for: medication.id)
+		#expect(model.refillNotice?.lowStock == true)
+		safety.save(.empty, for: medication.id)
+		#expect(model.refillNotice == nil)
+		medication.quantity = 1
+		model.medications = [medication]
+		#expect(model.refillNotice?.urgent == true)
+	}
+
 	@Test("An entry with no amount remains in the timeline without a fabricated bar")
 	func missingAmount() throws {
 		let event = ANEventConcept(eventType: .doseTaken, medication: createTestMedication(), dose: nil, date: .now)
@@ -151,6 +204,55 @@ struct MedicationTrendsViewModelTests {
 	}
 
 	init() throws { preferences = try IsolatedTestPreferences() }
+
+	@Test("Trends catches up with committed doses and Undo before showing the chart again")
+	func hiddenTrendsCatchUp() async throws {
+		let store = DataStore(testIdentifier: "Hidden-Trends-\(UUID())")
+		let medication = createTestMedication()
+		try await store.addMedication(medication)
+		let today = Calendar.current.startOfDay(for: .now)
+		let yesterday = try #require(Calendar.current.date(byAdding: .day, value: -1, to: today))
+		let range = try #require(TrendsDateRange(start: yesterday, end: yesterday, calendar: .current, now: today))
+		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, selectedMedicationID: medication.id)
+		await model.refreshAfterForeground()
+		#expect(model.doseSeries(in: range, mode: .friendly, recordedOnly: true).isEmpty)
+		#expect(model.refillProjection?.averageDailyUsage == 0)
+		model.setTabActive(false)
+		let event = createTestEvent(medication: medication, date: yesterday, amount: 2, unit: .tablet)
+		try await store.addEvent(event)
+		await model.refreshAfterForeground()
+		#expect(model.events.isEmpty)
+		model.setTabActive(true)
+		#expect(model.events.map(\.id) == [event.id])
+		#expect(model.refillProjection?.averageDailyUsage == 2)
+		#expect(model.doseSeries(in: range, mode: .friendly, recordedOnly: true).first?.totals.first?.total == 2)
+		model.setTabActive(false)
+		try await store.deleteEvents(ids: [event.id])
+		model.setTabActive(true)
+		#expect(model.doseSeries(in: range, mode: .friendly, recordedOnly: true).isEmpty)
+		#expect(model.refillProjection?.averageDailyUsage == 0)
+	}
+
+	@Test("Chart bars format repeated amounts once per render without reusing labels across units")
+	func chartBarAccessibilityValues() {
+		let group = RecordedDoseGroup.original(.tablet)
+		let amounts = [0.0, 1.5, 1.5, 0.0, 1.5.nextUp, 1.0]
+		let dates = amounts.indices.map { Date(timeIntervalSinceReferenceDate: Double($0) * 86400) }
+		let series = MedicationTrendsViewModel.DoseSeries(group: group, totals: Array(zip(dates, amounts)), entryCount: 4)
+		var calls: [Double] = []
+		let bars = series.chartBars { amount in
+			calls.append(amount)
+			return group.text(for: amount)
+		}
+		#expect(calls == [0, 1.5, 1.5.nextUp, 1])
+		#expect(bars.map(\.day) == dates)
+		#expect(bars.map(\.total) == amounts)
+		#expect(bars.map(\.amount) == amounts.map { group.text(for: $0) })
+
+		let demo = RecordedDoseGroup.original(.unit)
+		let refreshed = series.chartBars { demo.text(for: $0) }
+		#expect(refreshed.map(\.amount) == amounts.map { demo.text(for: $0) })
+	}
 
 	@Test("Chart selection maps to the plotted local day across the spring clock change")
 	func chartSelectionUsesPlottedDay() throws {
@@ -616,12 +718,15 @@ struct MedicationTrendsViewModelTests {
 		try await store.addEvent(createTestEvent(medication: second, date: today, amount: 5, unit: .milliliter))
 		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, selectedMedicationID: first.id)
 		#expect(model.dailyTotals(last: 1).first?.total == 2)
+		#expect(model.refillProjection?.averageDailyUsage == 2)
 		model.selectedMedicationID = second.id
 		#expect(model.events.count == 2)
 		#expect(model.dailyTotals(last: 1).first?.total == 3)
+		#expect(model.refillProjection?.averageDailyUsage == 3)
 		second.prescribedUnit = .milliliter
 		model.medications = [first, second]
 		#expect(model.dailyTotals(last: 1).first?.total == 5)
+		#expect(model.refillProjection?.averageDailyUsage == 5)
 		#expect(model.calendarHeatmapData(last: 1).first?.total == 5)
 		#expect(model.dailyTotals(last: 0).isEmpty)
 	}
@@ -635,6 +740,7 @@ struct MedicationTrendsViewModelTests {
 		try await store.addEvent(event)
 		let model = MedicationTrendsViewModel(dataStore: store, defaults: defaults, selectedMedicationID: medication.id)
 		#expect(model.dailyTotals(last: 1).first?.total == 2)
+		#expect(model.refillProjection?.averageDailyUsage == 2)
 		let updates = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
 		let subscription = model.objectWillChange.sink { updates.continuation.yield(()) }
 		let observation = Task { @MainActor in
@@ -652,6 +758,7 @@ struct MedicationTrendsViewModelTests {
 		await observation.value
 		#expect(model.dailyTotals(last: 1).first?.total == 0)
 		#expect(model.calendarHeatmapData(last: 3).first?.total == 2)
+		#expect(model.refillProjection?.averageDailyUsage == 2)
 	}
 
 	@Test("Trends receives cold loaded events and retains the requested medication", .timeLimit(.minutes(1)))

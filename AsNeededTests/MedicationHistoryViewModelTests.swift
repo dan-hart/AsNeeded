@@ -154,6 +154,36 @@ struct MedicationHistoryViewModelTests {
 		#expect(edited.friendlyDoseConversion == old)
 	}
 
+	@Test("Returning to History applies current limits, entries and selection before navigation")
+	func historyCatchesUpOnTabReturn() async throws {
+		let store = DataStore(testIdentifier: "History-Tab-\(UUID())")
+		var medication = createTestMedication()
+		medication.maximumDailyDoseAmount = 3
+		try await store.addMedication(medication)
+		let first = createTestEvent(medication: medication, amount: 2, unit: .tablet)
+		var second = createTestEvent(medication: medication, amount: 2, unit: .tablet)
+		second.date = first.date.addingTimeInterval(60)
+		try await store.recordDose(first)
+		let model = MedicationHistoryViewModel(dataStore: store, selectedMedicationID: "all", defaults: defaults)
+		await model.refreshAfterForeground()
+		#expect(model.events.map(\.id) == [first.id])
+		model.setTabActive(false)
+		try await store.recordDose(second)
+		defaults.set(medication.id.uuidString, forKey: UserDefaultsKeys.historySelectedMedicationID)
+		await model.refreshAfterForeground()
+		#expect(model.events.map(\.id) == [first.id])
+		model.setTabActive(true)
+		#expect(model.selectedMedicationID == medication.id.uuidString)
+		#expect(model.groupedHistory.flatMap(\.entries).map(\.id) == [second.id, first.id])
+		#expect(model.doseWarnings[second.id]?.rolling == .exceeded(4))
+		model.setTabActive(false)
+		try await store.deleteEvents(ids: [second.id])
+		model.setTabActive(true)
+		#expect(model.events.map(\.id) == [first.id])
+		#expect(model.doseWarnings.isEmpty)
+		#expect(model.selectedMedication?.quantity == 8)
+	}
+
 	@Test func historyWarningsFollowCommittedEditsAndIgnoreTheDisplayFilter() async throws {
 		let store = DataStore(testIdentifier: "History-Warnings-\(UUID())")
 		var calendar = Calendar(identifier: .gregorian)

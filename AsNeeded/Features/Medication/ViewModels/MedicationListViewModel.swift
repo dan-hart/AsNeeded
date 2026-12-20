@@ -82,7 +82,7 @@ final class MedicationListViewModel: ObservableObject {
     }
 
     // MARK: - Initialization
-    init(dataStore: DataStore = .shared, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init, undoPersistence: ((UUID) async throws -> Void)? = nil, confirmationSleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    init(dataStore: DataStore = .shared, defaults: UserDefaults = .standard, observesMedicationList: Bool = true, now: @escaping () -> Date = Date.init, undoPersistence: ((UUID) async throws -> Void)? = nil, confirmationSleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.dataStore = dataStore
 		self.now = now
 		// Convert only the legacy property-list array before AppStorage reads it.
@@ -93,15 +93,30 @@ final class MedicationListViewModel: ObservableObject {
 		self.confirmationSleep = confirmationSleep
 		self.undoPersistence = undoPersistence ?? { eventID in try await dataStore.deleteEvents(ids: [eventID]) }
 
+		// History and Trends already observe the store. Their dose coordinators
+		// only present confirmation and Undo, independent of the medication list.
+		guard observesMedicationList else {
+			isLoading = false
+			return
+		}
+
         if medicationOrder.isEmpty && !items.isEmpty {
             medicationOrder = items.map { $0.id.uuidString }
         }
 
 		let snapshots = dataStore.committedSnapshots()
 		committedChangesTask = Task { [weak self] in
+			var displayed: DataStore.CommittedState?
 			for await _ in snapshots {
-				guard !Task.isCancelled else { return }
-				self?.objectWillChange.send()
+				guard !Task.isCancelled, let self else { return }
+				// Notification reconciliation publishes recovered reads too. Only redraw
+				// the list (and its dose sheet) when the displayed inputs change.
+				guard let current = self.dataStore.latestCommittedState else { continue }
+				if let displayed, displayed.legacySafetyProfileData == current.legacySafetyProfileData,
+					displayed.snapshot.medications == current.snapshot.medications,
+					displayed.snapshot.events == current.snapshot.events { continue }
+				displayed = current
+				self.objectWillChange.send()
 			}
 		}
 
@@ -396,13 +411,13 @@ final class MedicationListViewModel: ObservableObject {
 			sequence: sequence ?? allocateConfirmationSequence(), canConsiderRating: !isBackdated)
 	}
 
-    func statusSummary(for medication: ANMedicationConcept) -> MedicationStatusSummaryService.Summary {
-        statusSummaryService.summary(
-            for: medication,
-            events: dataStore.events,
-            profile: safetyProfileStore.profile(for: medication.id)
-        )
-    }
+	func statusSummary(for medication: ANMedicationConcept) -> MedicationStatusSummaryService.CardSummary {
+		statusSummaryService.cardSummary(
+			for: medication,
+			events: dataStore.events,
+			profile: safetyProfileStore.profile(for: medication.id)
+		)
+	}
 
 	private func allocateConfirmationSequence() -> Int {
 		nextConfirmationSequence += 1

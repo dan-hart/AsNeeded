@@ -7,6 +7,13 @@ import Foundation
 struct MedicationDoseLimitMigration {
 	private static var productionTask: Task<Void, Error>?
 
+	// Join any migration already writing a limit, even if its source was just cleared.
+	func needsMigration(profileStore: MedicationSafetyProfileStore) -> Bool {
+		Self.productionTask != nil || profileStore.allProfiles().values.contains {
+			$0.minimumHoursBetweenDoses != nil || $0.maxDailyAmount != nil
+		}
+	}
+
 	func migrate(dataStore: DataStore) async throws {
 		if let task = Self.productionTask {
 			try await task.value

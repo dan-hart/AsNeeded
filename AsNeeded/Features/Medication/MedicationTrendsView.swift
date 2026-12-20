@@ -161,7 +161,14 @@ struct MedicationTrendsView: View {
 				}
 			}
 			.onAppear {
+				viewModel.setTabActive(navigationManager.selectedTab == 2)
 				viewModel.ensureValidSelection()
+			}
+			.onDisappear {
+				if navigationManager.selectedTab != 2 { viewModel.setTabActive(false) }
+			}
+			.onChange(of: navigationManager.selectedTab) { _, tab in
+				viewModel.setTabActive(tab == 2)
 			}
 		}
 	}
@@ -522,6 +529,7 @@ struct MedicationTrendsView: View {
 	private func usageChart(for med: ANMedicationConcept) -> some View {
 		if let series = visibleDoseSeries, !series.totals.isEmpty {
 			let data = series.totals
+			let bars = series.chartBars { seriesAmount($0, in: series) }
 			let labelCount = min(data.count, chartAxisLabelCount)
 			// Keep both ends of the range visible, with evenly spaced dates between them.
 			let axisDates = (0 ..< labelCount).map { index in
@@ -544,7 +552,7 @@ struct MedicationTrendsView: View {
 							.foregroundStyle(.secondary)
 							.accessibilityHidden(true)
 					}
-					ForEach(data, id: \.day) { item in
+					ForEach(bars, id: \.day) { item in
 						BarMark(
 							x: .value("Day", item.day, unit: .day),
 							y: .value("Total", item.total)
@@ -552,7 +560,7 @@ struct MedicationTrendsView: View {
 						.foregroundStyle(med.demoDisplayColor)
 						.cornerRadius(3)
 						.accessibilityLabel(Text(item.day.formatted(date: .abbreviated, time: .omitted)))
-						.accessibilityValue(Text(seriesAmount(item.total, in: series)))
+						.accessibilityValue(Text(item.amount))
 						.accessibilityHidden(item.total == 0)
 					}
 				}
