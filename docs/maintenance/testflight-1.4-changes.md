@@ -4,6 +4,8 @@ Baseline: the `1.3.0` release tag. Add or update a bullet in the same change as 
 
 ## Tester checks
 
+- Add a few sample medications. Look under Personalize Appearance for a suggested color and symbol. Check that the colors stand apart and the ten suggested symbols don’t repeat until they’re all in use.
+- Pick a different color and symbol for one sample, then save and reopen the app. Check that your choices stick and your existing medications look the same in light and dark mode.
 - With sample data, add a medication using just a name. Tap Log Dose on its card. Check that you need to enter an amount before saving. Cancel and confirm nothing was logged.
 - Try two medications with saved doses. Each card should open the right dose for review. Check the last amount and time after saving and after Undo. The floating Log Dose picker is still in History.
 - In Trends, compare six entries on three completed days with six on four. Automatic should switch from a timeline to daily bars on the fourth day. Check that mixed units stay separate and that you can still choose Timeline, Chart or Calendar.

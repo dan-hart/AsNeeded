@@ -151,9 +151,10 @@ struct MedicationColorPersistenceTests {
         let builtMedication = viewModel.buildMedication()
         #expect(builtMedication.displayColorHex == "#00FF00")
 
-        // Test initializing with nil medication
-        let newMedicationViewModel = MedicationEditViewModel(medication: nil)
-        #expect(newMedicationViewModel.displayColorHex == nil)
+		// A fresh draft starts with an editable suggestion from the picker.
+		let newMedicationViewModel = MedicationEditViewModel(medication: nil)
+		#expect(MedicationColors.colors.contains { $0.hex == newMedicationViewModel.displayColorHex })
+		#expect(newMedicationViewModel.displaySymbol != nil)
 
         // Test setting color on new medication
         newMedicationViewModel.clinicalName = "New Med"

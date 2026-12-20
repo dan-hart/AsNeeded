@@ -15,9 +15,9 @@ final class MedicationEditViewModel: ObservableObject {
 		private var medicationID: UUID?
 		private var retainedDraft: MedicationEditViewModel?
 
-		func draft(for medication: ANMedicationConcept?) -> MedicationEditViewModel {
+		func draft(for medication: ANMedicationConcept?, medications: [ANMedicationConcept] = []) -> MedicationEditViewModel {
 			if let retainedDraft, medicationID == medication?.id { return retainedDraft }
-			let draft = MedicationEditViewModel(medication: medication)
+			let draft = MedicationEditViewModel(medication: medication, medications: medications)
 			medicationID = medication?.id
 			retainedDraft = draft
 			return draft
@@ -84,6 +84,7 @@ final class MedicationEditViewModel: ObservableObject {
 
 	init(
 		medication: ANMedicationConcept?,
+		medications: [ANMedicationConcept] = [],
 		safetyProfileStore: MedicationSafetyProfileStore = .shared,
 		locale: Locale = .current
 	) {
@@ -111,8 +112,14 @@ final class MedicationEditViewModel: ObservableObject {
 		}
 		prescribedDoseText = medication?.prescribedDoseAmount.map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
 		prescribedUnit = medication?.prescribedUnit
-		displayColorHex = medication?.displayColorHex
-		displaySymbol = medication?.symbolInfo?.name
+		if let medication {
+			displayColorHex = medication.displayColorHex
+			displaySymbol = medication.symbolInfo?.name
+		} else {
+			let suggestion = MedicationAppearanceSuggestion(medications: medications)
+			displayColorHex = suggestion.colorHex
+			displaySymbol = suggestion.symbol
+		}
 		isArchived = medication?.isArchived ?? false
 
 		let safetyProfile = medication.map { safetyProfileStore.profile(for: $0.id) } ?? .empty

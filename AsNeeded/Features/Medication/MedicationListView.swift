@@ -41,8 +41,8 @@ struct MedicationListView: View {
 			.alert("Couldn’t Log Dose", isPresented: $quickLogError) { Button("OK", role: .cancel) {} } message: { Text("We couldn’t save this change. Please try again.") }
 			.customNavigationTitle("Medication", displayMode: .large)
 			.navigationDestination(isPresented: $showSupportPage) { SupportView() }
-			.task(id: navigationManager.shouldShowAddMedication) {
-				guard navigationManager.shouldShowAddMedication else { return }
+			.task(id: navigationManager.shouldShowAddMedication && !viewModel.isLoading) {
+				guard navigationManager.shouldShowAddMedication, !viewModel.isLoading else { return }
 				navigationManager.clearAddMedicationNavigation()
 				viewModel.showAddSheet = true
 			}
@@ -102,7 +102,7 @@ struct MedicationListView: View {
 				}) {
                     MedicationEditView(
                         medication: nil,
-						draft: medicationEditSession.draft(for: nil),
+						draft: medicationEditSession.draft(for: nil, medications: viewModel.items),
                         onSave: { newMed in
 							let saved = await viewModel.add(newMed)
 							if saved { viewModel.showAddSheet = false }
