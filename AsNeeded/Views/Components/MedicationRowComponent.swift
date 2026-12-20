@@ -8,6 +8,7 @@ struct MedicationRowComponent: View {
 	var statusSummary: MedicationStatusSummaryService.CardSummary?
     var onLogTapped: () -> Void = {}
 	var onOpen: (() -> Void)?
+	var onQuickLog: (() async -> Bool)?
     var onAppearanceChanged: ((String?, String?) -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -199,19 +200,28 @@ struct MedicationRowComponent: View {
 		}
 	}
 
+	@ViewBuilder
 	private var logButton: some View {
-		Button(action: onLogTapped) {
-			Text("Log Dose")
-				.font(.customFont(fontFamily, style: .headline, weight: .semibold))
-				.foregroundStyle(medication.demoDisplayColor.dynamicFilledButtonForeground)
-				.padding(.vertical, 10)
-				.frame(maxWidth: .infinity, minHeight: 44)
-				.background(medication.demoDisplayColor.dynamicFilledButtonBackground, in: RoundedRectangle(cornerRadius: 14))
-				.contentShape(Rectangle())
+		let foreground = medication.demoDisplayColor.dynamicFilledButtonForeground
+		let label = Text("Log Dose")
+			.font(.customFont(fontFamily, style: .headline, weight: .semibold))
+			.foregroundStyle(foreground)
+			.padding(.vertical, 10)
+			.frame(maxWidth: .infinity, minHeight: 44)
+			.background(medication.demoDisplayColor.dynamicFilledButtonBackground, in: RoundedRectangle(cornerRadius: 14))
+			.contentShape(Rectangle())
+
+		if QuickLogHintPolicy.canQuickLogFromCard(medication), let onQuickLog {
+			label
+				.modifier(QuickLogActions(cornerRadius: 14, color: foreground,
+					onSelect: onLogTapped, onQuickLog: onQuickLog))
+				.accessibilityLabel("Log Dose for \(medication.demoDisplayName)")
+		} else {
+			Button(action: onLogTapped) { label }
+				.buttonStyle(.plain)
+				.accessibilityLabel("Log Dose for \(medication.demoDisplayName)")
+				.accessibilityHint("Review the amount and time before saving.")
 		}
-		.buttonStyle(.plain)
-		.accessibilityLabel("Log Dose for \(medication.demoDisplayName)")
-		.accessibilityHint("Review the amount and time before saving.")
 	}
 
 	// MARK: - Helper Methods

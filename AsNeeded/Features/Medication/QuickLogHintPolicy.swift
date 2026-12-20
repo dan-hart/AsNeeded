@@ -20,6 +20,13 @@ enum QuickLogHintPolicy {
 		!hasDiscoveredQuickLog && impressions < maxImpressions
 	}
 
+	/// Cards require an explicit dose. Never infer a default from the last entry.
+	static func canQuickLogFromCard(_ medication: ANMedicationConcept) -> Bool {
+		guard !medication.isArchived, medication.prescribedUnit != nil,
+			let amount = medication.prescribedDoseAmount, amount.isFinite, amount > 0 else { return false }
+		return canQuickLog(medication)
+	}
+
 	static func canQuickLog(_ medication: ANMedicationConcept) -> Bool {
 		guard let mapping = medication.friendlyDoseConversion else { return true }
 		guard let amount = medication.prescribedDoseAmount, let unit = medication.prescribedUnit else { return false }

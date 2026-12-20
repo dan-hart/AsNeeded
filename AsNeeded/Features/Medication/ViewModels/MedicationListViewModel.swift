@@ -271,6 +271,8 @@ final class MedicationListViewModel: ObservableObject {
 
     func quickLog(medication displayedMedication: ANMedicationConcept) async -> Bool {
 		guard let medication = dataStore.medications.first(where: { $0.id == displayedMedication.id && !$0.isArchived }),
+			displayedMedication.prescribedDoseAmount == medication.prescribedDoseAmount,
+			displayedMedication.prescribedUnit == medication.prescribedUnit,
 			displayedMedication.friendlyDoseConversion == medication.friendlyDoseConversion,
 			QuickLogHintPolicy.canQuickLog(medication) else {
 			logger.warning("Skipped quick log for a medication that is no longer available")

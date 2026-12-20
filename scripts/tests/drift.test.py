@@ -68,10 +68,13 @@ class DosePickerWiringTests(unittest.TestCase):
 		self.assertIn("ScrollView {", picker)
 		self.assertIn(".demoMedicationSearch(query: $query)", picker)
 		self.assertIn(".presentationContentInteraction(.scrolls)", picker)
-		self.assertIn(".gesture(PickerQuickLogGesture", picker)
-		self.assertIn("Recognizer: UILongPressGestureRecognizer", picker)
-		self.assertIn("recognizer.allowableMovement = 10", picker)
+		self.assertIn(".modifier(QuickLogActions(", picker)
 		self.assertNotIn("DragGesture(minimumDistance: 0)", picker)
+		actions = (root / "AsNeeded/Views/Components/QuickLogActions.swift").read_text()
+		self.assertIn(".gesture(QuickLogHoldGesture", actions)
+		self.assertIn("Recognizer: UILongPressGestureRecognizer", actions)
+		self.assertIn("recognizer.allowableMovement = 10", actions)
+		self.assertNotIn("DragGesture(minimumDistance: 0)", actions)
 
 	def test_dose_buttons_use_the_tested_default_step_directions(self):
 		root = Path(__file__).resolve().parents[2]
@@ -108,17 +111,22 @@ class DosePickerWiringTests(unittest.TestCase):
 			with self.subTest(tab=tab):
 				self.assertNotIn("FloatingLogDoseButton(", (features / f"{tab}.swift").read_text())
 
-	def test_card_opens_review_without_a_hold_save(self):
+	def test_card_tap_reviews_and_hold_uses_its_own_saved_dose(self):
 		root = Path(__file__).resolve().parents[2]
 		row = (root / "AsNeeded/Views/Components/MedicationRowComponent.swift").read_text()
 		self.assertIn("Button(action: onLogTapped)", row)
 		self.assertNotIn("doseLogPressGesture", row)
-		self.assertNotIn("onQuickLog", row)
+		self.assertIn("QuickLogHintPolicy.canQuickLogFromCard(medication)", row)
+		self.assertIn(".modifier(QuickLogActions(", row)
+		self.assertIn("onSelect: onLogTapped", row)
 		source = (root / "AsNeeded/Features/Medication/MedicationListView.swift").read_text()
 		action = source.split("onLogTapped:", 1)[1].split("onOpen:", 1)[0]
 		self.assertIn("viewModel.logMedication = med", action)
 		self.assertNotIn("showLogDosePicker", action)
 		self.assertNotIn("quickLog(", action)
+		card = source.split("MedicationRowComponent(", 1)[1].split("onAppearanceChanged:", 1)[0]
+		self.assertIn("await viewModel.quickLog(medication: med)", card)
+		self.assertIn("quickLogError = true", card)
 
 
 class DisplayPrecisionPolicyTests(unittest.TestCase):

@@ -323,6 +323,12 @@ struct MedicationListView: View {
                                 viewModel.logMedication = med
                             },
 							onOpen: { navigationPath.append(med) },
+							onQuickLog: {
+								guard viewModel.editMode == .inactive, viewModel.logMedication == nil else { return false }
+								let saved = await viewModel.quickLog(medication: med)
+								if saved { AppTips.didQuickLog() } else { quickLogError = true }
+								return saved
+							},
                             onAppearanceChanged: { newColorHex, newSymbol in
                                 Task {
                                     var updatedMed = med

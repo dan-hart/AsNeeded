@@ -47,4 +47,46 @@ struct QAQuickLogRegressionTests {
 		#expect(store.events.isEmpty)
 		#expect(store.medications.first?.quantity == 20)
 	}
+
+	@Test("Only active cards with a complete, usable saved dose offer Quick Log")
+	func cardEligibility() {
+		var med = ANMedicationConcept(clinicalName: "Sample")
+		#expect(!QuickLogHintPolicy.canQuickLogFromCard(med))
+		med.prescribedDoseAmount = 0.5
+		#expect(!QuickLogHintPolicy.canQuickLogFromCard(med))
+		med.prescribedUnit = .tablet
+		#expect(QuickLogHintPolicy.canQuickLogFromCard(med))
+		med.isArchived = true
+		#expect(!QuickLogHintPolicy.canQuickLogFromCard(med))
+		med.isArchived = false
+		for amount: Double? in [nil, 0, -1, .infinity, .nan] {
+			med.prescribedDoseAmount = amount
+			#expect(!QuickLogHintPolicy.canQuickLogFromCard(med))
+		}
+		med.prescribedDoseAmount = 1
+		med.friendlyDoseConversion = ANFriendlyDoseConversion(
+			friendlyUnit: .cup, measuredAmount: 30, measuredUnit: .milliliter)
+		#expect(med.friendlyDoseConversion != nil)
+		#expect(!QuickLogHintPolicy.canQuickLogFromCard(med))
+	}
+
+	@Test("A changed saved amount or unit cancels a quick log from a stale card")
+	func staleDefault() async throws {
+		let preferences = try IsolatedTestPreferences()
+		let store = DataStore(storageDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), defaults: preferences.defaults, defaultsDomainName: preferences.name)
+		let original = ANMedicationConcept(clinicalName: "Sample", quantity: 10, prescribedUnit: .tablet, prescribedDoseAmount: 2)
+		try await store.addMedication(original)
+		let model = MedicationListViewModel(dataStore: store, defaults: preferences.defaults)
+		var changed = original
+		changed.prescribedDoseAmount = 1
+		try await store.updateMedication(changed)
+		#expect(await !model.quickLog(medication: original))
+		changed.prescribedDoseAmount = 2
+		changed.prescribedUnit = .capsule
+		try await store.updateMedication(changed)
+		#expect(await !model.quickLog(medication: original))
+		#expect(store.events.isEmpty)
+		#expect(store.medications.first?.quantity == 10)
+		#expect(model.quickLogFeedback == nil)
+	}
 }
