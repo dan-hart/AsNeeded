@@ -1,6 +1,23 @@
 # TestFlight 1.4 change ledger
 
-Baseline: the `1.3.0` release tag. Add or update a bullet in the same change as the behavior it describes. Keep the newest or highest-risk checks first. Remove reverted behavior and rewrite a bullet when later work supersedes it. The ledger is cumulative across the 1.4 cycle, not a list of commits. Use synthetic data in examples.
+Keep the notes cumulative from the `1.3.0` release tag. Add one short bullet per new tester-facing change in the same commit. Preserve earlier wording unless a change is superseded or reverted. Keep detailed sample scenarios under Tester checks for internal verification.
+
+## What to Test
+
+Thanks for testing AsNeeded 1.4.0! Here's what's new since 1.3.0.
+
+- Quick Log is back! With a sample medication, tap Log Dose to review it or hold for half a second to log your saved dose. Try Undo and check your remaining supply.
+- Medication cards now show your last dose. When you add a medication, the app suggests a color and icon to help you tell your medications apart.
+- Relative timestamps now show how long ago you logged a dose. Tap to see the exact date and time.
+- Trends adapts to your history. Automatic starts with a timeline and switches to daily bars once you have entries on four different days.
+- Demo Mode is easier to access. Tap the eye on the Medication tab to hide personal details.
+- Performance improvements make logging doses and switching date ranges in History and Trends faster. Dose warnings should also stop flashing as you save.
+- Support banners can now be dismissed for this visit or permanently.
+
+I'd love to hear how Quick Log feels and whether anything still seems slow or confusing. Send feedback through TestFlight and please leave out personal details.
+
+Thanks!
+Dan
 
 ## Tester checks
 

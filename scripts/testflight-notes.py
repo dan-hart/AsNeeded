@@ -23,19 +23,6 @@ def source(args):
 	return git('show', f'{rev}:{LEDGER}'), rev
 
 
-def rewrite(text):
-	result = subprocess.run(
-		['danvoice', '-c', 'generic', '--tone', 'friendly', '--candidates', '1', '--quiet'],
-		input=text, text=True, capture_output=True, timeout=120,
-	)
-	if result.returncode != 0:
-		raise ValueError('Danvoice failed; no new notes were saved.')
-	line = re.sub(r'^(?:[-*•]|\d+\.)\s+', '', ' '.join(result.stdout.split()))
-	if not line:
-		raise ValueError('Danvoice returned an empty bullet; no new notes were saved.')
-	return line
-
-
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	mode = parser.add_mutually_exclusive_group(required=True)
@@ -54,22 +41,23 @@ def main():
 
 	try:
 		ledger, rev = source(args)
-		_, heading, checks = ledger.partition('\n## Tester checks\n')
-		bullets = [line[2:] for line in checks.split('\n## ', 1)[0].splitlines() if line.startswith('- ')]
-		if not heading or not bullets:
-			raise ValueError('No tester checks found in the change ledger.')
+		_, heading, section = ledger.partition('\n## What to Test\n')
+		copy = section.split('\n## ', 1)[0].strip()
+		notes, count = re.subn(r'^- (?=\S)', '• ', copy, flags=re.MULTILINE)
+		if not heading or not count:
+			raise ValueError('Missing What to Test section or bullets in the change ledger.')
+		notes += '\n'
 		stem = 'DRAFT-what-to-test' if args.draft else f'build-{args.build}-{rev[:12]}-what-to-test'
 		destination = out / f'{stem}.txt'
 		if destination.exists():
 			raise ValueError(f'{destination.name} already exists; choose a fresh output directory.')
-		notes = '\n'.join(f'• {rewrite(bullet)}' for bullet in bullets) + '\n'
 		out.mkdir(parents=True, exist_ok=True)
 		with destination.open('x', encoding='utf-8') as stream:
 			stream.write(notes)
 	except (OSError, ValueError, subprocess.SubprocessError) as error:
 		print(f'What to Test: {error}', file=sys.stderr)
 		return 1
-	print(f'{len(bullets)} Danvoice bullets from {rev}: {destination}')
+	print(f'{count} bullets from {rev}: {destination}')
 	return 0
 
 

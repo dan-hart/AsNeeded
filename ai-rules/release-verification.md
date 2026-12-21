@@ -18,9 +18,9 @@ For local AsNeeded exports, prefer the optional `scripts/export-testflight.sh` w
 
 ## TestFlight 1.4 What to Test
 
-On every 1.4 TestFlight build, use the [cumulative change ledger](../docs/maintenance/testflight-1.4-changes.md) rather than copying the prior build's notes. When changing 1.4, update its tester checks in the same source revision. Before uploading, compare the exact archive revision against `1.3.0` and the previous TestFlight source revision (if any) to catch omissions, reversions, and unshipped work. Keep the tester instructions concise and order the newest or most important checks first.
+For every 1.4 TestFlight upload, use the [cumulative What to Test notes](../docs/maintenance/testflight-1.4-changes.md#what-to-test). Append one short, high-level bullet per new tester-facing change in the same commit as the change. Preserve the approved introduction, existing bullets and sign-off. Revise or remove bullets for superseded or reverted behavior. Use Danvoice for new copy when available. Keep detailed test steps in the separate Tester checks section.
 
-Generate a fresh file with the [local notes helper](../scripts/testflight-notes.py) on the maintainer's Mac. Use the exact build number and source revision from the verified artifact and release receipt, not the tip of a mutable branch. The helper reads the ledger at that commit and sends each bullet separately through the optional local Danvoice CLI. Review all output against the ledger for factual accuracy before posting. If Danvoice or review fails, resolve it before distributing; do not silently reuse stale copy or upload a working-tree draft.
+Compare the archive revision against `1.3.0` and the previous TestFlight source revision to catch omissions or unshipped features. Run the [notes helper](../scripts/testflight-notes.py) with the exact build number and source revision from the verified artifact and release receipt. It renders the committed wording as plain text without rewriting it. Review the result before posting. Never upload a working-tree draft.
 
 ```sh
 python3 scripts/testflight-notes.py --build "$BUILD_NUMBER" --ref "$ARCHIVE_REVISION" \
