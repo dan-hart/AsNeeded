@@ -16,9 +16,15 @@ Use the installed release tooling's current help. Do not embed account credentia
 
 For local AsNeeded exports, prefer the optional `scripts/export-testflight.sh` when its project-specific local signing options are configured. It pins the intended identity/profiles and avoids unrelated temporary signing keychains. `ASNEEDED_EXPORT_OPTIONS` supports other hosts; keep those local files outside Git. See [the verified repair](../docs/archive/1.2.0/testing/2026-10-27-signing-repair.md).
 
+## What to Test for every TestFlight build
+
+Use the [approved 1.4 notes](../docs/maintenance/testflight-1.4-changes.md#what-to-test) as the style example for every release. For Dan’s builds, draft each new or revised bullet with Danvoice (`-c generic --tone friendly`). If unavailable, disclose that and use the plain-language fallback. Contributors and CI do not need Danvoice.
+
+Write for someone who has never built an app. Use short, friendly sentences and the names people see on screen. Explain what changed, what to try and what they should see. Leave out engineering terms and internal details. Keep approved wording within each release cycle and add one bullet per new user-facing change. Check every claim against the build before posting.
+
 ## TestFlight 1.4 What to Test
 
-For every 1.4 TestFlight upload, use the [cumulative What to Test notes](../docs/maintenance/testflight-1.4-changes.md#what-to-test). Append one short, high-level bullet per new tester-facing change in the same commit as the change. Preserve the approved introduction, existing bullets and sign-off. Revise or remove bullets for superseded or reverted behavior. Use Danvoice for new copy when available. Keep detailed test steps in the separate Tester checks section.
+For every 1.4 TestFlight upload, use the [cumulative What to Test notes](../docs/maintenance/testflight-1.4-changes.md#what-to-test). Append one short, high-level bullet per new tester-facing change in the same commit as the change. Preserve the approved introduction, existing bullets and sign-off. Revise or remove bullets for superseded or reverted behavior. Keep detailed test steps in the separate Tester checks section.
 
 Compare the archive revision against `1.3.0` and the previous TestFlight source revision to catch omissions or unshipped features. Run the [notes helper](../scripts/testflight-notes.py) with the exact build number and source revision from the verified artifact and release receipt. It renders the committed wording as plain text without rewriting it. Review the result before posting. Never upload a working-tree draft.
 
