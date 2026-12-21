@@ -323,6 +323,9 @@ struct MedicationListView: View {
                                 viewModel.logMedication = med
                             },
 							onOpen: { navigationPath.append(med) },
+							onQuickLog: viewModel.quickLogAction(forCard: med) { saved in
+								if saved { AppTips.didQuickLog() } else { quickLogError = true }
+							},
                             onAppearanceChanged: { newColorHex, newSymbol in
                                 Task {
                                     var updatedMed = med

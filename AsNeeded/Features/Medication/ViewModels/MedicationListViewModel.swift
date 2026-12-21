@@ -269,8 +269,25 @@ final class MedicationListViewModel: ObservableObject {
         return false
     }
 
+	/// Bind the hold to the displayed card. Recheck presentation state at dispatch,
+	/// and let quickLog reject defaults that changed while the finger was down.
+	func quickLogAction(
+		forCard medication: ANMedicationConcept,
+		onResult: @escaping (Bool) -> Void
+	) -> (() async -> Bool)? {
+		guard QuickLogHintPolicy.canQuickLogFromCard(medication) else { return nil }
+		return { [weak self] in
+			guard let self, self.editMode == .inactive, self.logMedication == nil else { return false }
+			let saved = await self.quickLog(medication: medication)
+			onResult(saved)
+			return saved
+		}
+	}
+
     func quickLog(medication displayedMedication: ANMedicationConcept) async -> Bool {
 		guard let medication = dataStore.medications.first(where: { $0.id == displayedMedication.id && !$0.isArchived }),
+			displayedMedication.prescribedDoseAmount == medication.prescribedDoseAmount,
+			displayedMedication.prescribedUnit == medication.prescribedUnit,
 			displayedMedication.friendlyDoseConversion == medication.friendlyDoseConversion,
 			QuickLogHintPolicy.canQuickLog(medication) else {
 			logger.warning("Skipped quick log for a medication that is no longer available")

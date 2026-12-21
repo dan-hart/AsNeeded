@@ -34,11 +34,17 @@ Review `drift.lock` before committing. Never auto-refresh it in hooks/CI or mere
 drift link BUSINESS_RULES.md AsNeeded/Services/MedicationDoseGuidanceService.swift
 ```
 
+## Quick Log regression checks
+
+[DOSE-008](../BUSINESS_RULES.md#dose-008) protects Quick Log across all three controls. Run `./scripts/test-parallel.sh QAQuickLogRegressionTests` to exercise the card action, confirmation, stock and Undo. The [wiring checks](../scripts/tests/drift.test.py) also verify that each control still passes the action through to the gesture. Test a tap, hold and swipe on the [simulator](maintenance/release-regression.md) when changing gesture handling.
+
+The [Build](../.github/workflows/build.yml) and [Drift](../.github/workflows/drift.yml) workflows run on pushes and pull requests to `task/1.4.0`. Review changes to their branch filters alongside the rule and its tests.
+
 ## Scope and verification
 
 The maintained anchors cover business rules, architecture, the checker workflow, and the read-only doctor documentation. Business rule anchors include code, regression tests, upgrade fixtures, and supported localization catalogs. Use `drift status` to see the current bindings. The main strings catalog exceeds the pinned version’s file size limit and compiled resource tests verify representative strings and locale bundles. Use whole-file anchors for Swift. A formatting-only change may still trigger review.
 
-The CI workflow pins the setup action and binary version. The action verifies the release archive checksum. [The Drift tests](../scripts/tests/drift.test.py) check that every rule has a table row and that the implementation and regression references in each row have bindings. The same check scans the iOS, widget, and watch Swift sources for common decimal-formatting bypasses of DISPLAY-001. It is a source guard, not a substitute for runtime formatter tests. The Log Dose picker guard checks that medication rows use the movement-limited hold recognizer in a scrolling sheet; verify gesture interaction on a simulator or device. A separate guard checks that History keeps the adaptive app-accent picker, the Medication card opens review directly, and Medication and Trends omit the floating picker. The tests also verify that editing a linked Swift fixture makes its document stale without refreshing the lock. Run it directly when Drift is available:
+The CI workflow pins the setup action and binary version. The action verifies the release archive checksum. [The Drift tests](../scripts/tests/drift.test.py) check that every rule has a table row and that the implementation and regression references in each row have bindings. The same check scans the iOS, widget, and watch Swift sources for common decimal-formatting bypasses of DISPLAY-001. It is a source guard, not a substitute for runtime formatter tests. The Log Dose picker guard checks that medication rows use the movement-limited hold recognizer in a scrolling sheet; verify gesture interaction on a simulator or device. A separate guard checks that History keeps the adaptive app-accent picker, a tap on a Medication card’s Log Dose button opens review and a hold uses the card’s saved dose, and Medication and Trends omit the floating picker. The tests also verify that editing a linked Swift fixture makes its document stale without refreshing the lock. Run it directly when Drift is available:
 
 ```bash
 python3 scripts/tests/drift.test.py

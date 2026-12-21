@@ -102,11 +102,6 @@ private struct LogDosePickerRow: View {
 	@Environment(\.fontFamily) private var fontFamily
 	@Environment(\.colorScheme) private var colorScheme
 	@Environment(\.colorSchemeContrast) private var contrast
-	@State private var isPressed = false
-	@State private var isSaving = false
-	@Environment(\.accessibilityReduceMotion) private var reduceMotion
-	@State private var holdProgress: Double = 0
-
 	var body: some View {
 		let palette = medication.demoDisplayColor.filledButtonColors(for: colorScheme, contrast: contrast)
 		HStack(spacing: 12) {
@@ -131,91 +126,9 @@ private struct LogDosePickerRow: View {
 		.padding(.leading, 8)
 		.frame(minHeight: 60)
 		.background(palette.background, in: RoundedRectangle(cornerRadius: 12))
-		.doseLogHoldRing(RoundedRectangle(cornerRadius: 12), color: palette.foreground,
-			isHolding: isPressed && onQuickLog != nil, progress: holdProgress)
-		.contentShape(Rectangle())
-		.onTapGesture { openDoseForm() }
-		.gesture(PickerQuickLogGesture(isEnabled: onQuickLog != nil, onTouch: updateHold, onHold: quickLog))
-		.accessibilityElement(children: .ignore)
-		.accessibilityAddTraits(.isButton)
-		.accessibilityAction { openDoseForm() }
-		.accessibilityValue(isSaving ? Text("Logging dose") : Text(""))
+		.modifier(QuickLogActions(cornerRadius: 12, color: palette.foreground,
+			onSelect: onSelect, onQuickLog: onQuickLog, onSuccess: onSuccess))
 		.accessibilityLabel("Log dose for \(medication.demoDisplayName)")
-		.accessibilityHint(onQuickLog == nil && medication.friendlyDoseConversion != nil
-			? Text("Tap to enter dose amount")
-			: Text("Tap to customize dose, hold to log default dose"))
-		.accessibilityAction(named: "Quick log default dose", quickLog)
-	}
-
-	private func updateHold(_ touching: Bool) {
-		isPressed = touching
-		if touching && !reduceMotion {
-			withAnimation(.linear(duration: 0.5)) { holdProgress = 1 }
-		} else {
-			var transaction = Transaction()
-			transaction.disablesAnimations = true
-			withTransaction(transaction) { holdProgress = touching ? 0.5 : 0 }
-		}
-	}
-
-	private func openDoseForm() {
-		guard !isSaving else { return }
-		onSelect()
-	}
-
-	private func quickLog() {
-		guard let onQuickLog, !isSaving else { return }
-		isSaving = true
-		HapticsManager.shared.heavyImpact()
-		Task { @MainActor in
-			let saved = await onQuickLog()
-			isSaving = false
-			if saved { onSuccess() }
-		}
-	}
-}
-
-/// Unlike a zero-distance drag, the recognizer stays possible and releases vertical swipes to the scroll view.
-private struct PickerQuickLogGesture: UIGestureRecognizerRepresentable {
-	let isEnabled: Bool
-	let onTouch: (Bool) -> Void
-	let onHold: () -> Void
-
-	func makeUIGestureRecognizer(context: Context) -> Recognizer {
-		let recognizer = Recognizer()
-		recognizer.minimumPressDuration = 0.5
-		recognizer.allowableMovement = 10
-		recognizer.cancelsTouchesInView = true
-		recognizer.onTouch = onTouch
-		recognizer.onHold = onHold
-		recognizer.isEnabled = isEnabled
-		recognizer.addTarget(recognizer, action: #selector(Recognizer.handleHold))
-		return recognizer
-	}
-
-	func updateUIGestureRecognizer(_ recognizer: Recognizer, context: Context) {
-		recognizer.isEnabled = isEnabled
-		recognizer.onTouch = onTouch
-		recognizer.onHold = onHold
-	}
-
-	final class Recognizer: UILongPressGestureRecognizer {
-		var onTouch: ((Bool) -> Void)?
-		var onHold: (() -> Void)?
-
-		@objc func handleHold() {
-			if state == .began { onHold?() }
-		}
-
-		override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-			super.touchesBegan(touches, with: event)
-			onTouch?(true)
-		}
-
-		override func reset() {
-			super.reset()
-			onTouch?(false)
-		}
 	}
 }
 

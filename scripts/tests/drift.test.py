@@ -34,6 +34,7 @@ class DriftFreshnessTests(unittest.TestCase):
 		rule_ids = re.findall(r"^\*\*([A-Z]+-\d+) —", document, re.MULTILINE)
 		rows = re.findall(r"^\| \[([A-Z]+-\d+)\]\(#([a-z]+-\d+)\) \| ([^|]+) \| ([^|]+) \|$", document, re.MULTILINE)
 		self.assertTrue(rule_ids, "No business rules found")
+		self.assertIn("DOSE-008", rule_ids, "Quick Log must remain a protected recording path")
 		self.assertCountEqual([rule for rule, *_ in rows], rule_ids)
 		self.assertEqual(len(rule_ids), len(set(rule_ids)), "Duplicate business rule ID")
 
@@ -68,10 +69,13 @@ class DosePickerWiringTests(unittest.TestCase):
 		self.assertIn("ScrollView {", picker)
 		self.assertIn(".demoMedicationSearch(query: $query)", picker)
 		self.assertIn(".presentationContentInteraction(.scrolls)", picker)
-		self.assertIn(".gesture(PickerQuickLogGesture", picker)
-		self.assertIn("Recognizer: UILongPressGestureRecognizer", picker)
-		self.assertIn("recognizer.allowableMovement = 10", picker)
+		self.assertIn(".modifier(QuickLogActions(", picker)
 		self.assertNotIn("DragGesture(minimumDistance: 0)", picker)
+		actions = (root / "AsNeeded/Views/Components/QuickLogActions.swift").read_text()
+		self.assertIn(".gesture(QuickLogHoldGesture", actions)
+		self.assertIn("Recognizer: UILongPressGestureRecognizer", actions)
+		self.assertIn("recognizer.allowableMovement = 10", actions)
+		self.assertNotIn("DragGesture(minimumDistance: 0)", actions)
 
 	def test_dose_buttons_use_the_tested_default_step_directions(self):
 		root = Path(__file__).resolve().parents[2]
@@ -108,17 +112,45 @@ class DosePickerWiringTests(unittest.TestCase):
 			with self.subTest(tab=tab):
 				self.assertNotIn("FloatingLogDoseButton(", (features / f"{tab}.swift").read_text())
 
-	def test_card_opens_review_without_a_hold_save(self):
+	def test_card_tap_reviews_and_hold_uses_its_own_saved_dose(self):
 		root = Path(__file__).resolve().parents[2]
 		row = (root / "AsNeeded/Views/Components/MedicationRowComponent.swift").read_text()
 		self.assertIn("Button(action: onLogTapped)", row)
 		self.assertNotIn("doseLogPressGesture", row)
-		self.assertNotIn("onQuickLog", row)
+		self.assertIn(".modifier(QuickLogActions(", row)
+		self.assertIn("onSelect: onLogTapped, onQuickLog: onQuickLog", row)
 		source = (root / "AsNeeded/Features/Medication/MedicationListView.swift").read_text()
 		action = source.split("onLogTapped:", 1)[1].split("onOpen:", 1)[0]
 		self.assertIn("viewModel.logMedication = med", action)
 		self.assertNotIn("showLogDosePicker", action)
 		self.assertNotIn("quickLog(", action)
+		card = source.split("MedicationRowComponent(", 1)[1].split("onAppearanceChanged:", 1)[0]
+		self.assertIn("onQuickLog: viewModel.quickLogAction(forCard: med)", card)
+		self.assertIn("quickLogError = true", card)
+
+	def test_quick_log_hold_and_accessibility_both_dispatch(self):
+		components = Path(__file__).resolve().parents[2] / "AsNeeded/Views/Components"
+		actions = (components / "QuickLogActions.swift").read_text()
+		self.assertIn("onHold: quickLog", actions)
+		self.assertIn("recognizer.minimumPressDuration = 0.5", actions)
+		self.assertIn("if state == .began { pendingHold?() }", actions)
+		self.assertIn("pendingHold = onHold", actions)
+		self.assertIn('Button("Quick log default dose", action: quickLog)', actions)
+		self.assertIn("await onQuickLog()", actions)
+
+	def test_history_keeps_quick_log_on_the_picker_and_floating_button(self):
+		app = Path(__file__).resolve().parents[2] / "AsNeeded"
+		history = (app / "Features/Medication/MedicationHistoryView.swift").read_text()
+		picker = (app / "Views/Components/LogDosePickerSheet.swift").read_text()
+		floating = (app / "Views/Components/FloatingLogDoseButton.swift").read_text()
+		self.assertIn("onQuickLog: quickLogAction(for: medication)", picker)
+		self.assertIn("await onQuickLog(medication)", picker)
+		self.assertIn("await quickLogCoordinator.quickLog(medication: medication)", history)
+		self.assertIn("onQuickLog: medication.map", history)
+		self.assertIn("await quickLogCoordinator.quickLog(medication: current)", history)
+		self.assertIn("onTap: choose, onQuickLog: onQuickLog", floating)
+		self.assertIn(".accessibilityActions", floating)
+		self.assertIn("await onQuickLog()", floating)
 
 
 class DisplayPrecisionPolicyTests(unittest.TestCase):

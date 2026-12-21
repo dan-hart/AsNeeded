@@ -3,7 +3,7 @@ version = 1
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded.xcodeproj/project.pbxproj"
-sig = "483c7dc393142930"
+sig = "34b2463b50f999d7"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -72,6 +72,11 @@ sig = "d934d731a91f967b"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/DoseLogPressState.swift"
+sig = "3fee69c162ab695f"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/HistoryDoseWarningView.swift"
 sig = "5cf5927851ac5732"
 
@@ -108,12 +113,17 @@ sig = "7998db54f59fea93"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationListView.swift"
-sig = "b01f233141706de3"
+sig = "dd26a3c1d1ec0a2d"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationTrendsView.swift"
 sig = "0e67b4c62767e8ec"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/QuickLogHintPolicy.swift"
+sig = "ca1f93fb799cce22"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -133,7 +143,7 @@ sig = "f0695fe375cd3edb"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/ViewModels/MedicationListViewModel.swift"
-sig = "a3e0b123fd615bf0"
+sig = "c845a993dd978e08"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -382,6 +392,11 @@ sig = "5aae93c1e577fbb6"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/DoseLogPressGestureModifier.swift"
+sig = "12a5ea3fd6957500"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/DoseLogPreview.swift"
 sig = "e0d2c8e22e27ccd6"
 
@@ -423,7 +438,7 @@ sig = "031e2feac19430b8"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/LogDosePickerSheet.swift"
-sig = "1e6a1a30ad183d6f"
+sig = "e26d69d23b6a3061"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -433,12 +448,17 @@ sig = "e8ad33f5fa580a01"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/MedicationRowComponent.swift"
-sig = "52e7d874145477fb"
+sig = "502125a0aa56eeee"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/PrescribedDoseSectionComponent.swift"
 sig = "d70150cbe2654f4d"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/QuickLogActions.swift"
+sig = "2a872d7eae71e8ea"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -514,6 +534,11 @@ sig = "1272d374919a8568"
 doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/DoseEntryRegressionTests.swift"
 sig = "9e8ef9f66f27a099"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/DoseLogPressStateTests.swift"
+sig = "7a69b06a7adb996a"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -707,6 +732,11 @@ sig = "46f82881b688d824"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/QAQuickLogRegressionTests.swift"
+sig = "45f3790a9693baf2"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/QuickLogFeedbackServiceTests.swift"
 sig = "ad51594f376291f2"
 
@@ -858,7 +888,7 @@ sig = "d52a02b181c98435"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "scripts/tests/drift.test.py"
-sig = "532c071e02c6279e"
+sig = "25831fadf9ebf3b2"
 
 [[bindings]]
 doc = "ai-rules/release-verification.md"
@@ -878,7 +908,7 @@ sig = "ff582c459860c6ce"
 [[bindings]]
 doc = "docs/architecture.md"
 target = "AsNeeded.xcodeproj/project.pbxproj"
-sig = "483c7dc393142930"
+sig = "34b2463b50f999d7"
 
 [[bindings]]
 doc = "docs/architecture.md"
@@ -897,13 +927,18 @@ sig = "b5955873931f36a8"
 
 [[bindings]]
 doc = "docs/drift.md"
+target = ".github/workflows/build.yml"
+sig = "f59a480a5d8ce135"
+
+[[bindings]]
+doc = "docs/drift.md"
 target = ".github/workflows/drift.yml"
-sig = "cda311ad626444cf"
+sig = "c8811f6094a11a20"
 
 [[bindings]]
 doc = "docs/drift.md"
 target = "scripts/tests/drift.test.py"
-sig = "532c071e02c6279e"
+sig = "25831fadf9ebf3b2"
 
 [[bindings]]
 doc = "docs/maintenance/release-regression.md"
