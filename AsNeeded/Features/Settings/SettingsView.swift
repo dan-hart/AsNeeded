@@ -11,13 +11,13 @@ struct SettingsView: View {
             VerticalOnlyScrollView {
                 VStack(alignment: .leading, spacing: sectionSpacing) {
 					if demoMode.isEnabled { DemoModeBanner() }
+                    SettingsSupportSectionView()
+
                     SettingsPreferencesSectionView()
 
                     SettingsDataSectionView()
 
                     SettingsAboutSectionView()
-
-                    SettingsSupportSectionView()
 
                     SettingsFeedbackSectionView()
 

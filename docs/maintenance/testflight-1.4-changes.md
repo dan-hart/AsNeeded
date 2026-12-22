@@ -13,6 +13,7 @@ Thanks for testing AsNeeded 1.4.0! Here's what's new since 1.3.0.
 - Demo Mode is easier to access. Tap the eye on the Medication tab to hide personal details.
 - Performance improvements make logging doses and switching date ranges in History and Trends faster. Dose warnings should also stop flashing as you save.
 - Support banners can now be dismissed for this visit or permanently.
+- Support is now at the top of Settings with a short note about keeping As Needed free and open source.
 
 I'd love to hear how Quick Log feels and whether anything still seems slow or confusing. Send feedback through TestFlight and please leave out personal details.
 
