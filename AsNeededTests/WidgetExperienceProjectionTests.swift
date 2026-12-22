@@ -84,6 +84,25 @@ struct WidgetExperienceProjectionTests {
 		#expect(usage.days.first?.date == calendar.date(byAdding: .day, value: -7, to: calendar.startOfDay(for: now)))
 	}
 
+	@Test("Logged days count distinct completed local days, regardless of units")
+	func daysWithEntries() throws {
+		let now = try date("2026-10-28T18:00:00Z")
+		let calendar = try calendar()
+		let medication = ANMedicationConcept(clinicalName: "Synthetic", prescribedUnit: .tablet)
+		let events = [
+			event(medication, try date("2026-10-26T18:00:00Z")),
+			event(medication, try date("2026-10-26T19:00:00Z"), unit: .capsule),
+			event(medication, try date("2026-10-27T22:00:00Z")),
+			event(medication, try date("2026-10-28T05:00:00Z"))
+		]
+		let usage = try #require(WidgetExperienceProjection(medications: [medication], events: events, at: now, calendar: calendar).usage)
+		#expect(usage.count == 3)
+		#expect(usage.loggedDays == 2)
+		#expect(!usage.quantitiesComplete)
+		let empty = try #require(WidgetExperienceProjection(medications: [medication], events: [], at: now, calendar: calendar).usage)
+		#expect(empty.loggedDays == 0)
+	}
+
 	@Test("Spring and fall DST days use calendar boundaries, not fixed 24-hour subtraction")
 	func daylightSaving() throws {
 		let calendar = try calendar()

@@ -110,6 +110,25 @@ struct MedicationDoseGuidanceServiceTests {
 		#expect(assessment.reasons.contains { $0.contains("minimum interval") })
 	}
 
+	@Test("Label range upper end and old caution values never extend the minimum wait", arguments: [
+		ANUnitConcept.tablet, .milliliter, .puff
+	])
+	func labelRangeUsesShorterInterval(unit: ANUnitConcept) {
+		let now = Date(timeIntervalSince1970: 1_800_000_000)
+		let med = ANMedicationConcept(clinicalName: "Synthetic", prescribedUnit: unit,
+			prescribedDoseAmount: 2, minimumHoursBetweenDoses: 4, maximumDailyDoseAmount: 12)
+		let prior = ANEventConcept(eventType: .doseTaken, medication: med, dose: .init(amount: 2, unit: unit),
+			date: now.addingTimeInterval(-3 * 3600))
+		let draft = ANDoseConcept(amount: 2, unit: unit)
+		let profile = MedicationSafetyProfile(cautionHoursBetweenDoses: 8, labelIntervalUpperHours: 6)
+		let service = MedicationDoseGuidanceService()
+		let tooSoon = service.assessment(for: med, proposedDose: draft, at: now, events: [prior], profile: profile)
+		#expect(tooSoon.reasons == ["This is earlier than your saved minimum interval."])
+		#expect(tooSoon.nextEligibleDate == now.addingTimeInterval(3600))
+		let atFour = service.assessment(for: med, proposedDose: draft, at: now.addingTimeInterval(3600), events: [prior], profile: profile)
+		#expect(atFour.reasons.isEmpty)
+	}
+
 	@Test("Log Dose uses forward-looking copy across midnight and respects exact rolling boundaries")
 	func logDoseCopyAndBoundaries() {
 		let formatter = ISO8601DateFormatter()

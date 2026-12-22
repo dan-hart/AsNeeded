@@ -749,12 +749,14 @@ struct LogDoseView: View {
 				if let warning = warnings.inline {
 					VStack(alignment: .leading, spacing: smallSpacing) {
 						warningRow(warning)
+						MedicationCareNote()
 						if !warnings.review.isEmpty {
 							reviewGuidanceButton(count: warnings.review.count, proxy: proxy)
 						}
 					}
 				} else if showsDemoWarning {
 					demoGuidanceWarning
+					MedicationCareNote()
 				}
 
 				doseStepControls
@@ -941,15 +943,16 @@ struct LogDoseView: View {
 			}
 			// Waiting cannot resolve an individual amount or a unit mismatch.
 			if !hasPerDoseIssue, !isBackdated, let nextEligibleDate = assessment.nextEligibleDate, nextEligibleDate > doseDate {
-				Label("Next time within saved limits: \(nextEligibleDate.formatted(date: .abbreviated, time: .shortened)).",
-					systemSymbol: .clockBadgeExclamationmark)
-					.font(.customFont(fontFamily, style: .footnote))
-					.foregroundStyle(.secondary)
+				DoseTimestampButton(date: nextEligibleDate, context: .withinSavedLimits)
+					.id(nextEligibleDate)
 			}
 			if !isBackdated, let maximum = assessment.maxDailyAmount {
 				Label(dailyGuidanceText(maximum: maximum, assessment: assessment), systemSymbol: .chartBarFill)
 					.font(.customFont(fontFamily, style: .footnote))
 					.foregroundStyle(.secondary)
+			}
+			if warnings.inline == nil {
+				MedicationCareNote(showsBasis: true)
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)

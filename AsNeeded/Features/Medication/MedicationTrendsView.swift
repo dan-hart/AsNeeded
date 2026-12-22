@@ -28,6 +28,11 @@ struct MedicationTrendsView: View {
 
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@State private var showSupportPage = false
+	@State private var portfolioScope: UUID?
+	@State private var portfolioDisplay: PortfolioTrendsView.Display = .insights
+	private var scopedMedication: ANMedicationConcept? {
+		viewModel.medications.first { $0.id == portfolioScope }
+	}
 	@StateObject private var viewModel = MedicationTrendsViewModel()
 	@EnvironmentObject private var navigationManager: NavigationManager
 	@Environment(\.fontFamily) private var fontFamily
@@ -60,7 +65,8 @@ struct MedicationTrendsView: View {
 		return series.first { $0.group == group } ?? series.first
 	}
 	private var canSwitchDoseMode: Bool {
-		guard !demoMode.isEnabled, let medication = viewModel.selectedMedication else { return false }
+		guard !demoMode.isEnabled, (widgetScope != nil || (portfolioDisplay == .chart && scopedMedication != nil)),
+			let medication = viewModel.selectedMedication else { return false }
 		if activity?.hasConversions == true { return true }
 		guard let mapping = medication.friendlyDoseConversion, medication.quantity != nil else { return false }
 		return FriendlyDoseConversionService.supports(medication.prescribedUnit ?? .unit, using: mapping)
@@ -101,7 +107,22 @@ struct MedicationTrendsView: View {
 			ScrollView {
 				LazyVStack(alignment: .leading, spacing: sectionSpacing) {
 					if demoMode.isEnabled { DemoModeBanner() }
-					if let med = viewModel.selectedMedication, let activity {
+					if widgetScope == nil, !viewModel.medications.isEmpty, let selectedRange {
+						portfolioControls
+						if portfolioDisplay == .chart, let med = scopedMedication,
+							viewModel.selectedMedicationID == med.id, let activity {
+							if activity.entryCount == 0 { emptyPeriod(for: med) }
+							else { activityContent(activity, for: med) }
+						} else {
+							let visible = scopedMedication.map { [$0] } ?? viewModel.medications
+							let series = viewModel.portfolio(in: selectedRange, scope: scopedMedication?.id)
+							PortfolioTrendsView(medications: visible, series: series,
+								range: selectedRange, display: portfolioDisplay, demo: demoMode.isEnabled)
+							if series.total == 0 {
+								portfolioEmptyActions
+							}
+						}
+					} else if let med = viewModel.selectedMedication, let activity {
 						medicationMenu
 						if activity.entryCount == 0 {
 							emptyPeriod(for: med)
@@ -133,6 +154,7 @@ struct MedicationTrendsView: View {
 				}
 				.padding()
 			}
+			.background(widgetScope == nil ? Color(uiColor: .systemGroupedBackground) : Color.clear)
 			.customNavigationTitle("Trends", displayMode: .large)
 			.navigationDestination(isPresented: $showSupportPage) { SupportView() }
 			.onChange(of: viewModel.selectedMedicationID) { _, _ in
@@ -142,7 +164,7 @@ struct MedicationTrendsView: View {
 			}
 			.onChange(of: selectedRange) { _, _ in chartSelection = nil }
 			.toolbar {
-				if viewModel.selectedMedication != nil {
+				if !viewModel.medications.isEmpty {
 					ToolbarItemGroup(placement: .topBarTrailing) {
 						timeRangeMenu
 						if canSwitchDoseMode { DoseDisplayModeMenu(selection: $doseDisplayMode) }
@@ -156,7 +178,7 @@ struct MedicationTrendsView: View {
 				})
 			}
 			.sheet(isPresented: $showCustomRange) {
-				MedicationDateRangeSheet(initialRange: selectedRange, earliestEvent: viewModel.events.first?.date) { range in
+				MedicationDateRangeSheet(initialRange: selectedRange, earliestEvent: widgetScope != nil ? viewModel.events.first?.date : viewModel.earliestPortfolioLog) { range in
 					customRange = range
 				}
 			}
@@ -170,6 +192,60 @@ struct MedicationTrendsView: View {
 			.onChange(of: navigationManager.selectedTab) { _, tab in
 				viewModel.setTabActive(tab == 2)
 			}
+		}
+	}
+
+	@ViewBuilder
+	private var portfolioEmptyActions: some View {
+		if viewModel.hasPortfolioLogToday(scope: scopedMedication?.id) {
+			Button("View Today in History") {
+				navigationManager.navigateToHistory(date: .now, medicationID: scopedMedication?.id.uuidString)
+			}
+			.frame(minHeight: 44)
+		} else if viewModel.earliestPortfolioLog != nil {
+			Button("Choose Dates") { showCustomRange = true }.frame(minHeight: 44)
+		}
+	}
+
+	private var portfolioControls: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			let layout = dynamicTypeSize.isAccessibilitySize
+				? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+			layout {
+				Menu {
+					Button("All medications") { portfolioScope = nil }
+					ForEach(viewModel.medications) { med in
+						Button {
+							viewModel.selectedMedicationID = med.id
+							portfolioScope = med.id
+						} label: { Text(med.demoDisplayName).demoNameRedacted() }
+					}
+				} label: {
+					HStack(spacing: 5) {
+						if let med = scopedMedication {
+							Text(med.demoDisplayName).demoNameRedacted()
+						} else {
+							Text("All medications")
+						}
+						Image(systemSymbol: .chevronDown).font(.caption2.weight(.semibold)).accessibilityHidden(true)
+					}
+					.font(.customFont(fontFamily, style: .headline, weight: .semibold))
+					.padding(.horizontal, 12).padding(.vertical, 6)
+					.frame(minHeight: 44)
+					.background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+				}
+				.tint(.primary)
+				.accessibilityLabel("Trends medication filter")
+				.accessibilityValue(scopedMedication?.demoDisplayName ?? String(localized: "All medications"))
+				if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 6) }
+				Text(rangeTitle)
+					.font(.customFont(fontFamily, style: .subheadline)).foregroundStyle(.secondary)
+			}
+			Picker("Visualization", selection: $portfolioDisplay) {
+				Text("Insights").tag(PortfolioTrendsView.Display.insights)
+				Text("Chart").tag(PortfolioTrendsView.Display.chart)
+			}
+			.pickerStyle(.segmented)
 		}
 	}
 
@@ -387,12 +463,16 @@ struct MedicationTrendsView: View {
 		TimelineView(.everyMinute) { context in
 			let availability = viewModel.doseAvailability(at: context.date)
 			if needsReview(availability, at: context.date) {
-				if demoMode.isEnabled {
-					insightBadge(text: demoMode.warningTitle, tint: demoMode.warningColor, symbol: demoMode.warningSymbol)
-				} else if let nextDate = availability.eligibleDate {
-					insightBadge(text: String(localized: "Next saved window \(nextDate.formatted(date: .abbreviated, time: .shortened))"), tint: .orange)
-				} else {
-					insightBadge(text: availability.message, tint: .secondary)
+				VStack(alignment: .leading, spacing: 4) {
+					if demoMode.isEnabled {
+						insightBadge(text: demoMode.warningTitle, tint: demoMode.warningColor, symbol: demoMode.warningSymbol)
+					} else if let nextDate = availability.eligibleDate {
+						DoseTimestampButton(date: nextDate, context: .savedWindow)
+							.id(nextDate)
+					} else {
+						insightBadge(text: availability.message, tint: .secondary)
+					}
+					MedicationCareNote()
 				}
 			}
 		}

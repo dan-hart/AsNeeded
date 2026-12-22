@@ -103,14 +103,42 @@ class DosePickerWiringTests(unittest.TestCase):
 		self.assertIn(".background(palette.background, in: Capsule())", button)
 		features = root / "AsNeeded/Features/Medication"
 		history = (features / "MedicationHistoryView.swift").read_text()
-		wiring = history.split("private var primaryLogDoseButton:", 1)[1].split("private func quickLog(", 1)[0]
+		wiring = history.split("private var primaryLogDoseButton:", 1)[1].split("private var historyMedicationMenu:", 1)[0]
 		self.assertIn("FloatingLogDoseButton(", wiring)
 		self.assertIn("showLogDosePicker = true", wiring)
 		self.assertNotIn("tint:", wiring)
 		self.assertNotIn("displayColor", wiring)
-		for tab in ("MedicationListView", "MedicationTrendsView"):
-			with self.subTest(tab=tab):
-				self.assertNotIn("FloatingLogDoseButton(", (features / f"{tab}.swift").read_text())
+		self.assertNotIn("FloatingLogDoseButton(", (features / "MedicationTrendsView.swift").read_text())
+
+	def test_floating_log_dose_only_opens_picker_on_medication_and_history(self):
+		app = Path(__file__).resolve().parents[2] / "AsNeeded"
+		button = (app / "Views/Components/FloatingLogDoseButton.swift").read_text()
+		self.assertIn("Button(action: choose)", button)
+		self.assertIn("onChoose()", button)
+		self.assertIn('accessibilityHint("Choose a medication to record a dose")', button)
+		for forbidden in ("gesture(", "LongPress", "doseLogPressGesture", "doseLogHoldRing",
+			"QuickLog", "quickLog", "accessibilityAction", "ANMedicationConcept"):
+			self.assertNotIn(forbidden, button)
+		for filename in ("MedicationListView.swift", "MedicationHistoryView.swift"):
+			with self.subTest(surface=filename):
+				source = (app / "Features/Medication" / filename).read_text()
+				self.assertIn("FloatingLogDoseButton(scrollState: floatingLogDoseScroll", source)
+				self.assertIn("onChoose: openLogDosePicker", source)
+				open_picker = source.split("private func openLogDosePicker() {", 1)[1].split("\n\t}", 1)[0]
+				self.assertIn("showLogDosePicker = true", open_picker)
+				self.assertNotIn("quickLog", open_picker)
+				self.assertNotIn("floatingQuickLogMedication", source)
+		tip = (app / "Services/AppTips.swift").read_text().split("struct HistoryFilterTip", 1)[0]
+		self.assertNotIn("Hold to log", tip)
+
+	def test_medication_tab_keeps_its_floating_dose_picker(self):
+		features = Path(__file__).resolve().parents[2] / "AsNeeded/Features/Medication"
+		medication = (features / "MedicationListView.swift").read_text()
+		self.assertRegex(medication, r"\.overlay\(alignment: \.bottomTrailing\)\s*\{\s*if showsFloatingLogDose\s*\{\s*primaryLogDoseButton")
+		self.assertRegex(medication, r"\.safeAreaInset\(edge: \.bottom, spacing: 0\)\s*\{\s*if showsFloatingLogDose")
+		self.assertIn("!viewModel.isLoading && viewModel.editMode == .inactive && !loggableMedications.isEmpty", medication)
+		self.assertIn(".collapsesFloatingLogDose(floatingLogDoseScroll)", medication)
+		self.assertIn("LogDosePickerSheet(medications: loggableMedications", medication)
 
 	def test_card_tap_reviews_and_hold_uses_its_own_saved_dose(self):
 		root = Path(__file__).resolve().parents[2]
@@ -132,25 +160,87 @@ class DosePickerWiringTests(unittest.TestCase):
 		components = Path(__file__).resolve().parents[2] / "AsNeeded/Views/Components"
 		actions = (components / "QuickLogActions.swift").read_text()
 		self.assertIn("onHold: quickLog", actions)
-		self.assertIn("recognizer.minimumPressDuration = 0.5", actions)
-		self.assertIn("if state == .began { pendingHold?() }", actions)
+		self.assertIn("recognizer.minimumPressDuration = DoseLogPressState.holdDuration", actions)
+		self.assertIn("handleUIGestureRecognizerAction", actions)
+		self.assertIn("if recognizer.state == .began { recognizer.completeHold() }", actions)
+		self.assertLess(actions.index("pendingHold = nil"), actions.index("action?()"))
 		self.assertIn("pendingHold = onHold", actions)
+		self.assertIn("try await clock.sleep(until: deadline)", actions)
+		self.assertIn("override func touchesCancelled", actions)
 		self.assertIn('Button("Quick log default dose", action: quickLog)', actions)
 		self.assertIn("await onQuickLog()", actions)
 
-	def test_history_keeps_quick_log_on_the_picker_and_floating_button(self):
+	def test_quick_log_feedback_is_tied_to_success_not_touch(self):
+		app = Path(__file__).resolve().parents[2] / "AsNeeded"
+		model = (app / "Features/Medication/ViewModels/MedicationListViewModel.swift").read_text()
+		quick_log = model.split("func quickLog(medication displayedMedication:", 1)[1].split("func undoLastQuickLog", 1)[0]
+		success = quick_log.split("if updateSuccess, eventSuccess {", 1)[1].split("} else {", 1)[0]
+		self.assertIn("onQuickLogSaved()", success)
+		for component in ("QuickLogActions.swift", "DoseLogPressGestureModifier.swift"):
+			gesture = (app / "Views/Components" / component).read_text()
+			self.assertNotIn("heavyImpact()", gesture)
+
+	def test_history_picker_keeps_quick_log_on_medication_rows(self):
 		app = Path(__file__).resolve().parents[2] / "AsNeeded"
 		history = (app / "Features/Medication/MedicationHistoryView.swift").read_text()
 		picker = (app / "Views/Components/LogDosePickerSheet.swift").read_text()
-		floating = (app / "Views/Components/FloatingLogDoseButton.swift").read_text()
 		self.assertIn("onQuickLog: quickLogAction(for: medication)", picker)
 		self.assertIn("await onQuickLog(medication)", picker)
 		self.assertIn("await quickLogCoordinator.quickLog(medication: medication)", history)
-		self.assertIn("onQuickLog: medication.map", history)
-		self.assertIn("await quickLogCoordinator.quickLog(medication: current)", history)
-		self.assertIn("onTap: choose, onQuickLog: onQuickLog", floating)
-		self.assertIn(".accessibilityActions", floating)
-		self.assertIn("await onQuickLog()", floating)
+
+
+class HistoryReflectionWiringTests(unittest.TestCase):
+	def test_reflection_is_a_discoverable_leading_swipe_and_not_a_setting_change(self):
+		root = Path(__file__).resolve().parents[2]
+		features = root / "AsNeeded/Features/Medication"
+		source = (features / "MedicationHistoryView.swift").read_text()
+		row = source.split("private func historyRow(", 1)[1].split("private func reflectionBadge(", 1)[0]
+		self.assertRegex(row, r'if reflectionsEnabled \{\s*Label\("Swipe to reflect"')
+		self.assertRegex(row, r"\.swipeActions\(edge: \.leading, allowsFullSwipe: true\) \{\s*if reflectionsEnabled \{\s*Button")
+		swipe = row.split(".swipeActions(edge: .leading,", 1)[1].split(".swipeActions(edge: .trailing)", 1)[0]
+		self.assertIn("requestReflection(for: event)", swipe)
+		self.assertNotIn("await ", swipe)
+		# SwiftUI exposes the native swipe action to accessibility. Do not add it twice.
+		self.assertIn("Label(reflectionAction, systemSymbol: .heartTextSquare)", swipe)
+		self.assertNotIn("Button(reflectionAction)", row)
+		self.assertNotIn("Turn off", row)
+		self.assertNotIn("reflectionPreferences.setEnabled", source)
+		self.assertIn('Toggle("Dose reflections"', (features / "MedicationDetailView.swift").read_text())
+		strings = json.loads((root / "AsNeeded/Localizable.xcstrings").read_text())["strings"]
+		self.assertEqual(set(strings["Swipe to reflect"]["localizations"]), set(strings["Reflect"]["localizations"]))
+
+
+class TrendsPortfolioWiringTests(unittest.TestCase):
+	def test_all_medications_defaults_to_insights_and_shares_date_range_with_chart(self):
+		root = Path(__file__).resolve().parents[2]
+		trends = (root / "AsNeeded/Features/Medication/MedicationTrendsView.swift").read_text()
+		self.assertRegex(trends, r"@State private var portfolioScope: UUID\?\s*@State private var portfolioDisplay: PortfolioTrendsView.Display = \.insights")
+		self.assertIn('Button("All medications") { portfolioScope = nil }', trends)
+		self.assertIn('Text("Insights").tag(PortfolioTrendsView.Display.insights)', trends)
+		self.assertIn('Text("Chart").tag(PortfolioTrendsView.Display.chart)', trends)
+		self.assertIn('viewModel.portfolio(in: selectedRange, scope: scopedMedication?.id)', trends)
+		self.assertIn('range: selectedRange, display: portfolioDisplay', trends)
+		self.assertIn('MedicationDateRangeSheet(initialRange: selectedRange', trends)
+		self.assertNotIn('FloatingLogDoseButton', trends)
+
+	def test_sparse_trends_keep_chart_without_claiming_a_pattern(self):
+		root = Path(__file__).resolve().parents[2]
+		trends = (root / "AsNeeded/Features/Medication/PortfolioTrendsView.swift").read_text()
+		self.assertRegex(trends, r"if display == \.chart \|\| comparable\.isEmpty \{\s*chart\s*\}")
+		self.assertIn('No clear frequency trends yet', trends)
+		self.assertIn('Based on what you logged. Unlogged doses aren’t counted.', trends)
+		self.assertIn('guard input.display == .insights, !input.demo else { return }', trends)
+		self.assertIn('PortfolioHighlightPicker.choose(from: input.candidates)', trends)
+		self.assertIn('guard !Task.isCancelled else { return }', trends)
+
+	def test_usage_widget_handles_no_logs_and_does_not_use_model(self):
+		root = Path(__file__).resolve().parents[2]
+		widget = (root / "AsNeededWidget/WidgetExperienceViews.swift").read_text()
+		self.assertRegex(widget, r'if usage\.count == 0 \{\s*Text\("No doses logged"\)')
+		self.assertIn('usage.loggedDays', widget)
+		self.assertIn('usage.days.count', widget)
+		self.assertIn('if family != .systemSmall, !typeSize.isAccessibilitySize', widget)
+		self.assertNotIn('import FoundationModels', widget)
 
 
 class DisplayPrecisionPolicyTests(unittest.TestCase):

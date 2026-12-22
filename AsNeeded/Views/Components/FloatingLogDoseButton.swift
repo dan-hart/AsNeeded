@@ -1,23 +1,15 @@
-import ANModelKit
 import SFSafeSymbols
 import SwiftUI
 import TipKit
 
-/// The same app-accent chooser and context-specific quick-log action on each logging tab.
+/// Opens the medication picker without selecting a medication or saving a dose.
 struct FloatingLogDoseButton: View {
-	@ObservedObject private var demoMode = DemoModeState.shared
-	let quickLogMedication: ANMedicationConcept?
 	let scrollState: FloatingLogDoseScrollState
 	let onChoose: () -> Void
-	let onQuickLog: (() async -> Bool)?
-	var onSuccess: () -> Void = {}
 	@Environment(\.fontFamily) private var fontFamily
 	@Environment(\.colorScheme) private var colorScheme
 	@Environment(\.colorSchemeContrast) private var contrast
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
-	@State private var isPressed = false
-	@State private var isLongPressing = false
-	@State private var holdProgress: Double = 0
 	@ScaledMetric(relativeTo: .headline) private var iconButtonSize: CGFloat = 58
 
 	var body: some View {
@@ -30,28 +22,14 @@ struct FloatingLogDoseButton: View {
 			.clipShape(Capsule())
 			.background(palette.background, in: Capsule())
 			.contentShape([.interaction, .accessibility], Capsule())
-			.doseLogHoldRing(Capsule(), color: palette.foreground,
-				isHolding: isPressed && onQuickLog != nil, progress: holdProgress)
 			.shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
 			.animation(reduceMotion ? nil : .smooth(duration: 0.3), value: isCollapsed)
 		}
 		.buttonStyle(.plain)
-		.scaleEffect(reduceMotion ? 1 : (isPressed || isLongPressing ? 0.95 : 1))
-		.doseLogPressGesture(isPressed: $isPressed, isLongPressing: $isLongPressing,
-			holdProgress: $holdProgress, onTap: choose, onQuickLog: onQuickLog,
-			onQuickLogSuccess: succeeded, onHoldWithoutQuickLog: choose)
 		.accessibilityLabel("Log dose")
-		.accessibilityHint(quickLogMedication.map { String(localized: "Choose a medication, or hold to log the default dose for \($0.demoDisplayName)") } ?? String(localized: "Choose a medication to record a dose"))
-		.accessibilityActions {
-			if let medication = quickLogMedication, let onQuickLog {
-				Button("Quick log default dose for \(medication.demoDisplayName)") {
-					Task { if await onQuickLog() { succeeded() } }
-				}
-			}
-		}
+		.accessibilityHint("Choose a medication to record a dose")
+		.accessibilityIdentifier("floating-log-dose")
 		.popoverTip(AppTips.isConfigured ? LogDoseTip() : nil)
-		// Replacing the target cancels an unfinished hold through the gesture's onDisappear.
-		.id(quickLogMedication?.id)
 		.padding(.trailing, 20)
 		.padding(.bottom, 16)
 	}
@@ -59,11 +37,6 @@ struct FloatingLogDoseButton: View {
 	private func choose() {
 		AppTips.didOpenDosePicker()
 		onChoose()
-	}
-
-	private func succeeded() {
-		AppTips.didQuickLog()
-		onSuccess()
 	}
 }
 

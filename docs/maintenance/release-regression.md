@@ -29,11 +29,19 @@ See the [synthetic demo data guide](demo-data/README.md) for a test fixture and 
 
 ## 1.4 Medication and Trends
 
-These checks replace the 1.3 floating action, row hold and chart checks below for 1.4. Keep testing the History floating action and picker holds.
+These checks replace the 1.3 floating action, row hold and chart checks below for 1.4. Keep testing the Medication and History floating pickers and medication-specific holds.
+
+- On a populated Medication tab, verify the floating Log Dose button opens the chooser without logging. Select a medication and cancel its review form. Scroll down and back up: verify the icon-only and expanded button both open the chooser. With an eligible last-logged medication, hold the floating button past the Quick Log threshold: it must not save, change stock or offer Undo. Repeat on History with an eligible selected medication. Verify the floating buttons offer only the picker action to VoiceOver. On a medication card or picker row, verify the hold still saves that medication exactly once and offers Undo. Verify the button is hidden while editing and when no active medications remain. Confirm History keeps its button and Trends has none.
 
 - Add a name-only medication from either empty tab. Check that Log Dose opens review directly, starts at zero without a saved dose, and cannot save on hold. Cancel, submit a reviewed amount, then undo. Check the affected card after each operation. Verify warnings, stock, edit mode and archived rows.
 - Compare zero, one and two records. Verify the today shortcut and the older-records date picker. Compare six entries on three dates with six on four dates. Confirm that changing medication or range recomputes the count and Automatic view. Try mixed units and each manual view. Scrub bars and gaps and verify the History handoff.
 - Repeat at accessibility text sizes. Check VoiceOver action names, amount and time grouping, adjustable chart values and Demo Mode masking.
+
+## 1.4 History reflections
+
+- On an enabled dose, check the swipe hint and partially swipe right in a left-to-right layout. Tap Reflect. Repeat with a full swipe and with an entry that already has a reflection; the editor opens without changing the record until Save. Cancel and check the original entry.
+- Verify the named VoiceOver action, and confirm that left swipe still offers Edit and Delete. In a right-to-left layout, confirm the reflection action mirrors to the leading edge.
+- Turn off Dose reflections in Medication Details. The hint, swipe, and accessibility action should disappear for that medication only, while saved notes and dose editing stay available. Verify Demo Mode still asks before revealing reflection fields.
 
 ## 1.3 interaction refinements
 

@@ -15,6 +15,21 @@ struct SettingsDebugSectionView: View {
 				.fontWeight(.semibold)
 				.accessibilityAddTraits(.isHeader)
 
+			#if os(iOS)
+				NavigationLink {
+					ScheduledMedicationPreview()
+				} label: {
+					SettingsNavigationRowLabel(
+						title: String(localized: "Scheduled Medication Preview"),
+						subtitle: String(localized: "Try a fictional schedule without changing your data"),
+						icon: .calendar,
+						iconColor: .accent
+					)
+				}
+				.buttonStyle(.plain)
+				.accessibilityIdentifier("scheduledMedicationPreview")
+			#endif
+
 			Button {
 				showThankYouView = true
 			} label: {

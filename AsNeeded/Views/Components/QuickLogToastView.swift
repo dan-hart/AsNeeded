@@ -150,15 +150,13 @@ struct QuickLogToastView: View {
 					.foregroundStyle(.secondary)
 					.noTruncate()
 			}
-			if !demoMode.isEnabled, let nextWindowText = feedback?.nextWindowText {
-				Text(nextWindowText)
-					.font(.customFont(fontFamily, style: .caption, weight: .semibold))
-					.foregroundStyle(toneColor)
-					.noTruncate()
+			if !demoMode.isEnabled, let feedback, feedback.nextWindowText != nil, let nextDate = feedback.nextDoseDate {
+				DoseTimestampButton(date: nextDate, context: .doseWindow)
+					.id(nextDate)
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
-		.accessibilityElement(children: .combine)
+		.accessibilityElement(children: .contain)
 	}
 
 	private var formattedDose: String {

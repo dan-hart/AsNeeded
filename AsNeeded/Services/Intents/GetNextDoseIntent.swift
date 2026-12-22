@@ -86,9 +86,7 @@ struct NextDoseView: View {
 			}
 			Text(statusText)
 				.font(.customFont(fontFamily, style: .subheadline))
-			Text("Based on saved limits and logged doses. Follow your prescription and care instructions.")
-				.font(.customFont(fontFamily, style: .caption))
-				.foregroundStyle(.secondary)
+			MedicationCareNote(showsBasis: true)
 		}
 		.padding()
 	}

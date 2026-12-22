@@ -161,30 +161,46 @@ struct UsageExperienceView: View {
 					.noTruncate()
 				Text("7 complete days · ending yesterday")
 					.font(.customFont(fontFamily, style: .caption2)).foregroundStyle(.secondary)
-				if usage.quantitiesComplete {
-					Text("\(String(localized: "Logged")): \(widgetQuantity(usage.total, unit: usage.unit, conversion: usage.doseConversion))")
-						.font(.customFont(fontFamily, style: family == .systemSmall ? .headline : .title2, weight: .semibold))
+				if usage.count == 0 {
+					Text("No doses logged").font(.customFont(fontFamily, style: .headline))
+				} else if usage.quantitiesComplete {
+					HStack(alignment: .firstTextBaseline, spacing: 8) {
+						Text("\(String(localized: "Logged")): \(widgetQuantity(usage.total, unit: usage.unit, conversion: usage.doseConversion))")
+							.font(.customFont(fontFamily, style: family == .systemSmall ? .headline : .title2, weight: .semibold))
+							.fixedSize(horizontal: false, vertical: true)
+							.layoutPriority(1)
+						if family != .systemSmall, !typeSize.isAccessibilitySize {
+							Spacer(minLength: 0)
+							loggedDays(for: usage)
+								.multilineTextAlignment(.trailing)
+								.fixedSize(horizontal: false, vertical: true)
+						}
+					}
 					if !typeSize.isAccessibilitySize { WidgetUsageBars(days: usage.days, unit: usage.unit, conversion: usage.doseConversion, showLabels: family != .systemSmall) }
 					if family == .systemLarge, let previous = usage.previousTotal {
 						Text("Previous 7 days: \(widgetQuantity(previous, unit: usage.unit, conversion: usage.doseConversion))")
 							.font(.customFont(fontFamily, style: .caption)).foregroundStyle(.secondary)
 					}
-				} else if usage.count > 0 {
+				} else {
 					Text("\(usage.count) doses logged")
 						.font(.customFont(fontFamily, style: .headline))
+					if family != .systemSmall, !typeSize.isAccessibilitySize { loggedDays(for: usage) }
 					Text("Quantity incomplete")
 						.font(.customFont(fontFamily, style: .caption2)).foregroundStyle(.secondary)
 					Text("Review History")
 						.font(.customFont(fontFamily, style: .caption, weight: .semibold)).foregroundStyle(Color.accentColor)
-				}
-				if usage.count == 0, !usage.quantitiesComplete {
-					Text("No doses logged").font(.customFont(fontFamily, style: .headline))
 				}
 				Spacer(minLength: 0)
 			}
 			.privacySensitive()
 			.widgetURL(usage.quantitiesComplete ? WidgetNavigationRoute.trends(medication.id, days: 7).url : WidgetNavigationRoute.history(medication.id).url)
 		} else { WidgetEmptyView(state: entry.projection.state) }
+	}
+
+	private func loggedDays(for usage: WidgetExperienceProjection.Usage) -> some View {
+		Text("Days with logs: \(usage.loggedDays) of \(usage.days.count)")
+			.font(.customFont(fontFamily, style: .caption2))
+			.foregroundStyle(.secondary)
 	}
 }
 

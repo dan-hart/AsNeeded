@@ -31,6 +31,20 @@ struct MedicationSafetyProfileStoreTests {
 		#expect(store.profile(for: medicationID) == profile)
 	}
 
+	@Test("Older profile JSON keeps its limits without inventing a label range")
+	func legacyProfileKeepsLimits() throws {
+		let id = "FCD55470-0321-4864-8B5D-F83F1BC2F437"
+		let old = Data("""
+			{"\(id)":{"minimumHoursBetweenDoses":4,"cautionHoursBetweenDoses":6,"maxDailyAmount":12,
+			"duplicateDoseWindowMinutes":30,"refillLeadDays":5}}
+			""".utf8)
+		let profile = try #require(MedicationSafetyProfileStore.decodeProfiles(old)[id])
+		#expect(profile.minimumHoursBetweenDoses == 4)
+		#expect(profile.maxDailyAmount == 12)
+		#expect(profile.cautionHoursBetweenDoses == 6)
+		#expect(profile.labelIntervalUpperHours == nil)
+	}
+
 	@Test("Saving an empty profile removes stored data")
 	func saveEmptyProfileRemovesStoredData() {
 		let defaults = makeDefaults()

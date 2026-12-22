@@ -395,10 +395,15 @@ struct MedicationDetailView: View {
                         .font(.customFont(fontFamily, style: .headline, weight: .semibold))
                         .accessibilityAddTraits(.isHeader)
 
-                    Text(summary.headline)
-                        .font(.customFont(fontFamily, style: .subheadline, weight: .medium))
-                        .foregroundStyle(summaryColor(for: summary.severity))
-                        .fixedSize(horizontal: false, vertical: true)
+					if let nextWindowDate = summary.nextWindowDate {
+						DoseTimestampButton(date: nextWindowDate, context: .doseWindow)
+							.id(nextWindowDate)
+					} else {
+						Text(summary.headline)
+							.font(.customFont(fontFamily, style: .subheadline, weight: .medium))
+							.foregroundStyle(summaryColor(for: summary.severity))
+							.fixedSize(horizontal: false, vertical: true)
+					}
                 }
 
 				if !dynamicTypeSize.isAccessibilitySize { Spacer() }
@@ -434,10 +439,7 @@ struct MedicationDetailView: View {
                 }
 
                 confidenceRow(icon: .shippingboxFill, text: summary.refillText, color: .secondary)
-				Text("Based only on your saved limits and logged doses. Follow your prescription and care instructions.")
-					.font(.customFont(fontFamily, style: .caption))
-					.foregroundStyle(.secondary)
-					.fixedSize(horizontal: false, vertical: true)
+				MedicationCareNote(showsBasis: true)
             }
         }
         .padding(adaptiveCardPadding)

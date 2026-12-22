@@ -44,6 +44,8 @@ struct MedicationStatusSummaryServiceTests {
 			#expect(card.reviewReasons.count == warningCount)
 			#expect(card.nextWindowText == detail.nextWindowText)
 			#expect((card.nextWindowText == nil) == (hours == 24))
+			#expect(card.nextWindowDate == detail.nextWindowDate)
+			#expect((card.nextWindowDate == nil) == (hours == 24))
 			#expect(detail.refillText.contains("Low stock"))
 		}
 	}
@@ -60,6 +62,49 @@ struct MedicationStatusSummaryServiceTests {
 		let card = service.cardSummary(for: med, at: referenceDate, events: [recent], profile: .empty)
 		#expect(card.lastDose?.id == recent.id)
 		#expect(card.reviewReasons == ["This looks close to a recent duplicate log."])
+	}
+
+	@Test("Dose Check explains duplicate timing and distinguishes logged amount from the projected total")
+	func cardWarningEvidence() throws {
+		let med = medication()
+		let latest = event(medication: med, hoursAgo: 0.25)
+		let expired = event(medication: med, hoursAgo: 24, amount: 50)
+		let card = MedicationStatusSummaryService().cardSummary(
+			for: med, at: referenceDate, events: [latest, expired],
+			profile: MedicationSafetyProfile(minimumHoursBetweenDoses: 4, maxDailyAmount: 4))
+		let rows = card.reviewWarnings
+		#expect(rows.count == 3)
+		#expect(rows.first?.details.contains { $0.contains("30 minutes") } == true)
+		#expect(rows.first?.details.contains { $0.contains("2 tablets") } == true)
+		#expect(rows.dropFirst().first?.details.contains { $0.contains("15 minutes") } == true)
+		#expect(rows.dropFirst().first?.details.contains { $0.contains("4 hours") } == true)
+		let daily = try #require(rows.last?.details)
+		#expect(daily.contains("Last 24 Hours: 2 tablets"))
+		#expect(daily.contains("With this dose: 4 tablets of 4 tablets in 24 hours"))
+	}
+
+	@Test("Dose Check never presents an incompatible rolling total as complete")
+	func mixedWarningEvidence() {
+		let med = medication()
+		let mixed = ANEventConcept(eventType: .doseTaken, medication: med,
+			dose: .init(amount: 20, unit: .milliliter), date: referenceDate.addingTimeInterval(-3600))
+		let card = MedicationStatusSummaryService().cardSummary(
+			for: med, at: referenceDate, events: [mixed, event(medication: med, hoursAgo: 2)],
+			profile: MedicationSafetyProfile(maxDailyAmount: 4))
+		let details = card.reviewWarnings.flatMap(\.details)
+		#expect(details.contains { $0.contains("4 tablets") })
+		#expect(!details.contains { $0.contains("With this dose") || $0.contains("Last 24 Hours:") })
+	}
+
+	@Test("Duplicate review does not invent a recorded amount")
+	func missingDuplicateEvidence() throws {
+		let med = medication()
+		let partial = ANEventConcept(eventType: .doseTaken, medication: med, dose: nil, date: referenceDate)
+		let card = MedicationStatusSummaryService().cardSummary(
+			for: med, at: referenceDate, events: [partial], profile: .empty)
+		let warning = try #require(card.reviewWarnings.first)
+		#expect(warning.details.contains("No usable amount recorded"))
+		#expect(!warning.details.contains { $0.contains("2 tablets") })
 	}
 
 	private let calendar = Calendar(identifier: .gregorian)
@@ -111,6 +156,7 @@ struct MedicationStatusSummaryServiceTests {
 		#expect(summary.nextWindowText?.contains("Next dose window") == true)
 		let expectedNextTime = DateFormatter.localizedString(from: referenceDate.addingTimeInterval(2 * 3600), dateStyle: .none, timeStyle: .short)
 		#expect(summary.nextWindowText?.contains(expectedNextTime) == true)
+		#expect(summary.nextWindowDate == referenceDate.addingTimeInterval(2 * 3600))
 		#expect(summary.severity == .warning)
 		#expect(summary.badgeText == "Waiting")
 	}

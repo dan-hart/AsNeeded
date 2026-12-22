@@ -32,11 +32,24 @@ struct MedicationDoseGuidanceService {
 		case warning
 	}
 
+	struct Warning: Equatable {
+		enum Evidence: Equatable {
+			case duplicate(date: Date, dose: ANDoseConcept?, windowMinutes: Int)
+			case timing(elapsed: TimeInterval, hours: Double)
+			case rolling(logged: Double?, projected: Double?, maximum: Double, unit: ANUnitConcept?)
+			case unavailable(maximum: Double?, unit: ANUnitConcept?, proposed: ANDoseConcept?, minimumHours: Double?)
+		}
+
+		let reason: String
+		let evidence: Evidence
+	}
+
 	struct Assessment: Equatable {
 		let severity: Severity
 		let headline: String
 		let detail: String
-		let reasons: [String]
+		let warnings: [Warning]
+		var reasons: [String] { warnings.map(\.reason) }
 		let nextEligibleDate: Date?
 		let lastDoseDate: Date?
 		let dailyTotal: Double
@@ -199,7 +212,7 @@ struct MedicationDoseGuidanceService {
 			: availability(for: proposedMedication, at: date, profile: profile) { filteredEvents }
 		let nextEligibleDate = availability.eligibleDate
 
-		var reasons: [String] = []
+		var warnings: [Warning] = []
 		var severity: Severity = .clear
 		let proposedUnit = maximum != nil ? medication.prescribedUnit : (proposedDose?.unit ?? medication.prescribedUnit)
 		let dailyTotal = dailyAmount(
@@ -215,39 +228,53 @@ struct MedicationDoseGuidanceService {
 			profile: profile
 		)
 
-		if duplicateCandidate {
-			reasons.append(String(localized: "This looks close to a recent duplicate log."))
+		if duplicateCandidate, let latest = filteredEvents.last {
+			warnings.append(Warning(reason: String(localized: "This looks close to a recent duplicate log."),
+				evidence: .duplicate(date: latest.date, dose: latest.dose, windowMinutes: profile.duplicateDoseWindowMinutes)))
 			severity = .warning
 		}
 
 		if case let .unavailable(reason) = availability {
-			reasons.append(String(localized: reason))
+			warnings.append(Warning(reason: String(localized: reason), evidence: .unavailable(
+				maximum: maximum, unit: limits.unit, proposed: proposedDose, minimumHours: limits.minimumHours)))
 			severity = .warning
 		}
 
 		let minimumHours = limits.minimumHours
 		if let minimumHours, let lastDoseDate, date.timeIntervalSince(lastDoseDate) < minimumHours * 3600 {
-			reasons.append(useLogDoseWarningCopy
+			let reason = useLogDoseWarningCopy
 				? String(localized: "It’s too soon to log another dose based on the time you set between doses.")
-				: String(localized: "This is earlier than your saved minimum interval."))
+				: String(localized: "This is earlier than your saved minimum interval.")
+			warnings.append(Warning(reason: reason, evidence: .timing(
+				elapsed: date.timeIntervalSince(lastDoseDate), hours: minimumHours)))
 			severity = .warning
-		} else if let cautionHoursBetweenDoses = profile.normalizedCautionHoursBetweenDoses,
-		          let lastDoseDate,
-		          date.timeIntervalSince(lastDoseDate) < cautionHoursBetweenDoses * 3600
-		{
-			reasons.append(String(localized: "This is still inside your caution window."))
-			severity = max(severity, .caution)
 		}
 
 		if let maxDailyAmount = maximum {
-			if !SavedDoseLimits.quantityFits(projectedDailyTotal, maximum: maxDailyAmount) {
-				reasons.append(useLogDoseWarningCopy
-					? String(localized: "Adding this dose would put you over your limit for the past 24 hours.")
-					: String(localized: "This would exceed your saved daily limit."))
-				severity = .warning
-			} else if projectedDailyTotal >= maxDailyAmount * 0.8 {
-				reasons.append(String(localized: "This would bring you close to your saved daily limit."))
-				severity = max(severity, .caution)
+			let exceeds = !SavedDoseLimits.quantityFits(projectedDailyTotal, maximum: maxDailyAmount)
+			if exceeds || projectedDailyTotal >= maxDailyAmount * 0.8 {
+				let reason = if exceeds {
+					useLogDoseWarningCopy
+						? String(localized: "Adding this dose would put you over your limit for the past 24 hours.")
+						: String(localized: "This would exceed your saved daily limit.")
+				} else {
+					String(localized: "This would bring you close to your saved daily limit.")
+				}
+				// The arithmetic used to flag a warning is unchanged. Never present a compatible
+				// subtotal as the complete 24-hour amount when some records couldn't be counted.
+				let windowStart = SavedDoseLimits.windowStart(endingAt: date)
+				let hasCompleteTotal = limits.unit != nil && dailyTotal.isFinite && filteredEvents.lazy
+					.filter { $0.date > windowStart }
+					.allSatisfy { entry in
+						guard let dose = entry.dose else { return false }
+						return dose.unit == limits.unit && dose.amount.isFinite && dose.amount > 0
+					}
+				let hasProjection = hasCompleteTotal && !incompatibleProposedUnit &&
+					proposedDose.map { $0.amount.isFinite && $0.amount > 0 } == true && projectedDailyTotal.isFinite
+				warnings.append(Warning(reason: reason, evidence: .rolling(
+					logged: hasCompleteTotal ? dailyTotal : nil, projected: hasProjection ? projectedDailyTotal : nil,
+					maximum: maxDailyAmount, unit: limits.unit)))
+				severity = exceeds ? .warning : max(severity, .caution)
 			}
 		}
 
@@ -257,12 +284,12 @@ struct MedicationDoseGuidanceService {
 		switch severity {
 		case .warning:
 			headline = String(localized: "Review before logging")
-			detail = reasons.first ?? String(localized: "This dose is outside your saved guidance.")
+			detail = warnings.first?.reason ?? String(localized: "This dose is outside your saved guidance.")
 		case .caution:
 			headline = String(localized: "Close to a saved guardrail")
-			detail = reasons.first ?? String(localized: "This dose is still worth a second look.")
+			detail = warnings.first?.reason ?? String(localized: "This dose is still worth a second look.")
 		case .clear:
-			let hasGuidance = !profile.isEmpty || medication.minimumHoursBetweenDoses != nil || medication.maximumDailyDoseAmount != nil
+			let hasGuidance = limits.minimumHours != nil || maximum != nil
 			headline = hasGuidance ? String(localized: "Within saved guidance") : String(localized: "No saved guardrails")
 			detail = !hasGuidance
 				? String(localized: "Add dose timing or refill guardrails in medication settings if you want more guidance.")
@@ -273,7 +300,7 @@ struct MedicationDoseGuidanceService {
 			severity: severity,
 			headline: headline,
 			detail: detail,
-			reasons: reasons,
+			warnings: warnings,
 			nextEligibleDate: nextEligibleDate,
 			lastDoseDate: lastDoseDate,
 			dailyTotal: dailyTotal,

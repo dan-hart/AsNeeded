@@ -18,6 +18,7 @@ struct MedicationListView: View {
 	@Environment(\.scenePhase) private var scenePhase
     @Environment(\.fontFamily) private var fontFamily
 	@State private var quickLogError = false
+	@State private var floatingLogDoseScroll = FloatingLogDoseScrollState()
 	@State private var showLogDosePicker = false
 	@State private var pendingPickerMedication: ANMedicationConcept?
 	@State private var logDoseSearchQuery = ""
@@ -31,6 +32,7 @@ struct MedicationListView: View {
     private let listRowBottomPadding: CGFloat = 5
     private let listRowTrailingPadding: CGFloat = 12
 	private let supportBannerSectionSpacing: CGFloat = 24
+	@ScaledMetric private var floatingButtonClearance: CGFloat = 88
 
     var body: some View {
         mainContent
@@ -41,6 +43,16 @@ struct MedicationListView: View {
 			.alert("Couldn’t Log Dose", isPresented: $quickLogError) { Button("OK", role: .cancel) {} } message: { Text("We couldn’t save this change. Please try again.") }
 			.customNavigationTitle("Medication", displayMode: .large)
 			.navigationDestination(isPresented: $showSupportPage) { SupportView() }
+			.safeAreaInset(edge: .bottom, spacing: 0) {
+				if showsFloatingLogDose {
+					Color.clear.frame(height: floatingButtonClearance)
+				}
+			}
+			.overlay(alignment: .bottomTrailing) {
+				if showsFloatingLogDose {
+					primaryLogDoseButton
+				}
+			}
 			.task(id: navigationManager.shouldShowAddMedication && !viewModel.isLoading) {
 				guard navigationManager.shouldShowAddMedication, !viewModel.isLoading else { return }
 				navigationManager.clearAddMedicationNavigation()
@@ -195,9 +207,7 @@ struct MedicationListView: View {
 					guard navigationManager.shouldShowLogDoseChooser, viewModel.logMedication == nil,
 						viewModel.editMedication == nil, !viewModel.showAddSheet, !viewModel.showSupportView else { return }
 					navigationManager.shouldShowLogDoseChooser = false
-					pendingPickerMedication = nil
-					logDoseSearchQuery = ""
-					showLogDosePicker = true
+					openLogDosePicker()
 				}
 				.task(id: "\(navigationManager.pendingLogMedicationID ?? "")|\(viewModel.logMedication?.id.uuidString ?? "")|\(scenePhase)|\(showLogDosePicker)|\(viewModel.editMedication?.id.uuidString ?? "")|\(viewModel.showAddSheet)|\(viewModel.showSupportView)") {
 					guard scenePhase == .active else { return }
@@ -251,6 +261,20 @@ struct MedicationListView: View {
 
 	private var loggableMedications: [ANMedicationConcept] {
 		LogDosePickerModel.medications(from: viewModel.sortedMedications)
+	}
+
+	private var showsFloatingLogDose: Bool {
+		!viewModel.isLoading && viewModel.editMode == .inactive && !loggableMedications.isEmpty
+	}
+
+	private var primaryLogDoseButton: some View {
+		FloatingLogDoseButton(scrollState: floatingLogDoseScroll, onChoose: openLogDosePicker)
+	}
+
+	private func openLogDosePicker() {
+		pendingPickerMedication = nil
+		logDoseSearchQuery = ""
+		showLogDosePicker = true
 	}
 
     @ViewBuilder
@@ -381,6 +405,7 @@ struct MedicationListView: View {
 						.environment(\.defaultMinListRowHeight, 0)
 				}
             }
+            .collapsesFloatingLogDose(floatingLogDoseScroll)
             .listStyle(.plain)
             .environment(\.editMode, $viewModel.editMode)
             .scrollContentBackground(.hidden)

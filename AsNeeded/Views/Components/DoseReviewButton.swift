@@ -4,6 +4,7 @@ import SwiftUI
 struct DoseReviewButton: View {
 	let medicationName: String
 	let summary: MedicationStatusSummaryService.CardSummary
+	var compactLabel = false
 
 	@ObservedObject private var demoMode = DemoModeState.shared
 	@Environment(\.fontFamily) private var fontFamily
@@ -32,7 +33,7 @@ struct DoseReviewButton: View {
 				Image(systemSymbol: demoMode.warningSymbol)
 					.foregroundStyle(demoMode.warningColor)
 					.accessibilityHidden(true)
-				Text(demoMode.warningText(String(localized: "Review before logging")))
+				Text(demoMode.warningText(compactLabel ? String(localized: "Dose Check") : String(localized: "Review before logging")))
 					.fixedSize(horizontal: false, vertical: true)
 				Image(systemSymbol: .chevronForward)
 					.foregroundStyle(.secondary)
@@ -47,6 +48,26 @@ struct DoseReviewButton: View {
 			.contentShape(Rectangle())
 		}
 		.buttonStyle(.plain)
+		.accessibilityLabel(demoMode.warningText(String(localized: "Review before logging")))
+	}
+
+	private func warningRow(_ warning: MedicationStatusSummaryService.ReviewWarning) -> some View {
+		HStack(alignment: .firstTextBaseline, spacing: 10) {
+			Image(systemSymbol: demoMode.warningSymbol)
+				.foregroundStyle(demoMode.warningColor)
+				.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: 4) {
+				Text(warning.reason)
+					.font(.customFont(fontFamily, style: .body, weight: .semibold))
+				ForEach(Array(warning.details.enumerated()), id: \.offset) { entry in
+					Text(entry.element)
+						.font(.customFont(fontFamily, style: .subheadline))
+						.foregroundStyle(.secondary)
+				}
+			}
+			.fixedSize(horizontal: false, vertical: true)
+		}
+		.accessibilityElement(children: .combine)
 	}
 
 	private var reviewSheet: some View {
@@ -65,26 +86,16 @@ struct DoseReviewButton: View {
 						Text("Dose warning no longer applies")
 							.font(.customFont(fontFamily, style: .body))
 					} else {
-						ForEach(summary.reviewReasons, id: \.self) { reason in
-							Label {
-								Text(reason)
-									.fixedSize(horizontal: false, vertical: true)
-							} icon: {
-								Image(systemSymbol: demoMode.warningSymbol)
-									.foregroundStyle(demoMode.warningColor)
-									.accessibilityHidden(true)
-							}
-							.font(.customFont(fontFamily, style: .body))
+						ForEach(Array(summary.reviewWarnings.enumerated()), id: \.offset) { entry in
+							warningRow(entry.element)
 						}
-						if let nextWindowText = summary.nextWindowText {
-							Text(nextWindowText)
-								.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+						if let nextWindowDate = summary.nextWindowDate {
+							DoseTimestampButton(date: nextWindowDate, context: .doseWindow)
+								.id(nextWindowDate)
 						}
 					}
 
-					Text("Based only on your saved limits and logged doses. Follow your prescription and care instructions.")
-						.font(.customFont(fontFamily, style: .footnote))
-						.foregroundStyle(.secondary)
+					MedicationCareNote(showsBasis: !demoMode.isEnabled)
 				}
 				.frame(maxWidth: 560, alignment: .leading)
 				.padding(20)

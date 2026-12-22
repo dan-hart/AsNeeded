@@ -13,12 +13,16 @@ struct QAQuickLogRegressionTests {
 		let store = DataStore(storageDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), defaults: preferences.defaults, defaultsDomainName: preferences.name)
 		let medication = ANMedicationConcept(clinicalName: "Synthetic first", quantity: 20, prescribedUnit: .tablet, prescribedDoseAmount: 1)
 		try await store.addMedication(medication)
-		let model = MedicationListViewModel(dataStore: store, defaults: preferences.defaults)
+		var eventCountsAtFeedback: [Int] = []
+		let model = MedicationListViewModel(dataStore: store, defaults: preferences.defaults, onQuickLogSaved: {
+			eventCountsAtFeedback.append(store.events.count)
+		})
 		#expect(store.lastLoggedMedication == nil)
 		var results: [Bool] = []
 		let hold = try #require(model.quickLogAction(forCard: medication) { results.append($0) })
 		#expect(await hold())
 		#expect(results == [true])
+		#expect(eventCountsAtFeedback == [1])
 		#expect(model.logMedication == nil)
 		#expect(model.showQuickLogToast)
 		#expect(model.quickLogFeedback?.undoEventID == store.events.first?.id)
@@ -114,7 +118,9 @@ struct QAQuickLogRegressionTests {
 		let store = DataStore(storageDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), defaults: preferences.defaults, defaultsDomainName: preferences.name)
 		let original = ANMedicationConcept(clinicalName: "Sample", quantity: 10, prescribedUnit: .tablet, prescribedDoseAmount: 2)
 		try await store.addMedication(original)
-		let model = MedicationListViewModel(dataStore: store, defaults: preferences.defaults)
+		let model = MedicationListViewModel(dataStore: store, defaults: preferences.defaults, onQuickLogSaved: {
+			Issue.record("A rejected Quick Log must not give success feedback")
+		})
 		var results: [Bool] = []
 		let hold = try #require(model.quickLogAction(forCard: original) { results.append($0) })
 		var changed = original

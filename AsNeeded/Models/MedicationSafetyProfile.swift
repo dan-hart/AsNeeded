@@ -6,7 +6,10 @@ struct MedicationSafetyProfile: Codable, Equatable, Sendable {
 	static let empty = MedicationSafetyProfile()
 
 	var minimumHoursBetweenDoses: Double?
+	// Retained for old backups and rollback. It is not a label direction or an active warning.
 	var cautionHoursBetweenDoses: Double?
+	// Optional upper end transcribed from the label; never drives eligibility or notifications.
+	var labelIntervalUpperHours: Double?
 	var maxDailyAmount: Double?
 	var duplicateDoseWindowMinutes: Int
 	var lowStockThreshold: Double?
@@ -15,6 +18,7 @@ struct MedicationSafetyProfile: Codable, Equatable, Sendable {
 	init(
 		minimumHoursBetweenDoses: Double? = nil,
 		cautionHoursBetweenDoses: Double? = nil,
+		labelIntervalUpperHours: Double? = nil,
 		maxDailyAmount: Double? = nil,
 		duplicateDoseWindowMinutes: Int = MedicationSafetyProfile.defaultDuplicateDoseWindowMinutes,
 		lowStockThreshold: Double? = nil,
@@ -22,6 +26,7 @@ struct MedicationSafetyProfile: Codable, Equatable, Sendable {
 	) {
 		self.minimumHoursBetweenDoses = minimumHoursBetweenDoses
 		self.cautionHoursBetweenDoses = cautionHoursBetweenDoses
+		self.labelIntervalUpperHours = labelIntervalUpperHours
 		self.maxDailyAmount = maxDailyAmount
 		self.duplicateDoseWindowMinutes = duplicateDoseWindowMinutes
 		self.lowStockThreshold = lowStockThreshold
@@ -31,22 +36,10 @@ struct MedicationSafetyProfile: Codable, Equatable, Sendable {
 	var isEmpty: Bool {
 		minimumHoursBetweenDoses == nil &&
 			cautionHoursBetweenDoses == nil &&
+			labelIntervalUpperHours == nil &&
 			maxDailyAmount == nil &&
 			lowStockThreshold == nil &&
 			duplicateDoseWindowMinutes == Self.defaultDuplicateDoseWindowMinutes &&
 			refillLeadDays == Self.defaultRefillLeadDays
-	}
-
-	var normalizedCautionHoursBetweenDoses: Double? {
-		switch (minimumHoursBetweenDoses, cautionHoursBetweenDoses) {
-		case let (.some(minimum), .some(caution)):
-			return max(minimum, caution)
-		case let (_, .some(caution)):
-			return caution
-		case let (.some(minimum), .none):
-			return minimum
-		case (.none, .none):
-			return nil
-		}
 	}
 }

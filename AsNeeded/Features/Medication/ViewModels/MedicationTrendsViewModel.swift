@@ -105,6 +105,30 @@ final class MedicationTrendsViewModel: ObservableObject {
 	private let notificationCenter: NotificationCenter
 	private var isTabActive = true
 	private var allEvents: [ANEventConcept] = []
+	private var portfolioLogs: [PortfolioTrends.Log] = []
+	private var portfolioCache: (range: TrendsDateRange, scope: UUID?, calendar: Calendar, data: PortfolioTrends)?
+
+	var earliestPortfolioLog: Date? { portfolioLogs.first?.date }
+
+	func hasPortfolioLogToday(scope: UUID?) -> Bool {
+		let today = calendar.startOfDay(for: now())
+		let ids = Set(medications.map(\.id))
+		return portfolioLogs.reversed().prefix { $0.date >= today }.contains {
+			calendar.isDate($0.date, inSameDayAs: today) && ids.contains($0.medicationID)
+				&& (scope == nil || scope == $0.medicationID)
+		}
+	}
+
+	func portfolio(in range: TrendsDateRange, scope: UUID?) -> PortfolioTrends {
+		if let cache = portfolioCache, cache.range == range, cache.scope == scope, cache.calendar == calendar {
+			return cache.data
+		}
+		let ids = Set(medications.map(\.id))
+		let eligible = portfolioLogs.filter { ids.contains($0.medicationID) && (scope == nil || scope == $0.medicationID) }
+		let result = PortfolioTrends(logs: eligible, range: range, calendar: calendar)
+		portfolioCache = (range, scope, calendar, result)
+		return result
+	}
 	private var cachedSelection: UUID?
 	private var cachedCalendar = Calendar.current
 	private var cachedEvents: [ANEventConcept]? {
@@ -154,10 +178,16 @@ final class MedicationTrendsViewModel: ObservableObject {
 		let snapshot = snapshot ?? MedicationPersistenceSnapshot(medications: dataStore.medications, events: dataStore.events)
 		if medications != snapshot.medications {
 			medications = snapshot.medications
+			portfolioCache = nil
 			cachedDailyTotals = nil
 		}
 		if allEvents != snapshot.events {
 			allEvents = snapshot.events
+			portfolioLogs = snapshot.events.compactMap { event in
+				guard event.eventType == .doseTaken, event.dose != nil, let id = event.medication?.id else { return nil }
+				return PortfolioTrends.Log(medicationID: id, date: event.date)
+			}.sorted { $0.date < $1.date }
+			portfolioCache = nil
 			cachedEvents = nil
 			cachedSeries = nil
 			cachedDailyTotals = nil
@@ -204,6 +234,7 @@ final class MedicationTrendsViewModel: ObservableObject {
 
 	/// Refreshes date-relative presentation even when no medication data changes.
 	func refreshForClockChange() {
+		portfolioCache = nil
 		cachedDailyTotals = nil
 		cachedEvents = nil
 		cachedSeries = nil
