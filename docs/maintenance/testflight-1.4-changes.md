@@ -4,19 +4,18 @@ Keep the notes cumulative from the `1.3.0` release tag. Group related changes in
 
 ## What to Test
 
-- Dose logging: Floating Log Dose opens the picker. Hold a medication card’s Log Dose button or a picker row for Quick Log. Simpler limits and clearer warnings, with no flash after saving.
-- Medication, History, and Trends: Redesigned medication cards, tap for exact times, and swipe to reflect in History when enabled. Insights shows what changed and when you log. Chart uses the same dates, including custom ranges. Medium and large Trends widgets show how many days you logged.
-- App controls: One-tap Demo Mode, dismissible support banners, and Support at the top of Settings. The scheduling preview uses sample data only.
-
-## Build 370 notes record
-
-These three bullets were approved after packaging build 370 from `6f905ed09464d8fc3e6dfc92fd9cb08aa863e224`. This follow-up changes TestFlight copy only; the archive and tested app source are unchanged.
-
-## Draft for the combined beta (pending approval)
-
 - Medication setup: Scan a sample label and double-check each field. Set daily amounts and times, and review a scheduled dose before logging. Reminders are optional.
 - Logging and History: Floating Log Dose opens the picker. Hold a medication card or picker row for Quick Log. Clearer limits and warnings, redesigned cards, tap for exact times, and swipe to reflect when enabled.
 - Trends and Settings: See what changed and when you log. Switch between Insights and Chart without losing your dates. Widgets show days logged. Demo Mode is one tap away, and Support is at the top of Settings.
+
+## Build 370 notes record
+These three bullets were approved after packaging build 370 from `6f905ed09464d8fc3e6dfc92fd9cb08aa863e224`. This follow-up changes TestFlight copy only; the archive and tested app source are unchanged.
+
+## Build 372 What to Test (approved historical copy)
+
+- Dose logging: Floating Log Dose opens the picker. Hold a medication card’s Log Dose button or a picker row for Quick Log. Simpler limits and clearer warnings, with no flash after saving.
+- Medication, History, and Trends: Redesigned medication cards, tap for exact times, and swipe to reflect in History when enabled. Insights shows what changed and when you log. Chart uses the same dates, including custom ranges. Medium and large Trends widgets show how many days you logged.
+- App controls: One-tap Demo Mode, dismissible support banners, and Support at the top of Settings. The scheduling preview uses sample data only.
 
 ## Tester checks
 
