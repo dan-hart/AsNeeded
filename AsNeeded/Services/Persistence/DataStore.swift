@@ -351,12 +351,17 @@ public final class DataStore {
 
     // MARK: - Medication Operations
 
-    public func addMedication(_ med: ANMedicationConcept) async throws {
+    func medicationLabel(for id: UUID) -> MedicationLabelDetails? {
+		latestCommittedState?.snapshot.medicationLabels?[id]
+	}
+
+	public func addMedication(_ med: ANMedicationConcept, label: MedicationLabelDetails? = nil) async throws {
         logger.logMedicationOperation("Adding", id: med.id)
         do {
             try await transactions.perform { snapshot in
 				if let index = snapshot.medications.firstIndex(where: { $0.id == med.id }) { snapshot.replaceMedication(med, at: index) }
 				else { snapshot.medications.append(med) }
+				try snapshot.setLabel(label, for: med.id)
 			}
 			await refreshDoseAvailability()
             logger.logMedicationOperation("Successfully added to local storage", id: med.id)
@@ -366,7 +371,7 @@ public final class DataStore {
         }
     }
 
-    public func updateMedication(_ med: ANMedicationConcept, original: ANMedicationConcept? = nil) async throws {
+    public func updateMedication(_ med: ANMedicationConcept, original: ANMedicationConcept? = nil, label: MedicationLabelDetails? = nil) async throws {
 		if !isTestStore { try await MedicationDoseLimitMigration().migrate(dataStore: self) }
         logger.logMedicationOperation("Updating", id: med.id)
         do {
@@ -380,6 +385,7 @@ public final class DataStore {
 					snapshot.replaceMedication(updated, at: index)
 				} else if original == nil { snapshot.medications.append(med) }
 				else { throw PersistenceTransactionError.recordUnavailable }
+				try snapshot.setLabel(label, for: med.id)
 			}
 			await refreshDoseAvailability()
             logger.logMedicationOperation("Successfully updated in local storage", id: med.id)
@@ -532,14 +538,16 @@ public final class DataStore {
             logger.info("Including app settings in export: \(settings.settingsCategories.joined(separator: ", "))")
         }
 
-        let exportData = DataExport(
+        guard let labels = snapshot.medicationLabels else { throw PersistenceTransactionError.storageUnavailable }
+		let exportData = DataExport(
             medications: exportMedications,
             events: exportEvents,
             exportDate: Date(),
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown",
             dataVersion: "1.0",
             settings: exportedSettings,
-			stockExcludedEventIDs: snapshot.stockExcludedEventIDs.isEmpty ? nil : snapshot.stockExcludedEventIDs.sorted { $0.uuidString < $1.uuidString }
+			stockExcludedEventIDs: snapshot.stockExcludedEventIDs.isEmpty ? nil : snapshot.stockExcludedEventIDs.sorted { $0.uuidString < $1.uuidString },
+			medicationLabels: redactNames || redactNotes || labels.isEmpty ? nil : labels
         )
 
         let encoder = JSONEncoder()
@@ -595,6 +603,9 @@ public final class DataStore {
 		do { imported = try decoder.decode(DataExport.self, from: data) }
 		catch { throw DataImportError.invalidFormat }
 		let importedExcludedIDs = Set(imported.stockExcludedEventIDs ?? [])
+		let importedLabels = imported.medicationLabels ?? [:]
+		guard Set(importedLabels.keys).isSubset(of: Set(imported.medications.map(\.id))),
+			importedLabels.values.allSatisfy(\.isValid) else { throw DataImportError.invalidFormat }
 		guard !Self.hasConflictingRecordIDs(imported.medications), !Self.hasConflictingRecordIDs(imported.events),
 			importedExcludedIDs.isSubset(of: Set(imported.events.lazy.filter { $0.eventType == .doseTaken }.map(\.id))) else {
 			throw DataImportError.invalidFormat
@@ -639,7 +650,11 @@ public final class DataStore {
 				}
 			}
 			removedMedicationIDs = priorIDs.subtracting(medications.map(\.id))
-			snapshot = MedicationPersistenceSnapshot(medications: medications, events: events, stockExcludedEventIDs: stockExcludedEventIDs)
+			guard var labels = snapshot.medicationLabels else { throw PersistenceTransactionError.storageUnavailable }
+			if !mergeExisting { labels = [:] }
+			for (id, label) in importedLabels where !mergeExisting || !priorIDs.contains(id) { labels[id] = label }
+			snapshot = MedicationPersistenceSnapshot(medications: medications, events: events,
+				stockExcludedEventIDs: stockExcludedEventIDs, medicationLabels: labels)
 		}, applyPreferences: { snapshot in
 			if applySettings, let settings = imported.settings {
 				settings.apply(to: defaults, sharedDefaults: sharedDefaults, validateMedicationIDs: { Set(snapshot.medications.map { $0.id.uuidString }) })
@@ -837,6 +852,7 @@ struct DataExport: Codable {
     let dataVersion: String?
     let settings: AppSettings? // Optional app settings for import/export
 	var stockExcludedEventIDs: [UUID]? = nil
+	var medicationLabels: [UUID: MedicationLabelDetails]? = nil
 }
 
 /// Errors for data import/export operations

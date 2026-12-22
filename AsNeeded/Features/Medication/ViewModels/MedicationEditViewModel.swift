@@ -15,9 +15,12 @@ final class MedicationEditViewModel: ObservableObject {
 		private var medicationID: UUID?
 		private var retainedDraft: MedicationEditViewModel?
 
-		func draft(for medication: ANMedicationConcept?, medications: [ANMedicationConcept] = []) -> MedicationEditViewModel {
+		func draft(for medication: ANMedicationConcept?, medications: [ANMedicationConcept] = [], label: MedicationLabelDetails? = nil) -> MedicationEditViewModel {
 			if let retainedDraft, medicationID == medication?.id { return retainedDraft }
 			let draft = MedicationEditViewModel(medication: medication, medications: medications)
+			if let label, let medication {
+				draft.checkedLabel = .init(name: medication.clinicalName, details: label)
+			}
 			medicationID = medication?.id
 			retainedDraft = draft
 			return draft
@@ -50,7 +53,14 @@ final class MedicationEditViewModel: ObservableObject {
 	@Published private(set) var isSaving = false
 	@Published var showingSaveError = false
 	// Form fields
+	@Published private(set) var checkedLabel: MedicationLabelReview.Checked?
+	var label: MedicationLabelDetails? { checkedLabel?.details }
 	@Published var clinicalName: String
+
+	func applyLabel(_ checked: MedicationLabelReview.Checked) {
+		checkedLabel = checked
+		clinicalName = checked.name
+	}
 	@Published var nickname: String
 	@Published var initialQuantityText: String
 	@Published var quantityText: String
@@ -168,6 +178,7 @@ final class MedicationEditViewModel: ObservableObject {
 	}
 
 	var isFormValid: Bool {
+		if let checkedLabel, checkedLabel.name != clinicalName || !checkedLabel.details.isValid { return false }
 		let nameOK = !clinicalName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 		let doseText = prescribedDoseText.trimmingCharacters(in: .whitespacesAndNewlines)
 

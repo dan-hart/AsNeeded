@@ -145,9 +145,11 @@ final class MedicationListViewModel: ObservableObject {
     }
 
     // MARK: - Data Operations
-    func add(_ med: ANMedicationConcept) async -> Bool {
+    func label(for id: UUID) -> MedicationLabelDetails? { dataStore.medicationLabel(for: id) }
+
+	func add(_ med: ANMedicationConcept, label: MedicationLabelDetails? = nil) async -> Bool {
         do {
-            try await dataStore.addMedication(med)
+            try await dataStore.addMedication(med, label: label)
             appendToMedicationOrderIfNeeded(med)
             return true
         } catch {
@@ -156,9 +158,9 @@ final class MedicationListViewModel: ObservableObject {
         }
     }
 
-    func update(_ med: ANMedicationConcept, original: ANMedicationConcept? = nil) async -> Bool {
+    func update(_ med: ANMedicationConcept, original: ANMedicationConcept? = nil, label: MedicationLabelDetails? = nil) async -> Bool {
         do {
-            try await dataStore.updateMedication(med, original: original)
+            try await dataStore.updateMedication(med, original: original, label: label)
             return true
         } catch {
             logger.logPrivacySafeError("Failed to update medication", error: error)

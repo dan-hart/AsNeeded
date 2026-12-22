@@ -113,13 +113,14 @@ struct MedicationEditView: View {
     }
 
     let medication: ANMedicationConcept?
-    let onSave: (ANMedicationConcept) async -> Bool
+    @State private var showingLabel = false
+	let onSave: (ANMedicationConcept, MedicationLabelDetails?) async -> Bool
     let onCancel: () -> Void
 
     init(
         medication: ANMedicationConcept?,
 		draft: MedicationEditViewModel? = nil,
-        onSave: @escaping (ANMedicationConcept) async -> Bool,
+        onSave: @escaping (ANMedicationConcept, MedicationLabelDetails?) async -> Bool,
         onCancel: @escaping () -> Void
     ) {
         self.medication = medication
@@ -133,6 +134,7 @@ struct MedicationEditView: View {
 	private var draftValues: [String] {
 		[
 			viewModel.clinicalName, viewModel.nickname, viewModel.initialQuantityText,
+			viewModel.label?.strength ?? "", viewModel.label?.directions ?? "",
 			viewModel.quantityText, String(describing: viewModel.lastRefillDate),
 			String(describing: viewModel.nextRefillDate), viewModel.prescribedDoseText,
 			viewModel.prescribedUnit?.rawValue ?? "", viewModel.displayColorHex ?? "",
@@ -182,7 +184,7 @@ struct MedicationEditView: View {
             hideKeyboard()
         }
 		let saved = await viewModel.saveMedication { updated in
-			guard await onSave(updated) else { return false }
+			guard await onSave(updated, viewModel.label) else { return false }
 			if let stagedDoseStep {
 				doseSteps.setOverride(stagedDoseStep.amount, for: updated.id)
 			}
@@ -256,6 +258,11 @@ struct MedicationEditView: View {
             clinicalNameField: .clinicalName,
             nicknameField: .nickname,
             searchFieldScrollID: ScrollTarget.searchFieldContainer,
+			label: viewModel.label,
+			openLabel: medication == nil || viewModel.label != nil ? {
+				focusedField = nil
+				showingLabel = true
+			} : nil,
             onMedicationSelected: { clinicalName, nickname in
                 viewModel.clinicalName = clinicalName
                 viewModel.nickname = nickname
@@ -1255,6 +1262,12 @@ struct MedicationEditView: View {
 					}
 				}
 				.customNavigationTitle(medication == nil ? "Add Medication" : "Edit Medication", displayMode: .inline)
+				.fullScreenCover(isPresented: $showingLabel) {
+					MedicationLabelScanner(previous: viewModel.checkedLabel) { checked in
+						guard !demoMode.isEnabled else { return }
+						viewModel.applyLabel(checked)
+					}
+				}
 				.onAppear {
 					if viewModel.originalDraft == nil {
 						viewModel.originalDraft = draftValues
@@ -1310,7 +1323,7 @@ struct MedicationEditView: View {
 #Preview {
     MedicationEditView(
         medication: nil,
-        onSave: { _ in true },
+        onSave: { _, _ in true },
         onCancel: {}
     )
 }
@@ -1326,7 +1339,7 @@ struct MedicationEditView: View {
             lastRefillDate: Calendar.current.date(byAdding: .day, value: -15, to: Date()),
             nextRefillDate: Calendar.current.date(byAdding: .day, value: 15, to: Date())
         ),
-        onSave: { _ in true },
+        onSave: { _, _ in true },
         onCancel: {}
     )
 }
@@ -1334,7 +1347,7 @@ struct MedicationEditView: View {
 #Preview("Add New Medication") {
     MedicationEditView(
         medication: nil,
-        onSave: { _ in true },
+        onSave: { _, _ in true },
         onCancel: {}
     )
 }

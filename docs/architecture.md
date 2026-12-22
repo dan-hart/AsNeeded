@@ -21,6 +21,12 @@ ANModelKit contains medication, dose, event, and unit records. Calculations belo
 
 History derives dose warnings from committed medication and event snapshots. Persisted limits travel with the medication record in ANModelKit, and the History evaluator can read legacy limits from the same committed state. The History row groups the evaluator’s findings for one dose. The Review Dose sheet presents their explanations, recorded values, and saved limits.
 
+## Medication label review
+
+[VisionKit capture](../AsNeeded/Features/Medication/MedicationLabelScanner.swift) opens only from Add Medication. Vision reads one still locally. The [review](../AsNeeded/Features/Medication/MedicationLabelReviewView.swift) highlights the source and requires an explicit decision about each suggestion. The English parser can miss text or change a character even on a clear label. For example, in a small-print synthetic trial Vision returned `4.6 HOURS` for `4-6 HOURS` with confidence 1.0. A confidence score never skips review.
+
+Only the checked name and optional reference text reach the medication draft. This path bypasses medication search. Reference text stays separate from ANModelKit dose, event and Watch records. [Storage guidelines](DATA_STORAGE_GUIDELINES.md#reviewed-medication-labels) cover recovery and compatibility.
+
 ## Recording and recovery
 
 The app's `DataStore` uses `MedicationPersistenceTransactions` to coordinate medication, event, stock, and preference updates. Await recovery/loading before deriving availability or acting on a snapshot. A failed or canceled operation must not be treated as a committed dose. Shared app/widget access is a cross-process storage boundary, not merely a main-actor concern.

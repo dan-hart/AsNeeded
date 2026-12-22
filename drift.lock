@@ -93,17 +93,17 @@ sig = "211034c665282699"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/Medication.swift"
-sig = "ce9d0bf39b35dff6"
+sig = "af4a6dca1eaa0994"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationDetailView.swift"
-sig = "70e3e10f937246d8"
+sig = "60f04f36c65cd36d"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationEditView.swift"
-sig = "b2f787140ea88be7"
+sig = "e6ea402e2c7a354d"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -112,8 +112,23 @@ sig = "7998db54f59fea93"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationLabel.swift"
+sig = "7cf2b5fa0d0ebb37"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationLabelReviewView.swift"
+sig = "407cd094b75c9b4b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/MedicationLabelScanner.swift"
+sig = "2e6e8feb1d430f16"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/MedicationListView.swift"
-sig = "dd26a3c1d1ec0a2d"
+sig = "8c9ed2bb6004aab8"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -132,8 +147,13 @@ sig = "82d2529edccbccef"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Features/Medication/ViewModels/MedicationDetailViewModel.swift"
+sig = "82883ba54e154902"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/ViewModels/MedicationEditViewModel.swift"
-sig = "a296de70fd3e540d"
+sig = "4e47719da50c7be6"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -143,7 +163,7 @@ sig = "f0695fe375cd3edb"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Features/Medication/ViewModels/MedicationListViewModel.swift"
-sig = "c845a993dd978e08"
+sig = "94070eaef3cc8a67"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -197,8 +217,13 @@ sig = "7b32fd98dd974432"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Info.plist"
+sig = "a418b42831e820d0"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeeded/InfoPlist.xcstrings"
-sig = "ad3feb6397cd6eac"
+sig = "9790f49bc916347f"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -338,12 +363,12 @@ sig = "7761a9e9070e303b"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/Persistence/DataStore.swift"
-sig = "c6dc6be19eb48e36"
+sig = "06af24dca7e2a37d"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Services/Persistence/MedicationPersistenceTransactions.swift"
-sig = "9492fe7c76b9bb58"
+sig = "9c27b035c430e8f2"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -444,6 +469,11 @@ sig = "e26d69d23b6a3061"
 doc = "BUSINESS_RULES.md"
 target = "AsNeeded/Views/Components/MedicationAppearancePickerComponent.swift"
 sig = "e8ad33f5fa580a01"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
+target = "AsNeeded/Views/Components/MedicationInfoSectionComponent.swift"
+sig = "5cd91716cdffbd76"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
@@ -687,6 +717,11 @@ sig = "4dbcc8d1a8f7a8e4"
 
 [[bindings]]
 doc = "BUSINESS_RULES.md"
+target = "AsNeededTests/MedicationLabelTests.swift"
+sig = "c9d4a699e9ce951b"
+
+[[bindings]]
+doc = "BUSINESS_RULES.md"
 target = "AsNeededTests/MedicationNotificationActionTests.swift"
 sig = "25ad732f02fb81b9"
 
@@ -888,7 +923,7 @@ sig = "d52a02b181c98435"
 [[bindings]]
 doc = "BUSINESS_RULES.md"
 target = "scripts/tests/drift.test.py"
-sig = "25831fadf9ebf3b2"
+sig = "ca748215479cc247"
 
 [[bindings]]
 doc = "ai-rules/release-verification.md"
@@ -898,12 +933,12 @@ sig = "84a78289ae7fa5c0"
 [[bindings]]
 doc = "ai-rules/release-verification.md"
 target = "scripts/release-handoff.py"
-sig = "592be72eaa6e1482"
+sig = "3c9ce838beea65c1"
 
 [[bindings]]
 doc = "ai-rules/release-verification.md"
 target = "scripts/tests/release-handoff.test.py"
-sig = "ff582c459860c6ce"
+sig = "1731d85478843fa7"
 
 [[bindings]]
 doc = "docs/architecture.md"
@@ -938,7 +973,7 @@ sig = "c8811f6094a11a20"
 [[bindings]]
 doc = "docs/drift.md"
 target = "scripts/tests/drift.test.py"
-sig = "25831fadf9ebf3b2"
+sig = "ca748215479cc247"
 
 [[bindings]]
 doc = "docs/maintenance/release-regression.md"

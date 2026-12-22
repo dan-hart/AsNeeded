@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Updated October 29, 2026.
+Updated December 21, 2026.
 
 ## Medication records
 
@@ -9,6 +9,12 @@ AsNeeded stores medication names, dose history, quantities, reminders, notes and
 Widgets read the app’s shared local storage. If you use the Watch app, selected medication information and dose events transfer between your paired devices through Apple’s WatchConnectivity service. Notification content follows your notification-name privacy setting.
 
 No AsNeeded account is required. All tracking features are free. The app has no advertisements or advertising tracking. Local usage counters support app behavior, such as review prompts; they are not sent to a remote medication-usage analytics service.
+
+## Optional label scanning
+
+When you tap Scan label, As Needed uses the camera and reads the printed text on your device. The app keeps the photo and raw recognition results in memory during review. It does not save them to Photos, send them to a search service or include them in backups.
+
+The name you check becomes the medication name when you save. Any strength and directions you keep are saved separately as reference text. Unredacted JSON exports and backups include this text. Redacting either names or notes leaves out the strength and directions. Deleting the medication removes its label details from the app.
 
 ## Optional medication search
 

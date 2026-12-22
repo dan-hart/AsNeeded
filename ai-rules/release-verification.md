@@ -35,6 +35,8 @@ python3 scripts/testflight-notes.py --build "$BUILD_NUMBER" --ref "$ARCHIVE_REVI
 
 Once the upload is processed, resolve the exact As Needed iOS build ID and create or update its `en-US` What to Test notes via `asc builds test-notes`. Read them back and compare them to the reviewed file before deliberately distributing or notifying testers. Keep the exact transmitted copy, build ID, and source revision with the local release receipt. A TestFlight upload does not authorize App Store changes or new audiences. This helper is local only and is not a contributor or CI dependency.
 
+For the 1.4 label scanner, verify that the main iOS app explains camera access and that the widget and Watch do not request it. Test the camera on supported hardware with a fictional printed label. Verify denial, manual entry, field-by-field review, cancellation, save and relaunch. Simulator recognition of a generated still cannot verify live capture.
+
 ## Local release handoff
 
 Start from a fresh checkout of the reviewed commit. Set and commit the intended marketing version and build number for iPhone, widget, and Watch. Confirm the next unused build number in App Store Connect before preparing an artifact intended for upload. The handoff uses the checked-in Swift package lock for both tests and archive.

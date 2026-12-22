@@ -94,7 +94,7 @@ class DosePickerWiringTests(unittest.TestCase):
 		self.assertIn(".sheet(isPresented: $showingDoseStepEditor)", log)
 		edit = (root / "AsNeeded/Features/Medication/MedicationEditView.swift").read_text()
 		self.assertIn(".sheet(isPresented: $showingDoseStepEditor)", edit)
-		self.assertLess(edit.index("guard await onSave(updated)"), edit.index("doseSteps.setOverride"))
+		self.assertLess(edit.index("guard await onSave(updated, viewModel.label) else { return false }"), edit.index("doseSteps.setOverride"))
 
 	def test_floating_dose_picker_keeps_the_shared_app_accent(self):
 		root = Path(__file__).resolve().parents[2]

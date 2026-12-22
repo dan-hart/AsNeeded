@@ -163,10 +163,10 @@ struct MedicationDetailView: View {
 		}) {
             MedicationEditView(
                 medication: medication,
-				draft: medicationEditSession.draft(for: medication),
-                onSave: { updatedMedication in
+				draft: medicationEditSession.draft(for: medication, label: viewModel.label(for: medication.id)),
+                onSave: { updatedMedication, label in
 					let original = medicationEditSession.draft(for: medication).originalMedication
-					guard let saved = await viewModel.saveEdit(updated: updatedMedication, original: original) else { return false }
+					guard let saved = await viewModel.saveEdit(updated: updatedMedication, original: original, label: label) else { return false }
 					medication = saved.medication
 					refillStockFeedback = saved.refillStockFeedback
 					showEditSheet = false
@@ -303,6 +303,13 @@ struct MedicationDetailView: View {
     private var detailsCardsSection: some View {
         VStack(spacing: cardSpacing) {
             medicationInfoCard
+
+			if !demoMode.isEnabled, let label = viewModel.label(for: medication.id),
+				label.strength != nil || label.directions != nil {
+				MedicationLabelText(details: label)
+					.padding(adaptiveCardPadding)
+					.background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: cardCornerRadius))
+			}
 
 			DoseStepPreferencesLink(medicationID: medicationId)
 				.padding(adaptiveCardPadding)

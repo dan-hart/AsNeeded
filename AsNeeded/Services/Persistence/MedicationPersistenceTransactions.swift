@@ -16,10 +16,30 @@ enum PersistenceTransactionPhase: Hashable {
 	case beforeRollback
 }
 
+/// Reference text only. Never used as a dose, unit, limit or schedule.
+public struct MedicationLabelDetails: Codable, Equatable, Sendable {
+	let strength: String?
+	let directions: String?
+
+	var isValid: Bool {
+		[strength, directions].compactMap { $0 }.allSatisfy {
+			!$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 4096
+		}
+	}
+}
+
 struct MedicationPersistenceSnapshot: Codable, Sendable {
 	var medications: [ANMedicationConcept]
 	var events: [ANEventConcept]
 	var stockExcludedEventIDs: Set<UUID> = []
+	// nil means the optional file could not be read. Keep dose logging available.
+	var medicationLabels: [UUID: MedicationLabelDetails]? = [:]
+
+	mutating func setLabel(_ label: MedicationLabelDetails?, for id: UUID) throws {
+		guard let label else { return }
+		guard label.isValid, medicationLabels != nil else { throw PersistenceTransactionError.storageUnavailable }
+		medicationLabels?[id] = label
+	}
 
 	mutating func replaceMedication(_ medication: ANMedicationConcept, at index: Int) {
 		let previous = medications[index]
@@ -29,6 +49,7 @@ struct MedicationPersistenceSnapshot: Codable, Sendable {
 			let olderDoses = events.lazy.filter { $0.medication?.id == medication.id && $0.eventType == .doseTaken }
 			stockExcludedEventIDs.formUnion(olderDoses.map(\.id))
 		}
+		if previous.clinicalName != medication.clinicalName { medicationLabels?[medication.id] = nil }
 		medications[index] = medication
 	}
 
@@ -283,6 +304,16 @@ final class MedicationPersistenceTransactions {
 				publishStable(before)
 				throw error
 			}
+			if before.medicationLabels == nil {
+				// Never lose unreadable labels through a delete, rename or replacement.
+				let names = Dictionary(before.medications.map { ($0.id, $0.clinicalName) }, uniquingKeysWith: { first, _ in first })
+				guard after.medicationLabels == nil,
+					names == Dictionary(after.medications.map { ($0.id, $0.clinicalName) }, uniquingKeysWith: { first, _ in first })
+				else { throw PersistenceTransactionError.storageUnavailable }
+			} else if let labels = after.medicationLabels, !labels.isEmpty {
+				let ids = Set(after.medications.map(\.id))
+				after.medicationLabels = labels.filter { ids.contains($0.key) }
+			}
 			if !after.stockExcludedEventIDs.isEmpty {
 				after.stockExcludedEventIDs.formIntersection(after.events.lazy.filter { $0.eventType == .doseTaken }.map(\.id))
 			}
@@ -295,7 +326,7 @@ final class MedicationPersistenceTransactions {
 				throw PersistenceTransactionError.storageUnavailable
 			}
 			let journal = try await makeJournal(before: before, after: after, preferenceKeys: preferenceKeys)
-			if journal.medicationIDs.isEmpty && journal.eventIDs.isEmpty && journal.preferences.isEmpty {
+			if journal.medicationIDs.isEmpty && journal.eventIDs.isEmpty && journal.preferences.isEmpty && journal.previousLabels == nil {
 				publishStable(before)
 				return false
 			}
@@ -304,6 +335,7 @@ final class MedicationPersistenceTransactions {
 			try saveJournal(journal)
 			do {
 				try await apply(after, source: .commit(journal))
+				if journal.previousLabels != nil, let labels = after.medicationLabels { try saveLabels(labels) }
 				preferenceDomainsNeedingSync.formUnion(journal.preferences.map(\.domain))
 				applyPreferences(after)
 				if stockExclusionsChanged, let domain = preferences["application"] {
@@ -384,6 +416,7 @@ final class MedicationPersistenceTransactions {
 		let medicationOrder: [UUID]
 		let eventOrder: [UUID]
 		let preferences: [PreferenceUndo]
+		let previousLabels: [UUID: MedicationLabelDetails]?
 	}
 
 	private var journalURL: URL { directory.appendingPathComponent(Self.journalName) }
@@ -398,7 +431,8 @@ final class MedicationPersistenceTransactions {
 			let values = domain.persistedValues(for: sortedKeys)
 			return PreferenceUndo(domain: name, keys: sortedKeys, values: try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0))
 		}
-		return UndoJournal(version: 1, medicationIDs: medicationIDs, eventIDs: eventIDs, medications: before.medications.filter { medicationIDs.contains($0.id) }, events: before.events.filter { eventIDs.contains($0.id) }, medicationOrder: before.medications.map(\.id), eventOrder: before.events.map(\.id), preferences: preferenceUndo)
+		return UndoJournal(version: 1, medicationIDs: medicationIDs, eventIDs: eventIDs, medications: before.medications.filter { medicationIDs.contains($0.id) }, events: before.events.filter { eventIDs.contains($0.id) }, medicationOrder: before.medications.map(\.id), eventOrder: before.events.map(\.id), preferences: preferenceUndo,
+			previousLabels: before.medicationLabels == after.medicationLabels ? nil : before.medicationLabels)
 	}
 
 	// Compare immutable values off the main actor. The caller retains the transaction
@@ -471,6 +505,7 @@ final class MedicationPersistenceTransactions {
 		var before = restore(journal, onto: try await loadFresh())
 		visibleSnapshot = before
 		try await apply(before, source: .recovery)
+		if let previous = journal.previousLabels { try saveLabels(previous) }
 		for (undo, values) in restoredPreferences {
 			guard let domain = preferences[undo.domain] else { throw PersistenceTransactionError.recoveryRequired }
 			let currentValues = domain.persistedValues(for: undo.keys)
@@ -517,7 +552,8 @@ final class MedicationPersistenceTransactions {
 		let eventOrder = Dictionary(uniqueKeysWithValues: journal.eventOrder.enumerated().map { ($0.element, $0.offset) })
 		medications.sort { (medicationOrder[$0.id] ?? Int.max) < (medicationOrder[$1.id] ?? Int.max) }
 		events.sort { (eventOrder[$0.id] ?? Int.max) < (eventOrder[$1.id] ?? Int.max) }
-		return MedicationPersistenceSnapshot(medications: medications, events: events)
+		return MedicationPersistenceSnapshot(medications: medications, events: events,
+			medicationLabels: journal.previousLabels ?? current.medicationLabels)
 	}
 
 	private func loadFresh() async throws -> MedicationPersistenceSnapshot {
@@ -529,7 +565,24 @@ final class MedicationPersistenceTransactions {
 		let events: [ANEventConcept] = try await Self.readItems(from: eventStorage)
 		try PersistenceActivity.checkCancellation()
 		return MedicationPersistenceSnapshot(medications: medications, events: events,
-			stockExcludedEventIDs: try loadStockExcludedEventIDs())
+			stockExcludedEventIDs: try loadStockExcludedEventIDs(), medicationLabels: try? loadLabels())
+	}
+
+	private var labelsURL: URL { directory.appendingPathComponent("medication-labels.json") }
+
+	private func loadLabels() throws -> [UUID: MedicationLabelDetails] {
+		guard FileManager.default.fileExists(atPath: labelsURL.path) else { return [:] }
+		let labels = try JSONDecoder().decode([UUID: MedicationLabelDetails].self, from: Data(contentsOf: labelsURL))
+		guard labels.values.allSatisfy(\.isValid) else { throw PersistenceTransactionError.storageUnavailable }
+		return labels
+	}
+
+	private func saveLabels(_ labels: [UUID: MedicationLabelDetails]) throws {
+		if labels.isEmpty {
+			if FileManager.default.fileExists(atPath: labelsURL.path) { try FileManager.default.removeItem(at: labelsURL) }
+			return
+		}
+		try JSONEncoder().encode(labels).write(to: labelsURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
 	}
 
 	// Match Boutique's loadStoreTask (engine order and default JSON decoder) without

@@ -44,9 +44,11 @@ final class MedicationDetailViewModel: ObservableObject {
 
 	func currentMedication(id: UUID) -> ANMedicationConcept? { dataStore.medications.first { $0.id == id } }
 
-	func saveEdit(updated medication: ANMedicationConcept, original: ANMedicationConcept?) async -> SavedEdit? {
+	func label(for id: UUID) -> MedicationLabelDetails? { dataStore.medicationLabel(for: id) }
+
+	func saveEdit(updated medication: ANMedicationConcept, original: ANMedicationConcept?, label: MedicationLabelDetails? = nil) async -> SavedEdit? {
 		let previous = currentMedication(id: medication.id)
-		guard await save(updated: medication, original: original) else { return nil }
+		guard await save(updated: medication, original: original, label: label) else { return nil }
 
 		guard let saved = currentMedication(id: medication.id) else {
 			return SavedEdit(medication: medication, refillStockFeedback: nil)
@@ -68,7 +70,7 @@ final class MedicationDetailViewModel: ObservableObject {
 	}
 
     @discardableResult
-    func save(updated medication: ANMedicationConcept, original: ANMedicationConcept? = nil) async -> Bool {
+    func save(updated medication: ANMedicationConcept, original: ANMedicationConcept? = nil, label: MedicationLabelDetails? = nil) async -> Bool {
         logger.logMedicationOperation("Saving", id: medication.id)
         isLoading = true
         errorMessage = nil
@@ -76,7 +78,7 @@ final class MedicationDetailViewModel: ObservableObject {
         defer { isLoading = false }
 
         do {
-            try await dataStore.updateMedication(medication, original: original)
+            try await dataStore.updateMedication(medication, original: original, label: label)
             logger.logMedicationOperation("Successfully saved", id: medication.id)
 			return true
         } catch {

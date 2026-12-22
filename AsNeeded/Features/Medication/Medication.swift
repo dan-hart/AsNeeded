@@ -115,7 +115,7 @@ extension ANEventConcept {
                 clinicalName: "Ibuprofen",
                 nickname: "Ibuprofen"
             ),
-            onSave: { _ in true },
+            onSave: { _, _ in true },
             onCancel: {}
         )
     }

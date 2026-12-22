@@ -42,6 +42,7 @@ class ReleaseHandoffTests(unittest.TestCase):
 				'CFBundleExecutable': 'FixtureExecutable',
 			}
 			if relative == '.':
+				info['NSCameraUsageDescription'] = 'Synthetic camera permission text'
 				info['NSDocumentsFolderUsageDescription'] = 'Synthetic permission text'
 				info['UIBackgroundModes'] = ['remote-notification', 'fetch', 'processing']
 			if relative.startswith('Watch/'):
@@ -77,6 +78,23 @@ class ReleaseHandoffTests(unittest.TestCase):
 		info['CFBundleVersion'] = '326'
 		self.write_plist(path, info)
 		with self.assertRaisesRegex(self.release.ReleaseError, 'version/build'):
+			self.release.inspect_app(app, '1.3.0', '327', 'SYNTHETICT', exported=True)
+
+	def test_camera_permission_is_only_for_the_main_app(self):
+		app = self.artifact()
+		self.write_plist(app / 'fr.lproj/InfoPlist.strings', {'NSCameraUsageDescription': 'synthetic'})
+		self.release.inspect_app(app, '1.3.0', '327', 'SYNTHETICT', exported=True)
+		self.write_plist(app / 'PlugIns/AsNeededWidgetExtension.appex/fr.lproj/InfoPlist.strings', {'NSCameraUsageDescription': 'synthetic'})
+		with self.assertRaisesRegex(self.release.ReleaseError, 'NSCameraUsageDescription'):
+			self.release.inspect_app(app, '1.3.0', '327', 'SYNTHETICT', exported=True)
+
+	def test_missing_camera_usage_description(self):
+		app = self.artifact()
+		path = app / 'Info.plist'
+		info = plistlib.loads(path.read_bytes())
+		del info['NSCameraUsageDescription']
+		self.write_plist(path, info)
+		with self.assertRaisesRegex(self.release.ReleaseError, 'camera usage description'):
 			self.release.inspect_app(app, '1.3.0', '327', 'SYNTHETICT', exported=True)
 
 	def test_rejects_health_permission_in_localized_info(self):

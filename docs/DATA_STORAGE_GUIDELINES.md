@@ -1,5 +1,13 @@
 # Data Storage Guidelines
 
+## Reviewed medication labels
+
+The name stays in the existing medication record. Optional strength and directions are reference text in the protected App Group file `medication-labels.json`, keyed by medication ID. A record with both fields omitted keeps the name in the local review editor. The camera image and raw transcription remain in memory during review. No database, preference, schema version or existing path changes. A missing file means no labels. Existing installs need no migration or backfill.
+
+The existing lock covers reads and writes. Before changing the file the undo journal captures the previous map, including an empty map on first save. An interrupted change restores the map alongside the medication and events. Older journals omit this optional field. Removing a medication drops its label, and removing the last label removes the file. An unreadable file prevents replacement, removal and export while leaving unrelated dose logging available. Preserve it for recovery.
+
+Unredacted JSON backups include the optional map. Merge keeps local labels for existing IDs. Replacement uses only incoming labels, including an empty map for older or redacted backups. Older versions ignore this field and can lose the details on re-export. Finish journal recovery before downgrading. Verify save, two restarts, a redacted and unredacted restore, interrupted changes and deletion with synthetic labels. See [label tests](../AsNeededTests/MedicationLabelTests.swift).
+
 ## Friendly dose conversion metadata
 
 The medication mapping and record-time event snapshot are optional fields in the existing ANModelKit records. The databases, containers, dose quantities, and stock units use the existing paths and formats. Records with no metadata decode on launch without a rewrite or backfill. Backups and JSON exports preserve valid snapshots and mappings, with custom labels scrubbed in name-redacted exports. Older readers can read the recorded dose fields and may omit the new metadata if they re-export the records. Verify an upgrade, two restarts, and a restore using synthetic fixtures before release.

@@ -33,7 +33,9 @@ struct MedicationInfoSectionComponent<Field: Hashable, ScrollID: Hashable>: View
     let clinicalNameField: Field
     let nicknameField: Field
     let searchFieldScrollID: ScrollID?
-    let onMedicationSelected: (String, String) -> Void
+    var label: MedicationLabelDetails? = nil
+	var openLabel: (() -> Void)? = nil
+	let onMedicationSelected: (String, String) -> Void
 
 	@Environment(\.fontFamily) private var fontFamily
 
@@ -43,15 +45,30 @@ struct MedicationInfoSectionComponent<Field: Hashable, ScrollID: Hashable>: View
 				.font(.customFont(fontFamily, style: .headline, weight: .semibold))
 				.accessibilityAddTraits(.isHeader)
 
-			EnhancedMedicationSearchField(
-				text: $clinicalName,
-				placeholder: String(localized: "Enter medication name"),
-				scrollID: searchFieldScrollID,
-				onMedicationSelected: { name, nickname in
-					onMedicationSelected(name, nickname)
+			if let label {
+				if demoMode.isEnabled {
+					Text("Label hidden in Demo Mode")
+				} else {
+					Text(verbatim: clinicalName).font(.customFont(fontFamily, style: .title3, weight: .medium)).noTruncate()
+					MedicationLabelText(details: label)
 				}
-			)
-			.focused($focusedField, equals: clinicalNameField)
+			} else {
+				EnhancedMedicationSearchField(
+					text: $clinicalName,
+					placeholder: String(localized: "Enter medication name"),
+					scrollID: searchFieldScrollID,
+					onMedicationSelected: onMedicationSelected
+				)
+				.focused($focusedField, equals: clinicalNameField)
+			}
+
+			if !demoMode.isEnabled, let openLabel, label != nil || clinicalName.isEmpty {
+				Button(action: openLabel) {
+					Label(label == nil ? "Scan label" : "Review label", systemSymbol: label == nil ? .camera : .checklist)
+						.font(.customFont(fontFamily, style: .body, weight: .medium)).frame(minHeight: 44)
+				}
+				.tint(.accent).accessibilityIdentifier("scan.open")
+			}
 
 			Text("Nickname (optional)")
 				.font(.customFont(fontFamily, style: .subheadline, weight: .medium))
@@ -109,3 +126,24 @@ struct MedicationInfoSectionComponent<Field: Hashable, ScrollID: Hashable>: View
         return PreviewWrapper()
     }
 #endif
+
+struct MedicationLabelText: View {
+	@Environment(\.fontFamily) private var family
+	let details: MedicationLabelDetails
+	var body: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			if let strength = details.strength {
+				Text("Label strength").font(.customFont(family, style: .headline))
+				Text(verbatim: strength).noTruncate()
+			}
+			if let directions = details.directions {
+				Text("Label directions").font(.customFont(family, style: .headline))
+				Text(verbatim: directions).noTruncate()
+			}
+			Text("Set your dose and reminders separately.")
+				.font(.customFont(family, style: .footnote)).foregroundStyle(.secondary)
+		}
+		.font(.customFont(family, style: .body))
+		.frame(maxWidth: .infinity, alignment: .leading)
+	}
+}

@@ -2057,6 +2057,35 @@
         }
       }
     },
+    "NSCameraUsageDescription": {
+      "comment": "Camera access for on-device medication label recognition.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As Needed uses the camera to read a medication label on this device. Review every detail before saving. The photo is not saved."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As Needed usa la cámara para leer la etiqueta de un medicamento en este dispositivo. Revisa cada dato antes de guardar. La foto no se guarda."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As Needed liest das Medikamentenetikett mit der Kamera auf diesem Gerät. Prüfe vor dem Speichern jede Angabe. Das Foto wird nicht gespeichert."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As Needed utilise la caméra pour lire l’étiquette du médicament sur cet appareil. Vérifiez chaque détail avant d’enregistrer. La photo n’est pas conservée."
+          }
+        }
+      }
+    },
     "NSDocumentsFolderUsageDescription": {
       "comment": "System permission explanation. Preserve the app brand As Needed and permission scope.",
       "localizations": {

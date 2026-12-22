@@ -88,9 +88,9 @@ struct MedicationListView: View {
 				}) { med in
                     MedicationEditView(
                         medication: med,
-						draft: medicationEditSession.draft(for: med),
-                        onSave: { updated in
-							let saved = await viewModel.update(updated, original: medicationEditSession.draft(for: med).originalMedication)
+						draft: medicationEditSession.draft(for: med, label: viewModel.label(for: med.id)),
+                        onSave: { updated, label in
+							let saved = await viewModel.update(updated, original: medicationEditSession.draft(for: med).originalMedication, label: label)
 							if saved { viewModel.editMedication = nil }
 							return saved
                         },
@@ -103,8 +103,8 @@ struct MedicationListView: View {
                     MedicationEditView(
                         medication: nil,
 						draft: medicationEditSession.draft(for: nil, medications: viewModel.items),
-                        onSave: { newMed in
-							let saved = await viewModel.add(newMed)
+                        onSave: { newMed, label in
+							let saved = await viewModel.add(newMed, label: label)
 							if saved { viewModel.showAddSheet = false }
 							return saved
                         },

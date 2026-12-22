@@ -39,6 +39,7 @@ APP_CAPABILITIES = {
 }
 BACKGROUND_MODES = {'.': {'remote-notification', 'fetch', 'processing'}, WATCH: {'remote-notification'}}
 DOCUMENT_PERMISSION = 'NSDocumentsFolderUsageDescription'
+CAMERA_PERMISSION = 'NSCameraUsageDescription'
 SDK_BUNDLES = {'RevenueCat_RevenueCat.bundle', 'RevenueCat_RevenueCatUI.bundle'}
 GENERATED_JSON = {'Metadata.appintents/version.json', f'{WIDGET}/Metadata.appintents/version.json'}
 REVIEW_PAYLOAD = re.compile(
@@ -207,7 +208,7 @@ def inspect_app(app, version, build, team_id, *, exported):
 		if REVIEW_PAYLOAD.search(path.name):
 			require(name in GENERATED_JSON, 'Unexpected test, signing, or data payload in the application bundle.')
 		if path.name == 'InfoPlist.strings' or path.name == 'Info.plist':
-			allowed = {DOCUMENT_PERMISSION} if '/' not in name or name.count('/') == 1 and '.lproj/' in name else set()
+			allowed = {DOCUMENT_PERMISSION, CAMERA_PERMISSION} if '/' not in name or name.count('/') == 1 and '.lproj/' in name else set()
 			inspect_permission_keys(read_plist(path), allowed, name)
 
 	targets = []
@@ -218,6 +219,7 @@ def inspect_app(app, version, build, team_id, *, exported):
 		require((info.get('CFBundleShortVersionString'), info.get('CFBundleVersion')) == (version, build),
 			f'{bundle_id}: expected version/build {version} ({build}).')
 		if relative == '.':
+			require(bool(info.get(CAMERA_PERMISSION, '').strip()), 'App camera usage description is missing.')
 			require(bool(info.get(DOCUMENT_PERMISSION)), 'App backup folder usage description is missing.')
 		require(set(info.get('UIBackgroundModes', [])) == BACKGROUND_MODES.get(relative, set()),
 			f'{bundle_id}: unexpected background modes.')
