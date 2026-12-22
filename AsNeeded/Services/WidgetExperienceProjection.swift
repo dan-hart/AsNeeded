@@ -32,6 +32,7 @@ struct WidgetExperienceProjection: Sendable {
 		let doseConversion: ANFriendlyDoseConversion?
 		var total: Double { days.reduce(0) { $0 + $1.quantity } }
 		var count: Int { days.reduce(0) { $0 + $1.count } }
+		var loggedDays: Int { days.count { $0.count > 0 } }
 	}
 	let date: Date
 	let state: State

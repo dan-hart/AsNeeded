@@ -27,6 +27,12 @@ struct DoseTimestampFormattingTests {
 		#expect(date.doseRelativeTimestamp(now: now, calendar: utc, locale: english) == expected)
 	}
 
+	@Test(arguments: [(1, "in 1 minute"), (1_441, "in 25 minutes"), (1_500, "in 25 minutes")])
+	func futureSavedWindowRoundsPartialMinutesUp(seconds: Int, expected: String) {
+		let date = now.addingTimeInterval(Double(seconds))
+		#expect(date.doseRelativeTimestamp(now: now, calendar: utc, locale: english, isFutureWindow: true) == expected)
+	}
+
 	@Test func datesAreLocalized() {
 		let date = now.addingTimeInterval(-600)
 		let french = Locale(identifier: "fr_FR")

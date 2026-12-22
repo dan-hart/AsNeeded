@@ -2,6 +2,7 @@ import Foundation
 
 /// Deterministic press decisions shared by every quick-log control.
 struct DoseLogPressState {
+	static let holdDuration: TimeInterval = 0.5
 	enum Phase { case idle, pressing, cancelled, triggered }
 	private(set) var phase: Phase = .idle
 

@@ -3,9 +3,8 @@ import SwiftUI
 /// Shared tap/hold handling adapted from 8fab48f, retaining movement and disappearance cancellation.
 struct DoseLogPressGestureModifier: ViewModifier {
 	@Binding var isPressed: Bool
-	@Binding var isLongPressing: Bool
 	var holdProgress: Binding<Double> = .constant(0)
-	var longPressDuration: TimeInterval = 0.5
+	var longPressDuration: TimeInterval = DoseLogPressState.holdDuration
 	let onTap: () -> Void
 	let onQuickLog: (() async -> Bool)?
 	var onQuickLogSuccess: (() -> Void)?
@@ -31,7 +30,6 @@ struct DoseLogPressGestureModifier: ViewModifier {
 					}
 					guard press.begin() else { return }
 					isPressed = true
-					HapticsManager.shared.lightImpact()
 					guard onQuickLog != nil || onHoldWithoutQuickLog != nil else { return }
 					if onQuickLog != nil, !reduceMotion {
 						withAnimation(.linear(duration: longPressDuration)) {
@@ -45,20 +43,17 @@ struct DoseLogPressGestureModifier: ViewModifier {
 							try await clock.sleep(until: deadline.advanced(by: .seconds(-longPressDuration / 2)))
 							guard !Task.isCancelled else { return }
 							if reduceMotion, onQuickLog != nil { setProgressWithoutAnimation(0.5) }
-							HapticsManager.shared.mediumImpact()
 							try await clock.sleep(until: deadline)
 						} catch { return }
 						guard !Task.isCancelled, press.reachThreshold() else { return }
-						HapticsManager.shared.heavyImpact()
 						// Detach the completed hold from cancellation before persistence starts.
 						holdTask = nil
 						guard let onQuickLog else {
 							onHoldWithoutQuickLog?()
 							return
 						}
-						isLongPressing = true
+						resetVisuals()
 						isSaving = true
-						setProgressWithoutAnimation(1)
 						let saved = await onQuickLog()
 						isSaving = false
 						if saved {
@@ -91,7 +86,6 @@ struct DoseLogPressGestureModifier: ViewModifier {
 
 	private func resetVisuals() {
 		isPressed = false
-		isLongPressing = false
 		setProgressWithoutAnimation(0)
 	}
 
@@ -104,12 +98,12 @@ struct DoseLogPressGestureModifier: ViewModifier {
 
 extension View {
 	func doseLogPressGesture(
-		isPressed: Binding<Bool>, isLongPressing: Binding<Bool>,
-		holdProgress: Binding<Double> = .constant(0), longPressDuration: TimeInterval = 0.5,
+		isPressed: Binding<Bool>,
+		holdProgress: Binding<Double> = .constant(0), longPressDuration: TimeInterval = DoseLogPressState.holdDuration,
 		onTap: @escaping () -> Void, onQuickLog: (() async -> Bool)? = nil,
 		onQuickLogSuccess: (() -> Void)? = nil, onHoldWithoutQuickLog: (() -> Void)? = nil
 	) -> some View {
-		modifier(DoseLogPressGestureModifier(isPressed: isPressed, isLongPressing: isLongPressing,
+		modifier(DoseLogPressGestureModifier(isPressed: isPressed,
 			holdProgress: holdProgress, longPressDuration: longPressDuration,
 			onTap: onTap, onQuickLog: onQuickLog, onQuickLogSuccess: onQuickLogSuccess,
 			onHoldWithoutQuickLog: onHoldWithoutQuickLog))

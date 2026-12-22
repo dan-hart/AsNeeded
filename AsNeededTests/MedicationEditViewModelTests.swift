@@ -213,7 +213,7 @@ struct MedicationEditViewModelTests {
 		profiles.save(original, for: medication.id)
 		let viewModel = MedicationEditViewModel(medication: medication, safetyProfileStore: profiles)
 		viewModel.maxDailyAmountText = ""
-		viewModel.cautionHoursBetweenDosesText = "10"
+		viewModel.labelIntervalUpperHoursText = "10"
 		let saved = await viewModel.saveMedication { _ in false }
 		#expect(!saved)
 		#expect(profiles.profile(for: medication.id) == original)
@@ -228,18 +228,19 @@ struct MedicationEditViewModelTests {
 		let original = MedicationSafetyProfile(minimumHoursBetweenDoses: 4, cautionHoursBetweenDoses: 6, maxDailyAmount: 8)
 		profiles.save(original, for: medication.id)
 		let viewModel = MedicationEditViewModel(medication: medication, safetyProfileStore: profiles)
-		viewModel.cautionHoursBetweenDosesText = "10"
+		viewModel.labelIntervalUpperHoursText = "10"
 		let saved = await viewModel.saveMedication { updated in
 			#expect(profiles.profile(for: medication.id) == original)
 			#expect(updated.minimumHoursBetweenDoses == 4)
 			#expect(updated.maximumDailyDoseAmount == 8)
-			viewModel.cautionHoursBetweenDosesText = "12"
+			viewModel.labelIntervalUpperHoursText = "12"
 			return true
 		}
 		#expect(saved)
 		#expect(profiles.profile(for: medication.id).minimumHoursBetweenDoses == nil)
 		#expect(profiles.profile(for: medication.id).maxDailyAmount == nil)
-		#expect(profiles.profile(for: medication.id).cautionHoursBetweenDoses == 10)
+		#expect(profiles.profile(for: medication.id).labelIntervalUpperHours == 10)
+		#expect(profiles.profile(for: medication.id).cautionHoursBetweenDoses == 6)
 	}
 
     // MARK: - Initialization Tests
@@ -543,7 +544,7 @@ struct MedicationEditViewModelTests {
         let viewModel = MedicationEditViewModel(medication: medication, safetyProfileStore: profileStore, locale: locale)
 
         #expect(DoseAmountInput.value(from: viewModel.minimumHoursBetweenDosesText, locale: locale) == 4)
-        #expect(DoseAmountInput.value(from: viewModel.cautionHoursBetweenDosesText, locale: locale) == 6)
+        #expect(viewModel.labelIntervalUpperHoursText.isEmpty) // Legacy caution is not a label direction.
         #expect(DoseAmountInput.value(from: viewModel.maxDailyAmountText, locale: locale) == 8)
         #expect(viewModel.duplicateDoseWindowMinutes == 45)
         #expect(DoseAmountInput.value(from: viewModel.lowStockThresholdText, locale: locale) == 10)
@@ -555,7 +556,7 @@ struct MedicationEditViewModelTests {
     func buildSafetyProfileNormalizesEmptyValues() {
         let viewModel = MedicationEditViewModel(medication: nil)
         viewModel.minimumHoursBetweenDosesText = " 4 "
-        viewModel.cautionHoursBetweenDosesText = ""
+        viewModel.labelIntervalUpperHoursText = ""
         viewModel.maxDailyAmountText = "8"
         viewModel.lowStockThresholdText = " "
         viewModel.duplicateDoseWindowMinutes = 35
@@ -570,6 +571,31 @@ struct MedicationEditViewModelTests {
         #expect(profile.duplicateDoseWindowMinutes == 35)
         #expect(profile.refillLeadDays == 6)
     }
+
+	@Test("Label directions use the selected unit and round-trip the optional upper end")
+	@MainActor
+	func liquidLabelDirections() async throws {
+		let preferences = try IsolatedTestPreferences()
+		let profiles = MedicationSafetyProfileStore(defaults: preferences.defaults)
+		let locale = Locale(identifier: "en_US")
+		let med = ANMedicationConcept(clinicalName: "Synthetic liquid", prescribedUnit: .milliliter,
+			prescribedDoseAmount: 2.5, minimumHoursBetweenDoses: 4, maximumDailyDoseAmount: 12)
+		let draft = MedicationEditViewModel(medication: med, safetyProfileStore: profiles, locale: locale)
+		draft.labelIntervalUpperHoursText = "3"
+		#expect(!draft.isFormValid)
+		draft.labelIntervalUpperHoursText = "6"
+		#expect(draft.isFormValid)
+		#expect(draft.doseDirectionsPreview.count == 3)
+		#expect(draft.doseDirectionsPreview.contains("Label interval: 4–6 hours"))
+		#expect(draft.doseDirectionsPreview.last?.contains("12 mL") == true)
+		let stored = draft.buildMedication()
+		#expect(await draft.saveMedication { _ in true })
+		let reopenedProfiles = MedicationSafetyProfileStore(defaults: preferences.defaults)
+		let reopened = MedicationEditViewModel(medication: stored, safetyProfileStore: reopenedProfiles, locale: locale)
+		#expect(reopened.labelIntervalUpperHoursText == "6")
+		#expect(stored.minimumHoursBetweenDoses == 4)
+		#expect(stored.prescribedUnit == .milliliter)
+	}
 
     // MARK: - Edge Cases
     @Test("Whitespace trimming in all text fields")

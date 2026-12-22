@@ -80,6 +80,7 @@ struct HistoryDoseWarningView: View {
 					.accessibilityAddTraits(.isHeader)
 				Text(demoMode.warningPrivacyDetail)
 					.font(.customFont(fontFamily, style: .body))
+				MedicationCareNote()
 			}
 			if let review {
 				Button { onEdit(review.dose.id) } label: {
@@ -110,6 +111,7 @@ struct HistoryDoseWarningView: View {
 				Text("Compared with current dose limits.")
 					.font(.customFont(fontFamily, style: .footnote))
 					.foregroundStyle(.secondary)
+				MedicationCareNote()
 			}
 			.listRowBackground(Color.clear)
 

@@ -9,10 +9,16 @@ struct MedicationStatusSummaryService {
 		let timingText: String
 		let lastDose: ANEventConcept?
 		let nextWindowText: String?
+		let nextWindowDate: Date?
 		let reviewReasons: [String]
 		let dailyText: String?
 		let refillText: String
 		let accessibilityLabel: String
+	}
+
+	struct ReviewWarning: Equatable {
+		let reason: String
+		let details: [String]
 	}
 
 	private let locale: Locale
@@ -34,10 +40,14 @@ struct MedicationStatusSummaryService {
 	struct CardSummary: Equatable {
 		let lastDose: ANEventConcept?
 		let nextWindowText: String?
+		let nextWindowDate: Date?
 		fileprivate let assessment: MedicationDoseGuidanceService.Assessment
 		fileprivate let availability: MedicationDoseGuidanceService.Availability
 
+		fileprivate let formatter: ReviewEvidenceFormatter
+
 		var reviewReasons: [String] { assessment.reasons }
+		var reviewWarnings: [ReviewWarning] { assessment.warnings.map(formatter.warning) }
 	}
 
 	func cardSummary(
@@ -61,15 +71,18 @@ struct MedicationStatusSummaryService {
 			$0.eventType == .doseTaken && $0.medication?.id == medication.id && $0.date <= date
 		}.max { $0.date < $1.date }
 		let availability = guidanceService.availability(for: medication, at: date, events: events, profile: profile)
-		let nextWindowText = availability.eligibleDate.flatMap { nextDate in
-			guard nextDate > date else { return nil as String? }
+		let nextWindowDate: Date? = availability.eligibleDate.flatMap { nextDate in nextDate > date ? nextDate : nil }
+		let nextWindowText = nextWindowDate.map { nextDate in
 			let time = timeFormatter.string(from: nextDate)
 			let window = calendar.isDate(nextDate, inSameDayAs: date)
 				? time : String(localized: "\(dateFormatter.string(from: nextDate)) at \(time)")
 			return String(localized: "Next dose window: \(window)")
 		}
+		let hasSavedDose = medication.prescribedUnit != nil &&
+			medication.prescribedDoseAmount.map { $0.isFinite && $0 > 0 } == true
 		return CardSummary(lastDose: lastDose, nextWindowText: nextWindowText,
-			assessment: assessment, availability: availability)
+			nextWindowDate: nextWindowDate, assessment: assessment, availability: availability,
+			formatter: ReviewEvidenceFormatter(calendar: calendar, locale: locale, hasSavedDose: hasSavedDose))
 	}
 
 	func summary(
@@ -133,6 +146,7 @@ struct MedicationStatusSummaryService {
 			timingText: timingText,
 			lastDose: card.lastDose,
 			nextWindowText: nextWindowText,
+			nextWindowDate: card.nextWindowDate,
 			reviewReasons: assessment.reasons,
 			dailyText: dailyText,
 			refillText: refillText,
@@ -192,5 +206,81 @@ struct MedicationStatusSummaryService {
 		formatter.dateStyle = .medium
 		formatter.timeStyle = .none
 		return formatter
+	}
+}
+
+/// Format private evidence only when someone opens review, not for every list card.
+private struct ReviewEvidenceFormatter: Equatable {
+	let calendar: Calendar
+	let locale: Locale
+	let hasSavedDose: Bool
+
+	func warning(_ warning: MedicationDoseGuidanceService.Warning) -> MedicationStatusSummaryService.ReviewWarning {
+		var details: [String] = []
+		switch warning.evidence {
+		case let .duplicate(date, dose, windowMinutes):
+			let timestamp = DateFormatter()
+			timestamp.locale = locale
+			timestamp.timeZone = calendar.timeZone
+			timestamp.dateStyle = .medium
+			timestamp.timeStyle = .short
+			details.append(line("Previous dose", timestamp.string(from: date)))
+			if let dose, let amount = quantity(dose.amount, in: dose.unit) {
+				details.append(line("Logged amount", amount))
+			} else {
+				details.append(String(localized: "No usable amount recorded", locale: locale))
+			}
+			let window = duration(Double(windowMinutes) * 60)
+			details.append(String(localized: "Window \(window)", locale: locale))
+		case let .timing(elapsed, hours):
+			details.append(line("Time between doses", duration(elapsed)))
+			if hours.isFinite {
+				details.append(line("Saved minimum", duration(hours * 3600, fallbackHours: hours)))
+			}
+		case let .rolling(logged, projected, maximum, unit):
+			let limit = quantity(maximum, in: unit)
+			if let logged, let loggedText = quantity(logged, in: unit, allowZero: true) {
+				details.append(line("Last 24 Hours", loggedText))
+				if hasSavedDose, let projected, let projectedText = quantity(projected, in: unit), let limit {
+					details.append(String(localized: "With this dose: \(projectedText) of \(limit) in 24 hours", locale: locale))
+				} else if let limit {
+					details.append(line("Saved limit", limit))
+				}
+			} else {
+				details.append(String(localized: "Couldn’t check the total. Review entries with missing amounts or different units.", locale: locale))
+				if let limit { details.append(line("Saved limit", limit)) }
+			}
+		case let .unavailable(maximum, unit, proposed, minimumHours):
+			if let maximum, let limit = quantity(maximum, in: unit) {
+				details.append(line("Maximum amount in 24 hours", limit))
+			}
+			if let proposed, hasSavedDose || proposed.unit != unit,
+				let amount = quantity(proposed.amount, in: proposed.unit), unit != nil {
+				details.append(line("Dose amount", amount))
+			}
+			if let minimumHours, minimumHours.isFinite, minimumHours > 0, details.isEmpty {
+				details.append(line("Saved minimum", duration(minimumHours * 3600, fallbackHours: minimumHours)))
+			}
+		}
+		return .init(reason: warning.reason, details: details)
+	}
+
+	private func line(_ label: String.LocalizationValue, _ value: String) -> String {
+		let name = String(localized: label, locale: locale)
+		return String(localized: "\(name): \(value)", locale: locale)
+	}
+
+	private func quantity(_ amount: Double, in unit: ANUnitConcept?, allowZero: Bool = false) -> String? {
+		guard amount.isFinite, amount > 0 || (allowZero && amount == 0) else { return nil }
+		guard let unit else { return nil }
+		return amount.renderedAmount(approximately: true) { unit.localizedCompactAmount(for: $0, locale: locale) }
+	}
+
+	private func duration(_ seconds: TimeInterval, fallbackHours: Double? = nil) -> String {
+		guard seconds.isFinite, abs(seconds) < 365 * 24 * 3600 else {
+			let hours = (fallbackHours ?? seconds / 3600).formatted(.number.locale(locale))
+			return String(localized: "\(hours) hours", locale: locale)
+		}
+		return Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(locale))
 	}
 }

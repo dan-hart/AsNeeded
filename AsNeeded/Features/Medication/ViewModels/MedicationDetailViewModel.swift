@@ -129,6 +129,10 @@ final class MedicationDetailViewModel: ObservableObject {
 		}
         let eventCountBefore = dataStore.events.count
 
+		if event.scheduledSlotID != nil, event.medication?.dailySchedule != medication.dailySchedule {
+			errorMessage = String(localized: "The schedule changed. Reopen the medication to review this dose.")
+			return false
+		}
         var eventToSave = event
         if eventToSave.medication?.id != medication.id {
             logger.warning("Correcting mismatched dose log medication: source=\(source), operationID=\(operationID.uuidString), eventHadDifferentMedication=true")

@@ -71,6 +71,7 @@ public enum UserDefaultsKeys {
     // MARK: - Notification Settings
 
 	/// Device-local Time Sensitive preference keyed by medication identity.
+	static let dailyScheduleReminderIDs = "dailyScheduleReminderIDs"
 	static let medicationNotificationUrgency = "medicationNotificationUrgency"
 
     /// Whether to show medication names in notifications
@@ -215,6 +216,7 @@ public enum UserDefaultsKeys {
         hideSupportBanners,
         medicationSafetyProfiles,
         showMedicationNamesInNotifications,
+		dailyScheduleReminderIDs,
 		medicationNotificationUrgency,
         selectedFontFamily,
         hasUserOptedOutOfReviews,
@@ -289,6 +291,7 @@ public enum UserDefaultsKeys {
 		disabledMedicationReflectionIDs,
 		doseStepPreferences,
 		lastLoggedDoseEventIDs,
+		dailyScheduleReminderIDs,
 		medicationNotificationUrgency,
         historySelectedMedicationID,
         trendsSelectedMedicationID,
@@ -368,6 +371,7 @@ public enum UserDefaultsKeys {
 		acknowledgedWatchDoseEventIDs, // Watch delivery receipts belong to this installation.
 		hasDiscoveredQuickLog, // Gesture discovery is device-local.
 		quickLogHintImpressions,
+		dailyScheduleReminderIDs,
 		medicationNotificationUrgency, // Delivery preferences belong to this device.
 		didSeedLegacyDoseSteps, // Upgrade marker and onboarding belong to this device.
 		hasSeenDoseStepTip,

@@ -37,7 +37,7 @@ struct QuickLogActions: ViewModifier {
 	private func updateHold(_ touching: Bool) {
 		isPressed = touching
 		if touching && !reduceMotion {
-			withAnimation(.linear(duration: 0.5)) { holdProgress = 1 }
+			withAnimation(.linear(duration: DoseLogPressState.holdDuration)) { holdProgress = 1 }
 		} else {
 			var transaction = Transaction()
 			transaction.disablesAnimations = true
@@ -53,7 +53,7 @@ struct QuickLogActions: ViewModifier {
 	private func quickLog() {
 		guard let onQuickLog, !isSaving else { return }
 		isSaving = true
-		HapticsManager.shared.heavyImpact()
+		updateHold(false)
 		Task { @MainActor in
 			let saved = await onQuickLog()
 			isSaving = false
@@ -70,42 +70,93 @@ private struct QuickLogHoldGesture: UIGestureRecognizerRepresentable {
 
 	func makeUIGestureRecognizer(context: Context) -> Recognizer {
 		let recognizer = Recognizer()
-		recognizer.minimumPressDuration = 0.5
+		recognizer.minimumPressDuration = DoseLogPressState.holdDuration
 		recognizer.allowableMovement = 10
 		recognizer.cancelsTouchesInView = true
 		recognizer.onTouch = onTouch
 		recognizer.onHold = onHold
 		recognizer.isEnabled = isEnabled
-		recognizer.addTarget(recognizer, action: #selector(Recognizer.handleHold))
 		return recognizer
 	}
 
 	func updateUIGestureRecognizer(_ recognizer: Recognizer, context: Context) {
-		recognizer.isEnabled = isEnabled
+		if recognizer.isEnabled != isEnabled { recognizer.isEnabled = isEnabled }
 		recognizer.onTouch = onTouch
 		recognizer.onHold = onHold
+	}
+
+	func handleUIGestureRecognizerAction(_ recognizer: Recognizer, context: Context) {
+		// A continuous recognizer begins at the threshold, not when the finger lifts.
+		if recognizer.state == .began { recognizer.completeHold() }
 	}
 
 	final class Recognizer: UILongPressGestureRecognizer {
 		var onTouch: ((Bool) -> Void)?
 		var onHold: (() -> Void)?
 		private var pendingHold: (() -> Void)?
+		private var thresholdTask: Task<Void, Never>?
+		private var origin: CGPoint?
 
-		@objc func handleHold() {
-			if state == .began { pendingHold?() }
+		func completeHold() {
+			let action = pendingHold
+			pendingHold = nil
+			thresholdTask?.cancel()
+			thresholdTask = nil
+			action?()
 		}
 
 		override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
 			// A redraw during the hold must not substitute a different default dose.
-			if pendingHold == nil { pendingHold = onHold }
+			if state == .possible, pendingHold == nil, touches.count == 1, let touch = touches.first {
+				pendingHold = onHold
+				origin = touch.location(in: nil)
+				onTouch?(true)
+				// Do not let SwiftUI's gesture arbitration postpone the save until lift.
+				let clock = ContinuousClock()
+				let deadline = clock.now.advanced(by: .seconds(minimumPressDuration))
+				thresholdTask = Task { @MainActor [weak self] in
+					do { try await clock.sleep(until: deadline) } catch { return }
+					guard !Task.isCancelled, let self, state == .possible || state == .began || state == .changed else { return }
+					completeHold()
+				}
+			} else if origin != nil {
+				cancelPendingHold()
+			}
 			super.touchesBegan(touches, with: event)
-			onTouch?(true)
+		}
+
+		override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+			if let origin, touches.contains(where: { touch in
+				let point = touch.location(in: nil)
+				return hypot(point.x - origin.x, point.y - origin.y) > allowableMovement
+			}) {
+				cancelPendingHold()
+			}
+			super.touchesMoved(touches, with: event)
+		}
+
+		override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+			cancelPendingHold()
+			super.touchesEnded(touches, with: event)
+		}
+
+		override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+			cancelPendingHold()
+			super.touchesCancelled(touches, with: event)
 		}
 
 		override func reset() {
-			pendingHold = nil
+			cancelPendingHold()
 			super.reset()
-			onTouch?(false)
+		}
+
+		private func cancelPendingHold() {
+			let wasTracking = origin != nil
+			origin = nil
+			pendingHold = nil
+			thresholdTask?.cancel()
+			thresholdTask = nil
+			if wasTracking { onTouch?(false) }
 		}
 	}
 }

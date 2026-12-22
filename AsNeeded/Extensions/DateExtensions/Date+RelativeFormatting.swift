@@ -5,9 +5,13 @@ import Foundation
 
 extension Date {
 	/// Uses the largest completed unit, so a just-crossed midnight never makes a dose a day old.
-	func doseRelativeTimestamp(now: Date, calendar: Calendar, locale: Locale) -> String {
+	func doseRelativeTimestamp(now: Date, calendar: Calendar, locale: Locale, isFutureWindow: Bool = false) -> String {
 		let earlier = min(self, now)
-		let later = max(self, now)
+		// Keep a future window visibly in the future, even when it is
+		// less than one minute away.
+		let later = isFutureWindow && self > now
+			? now.addingTimeInterval(ceil(timeIntervalSince(now) / 60) * 60)
+			: max(self, now)
 		let direction = self < now ? -1 : 1
 		let span = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: earlier, to: later)
 		let formatter = RelativeDateTimeFormatter()

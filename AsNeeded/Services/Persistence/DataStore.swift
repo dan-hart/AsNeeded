@@ -500,6 +500,7 @@ public final class DataStore {
             var redacted = medication
             redacted.clinicalName = "[REDACTED]"
             redacted.nickname = medication.nickname != nil ? "[REDACTED]" : nil
+			redacted.dailySchedule = nil
 			redacted.friendlyDoseConversion = medication.redacted().friendlyDoseConversion
             return redacted
         } : snapshot.medications

@@ -79,7 +79,7 @@ struct NotificationDoseLoggerTests {
 		let preferences = try IsolatedTestPreferences()
 		let store = store(preferences)
 		var med = ANMedicationConcept(clinicalName: "Synthetic", quantity: 10, prescribedUnit: .tablet, prescribedDoseAmount: 2)
-		var profile = MedicationSafetyProfile.empty
+		let profile = MedicationSafetyProfile.empty
 		if reason == "amount" { med.prescribedDoseAmount = nil }
 		if reason == "unit" { med.prescribedUnit = nil }
 		if reason == "zero" { med.prescribedDoseAmount = 0 }
@@ -87,7 +87,7 @@ struct NotificationDoseLoggerTests {
 		if reason == "interval" { med.minimumHoursBetweenDoses = 4 }
 		if reason == "maximum" { med.maximumDailyDoseAmount = 2 }
 		if reason == "units" { med.maximumDailyDoseAmount = 4 }
-		if reason == "caution" { profile.cautionHoursBetweenDoses = 4 }
+		if reason == "caution" { med.maximumDailyDoseAmount = 3 }
 		try await store.addMedication(med)
 		if ["interval", "maximum", "units", "caution", "duplicate"].contains(reason) {
 			try await store.addEvent(ANEventConcept(eventType: .doseTaken, medication: med,

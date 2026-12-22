@@ -97,7 +97,7 @@ struct MedicationEditView: View {
 		case friendlySingular
 		case friendlyPlural
         case minimumHoursBetweenDoses
-        case cautionHoursBetweenDoses
+        case labelIntervalUpperHours
 		case maxDoseAmount
         case maxDailyAmount
         case lowStockThreshold
@@ -140,7 +140,7 @@ struct MedicationEditView: View {
 			viewModel.prescribedUnit?.rawValue ?? "", viewModel.displayColorHex ?? "",
 			viewModel.displaySymbol ?? "", String(viewModel.isArchived),
 			String(viewModel.nextDoseNotificationEnabled), viewModel.minimumHoursBetweenDosesText,
-			viewModel.cautionHoursBetweenDosesText, viewModel.maxDailyAmountText, viewModel.maxDoseAmountText,
+			viewModel.labelIntervalUpperHoursText, viewModel.maxDailyAmountText, viewModel.maxDoseAmountText,
 			viewModel.lowStockThresholdText, String(viewModel.duplicateDoseWindowMinutes),
 			String(viewModel.refillLeadDays), viewModel.friendlyUnit?.rawValue ?? "",
 			viewModel.friendlyMeasuredUnit.rawValue, viewModel.friendlyMeasuredAmount,
@@ -149,7 +149,8 @@ struct MedicationEditView: View {
 	}
 
 	private var hasChanges: Bool {
-		(viewModel.originalDraft.map { $0 != draftValues } ?? false) || effectiveDoseStep != savedDoseStep
+		if viewModel.dailySchedule != medication?.dailySchedule { return true }
+		return (viewModel.originalDraft.map { $0 != draftValues } ?? false) || effectiveDoseStep != savedDoseStep
 	}
 
 	private var quantityLimitReviewMessage: String {
@@ -161,6 +162,7 @@ struct MedicationEditView: View {
 		if viewModel.clinicalName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
 			return String(localized: "Enter a medication name to save.")
 		}
+		if let message = viewModel.scheduleConflict { return demoMode.warningText(message) }
 		if let message = viewModel.stockValidationMessage { return message }
 		if let lastRefill = viewModel.lastRefillDate, lastRefill > Date() {
 			return String(localized: "Last refill must be today or earlier.")
@@ -601,25 +603,22 @@ struct MedicationEditView: View {
                         .font(.customFont(fontFamily, style: .caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+					MedicationCareNote(showsDirections: false)
                 }
             }
 
             VStack(alignment: .leading, spacing: sectionSpacing) {
-                guidanceField(
-                    title: String(localized: "Minimum Hours Between Doses"),
-                    subtitle: String(localized: "Use the interval from your prescription or care instructions."),
-                    text: $viewModel.minimumHoursBetweenDosesText,
-                    placeholder: String(localized: "Example: 4"),
-                    field: .minimumHoursBetweenDoses
-                )
-
-                guidanceField(
-                    title: String(localized: "Extra Caution Period (Hours)"),
-                    subtitle: String(localized: "Show a caution message while a dose is still close to the last one."),
-                    text: $viewModel.cautionHoursBetweenDosesText,
-                    placeholder: String(localized: "Example: 6"),
-                    field: .cautionHoursBetweenDoses
-                )
+				let intervalLayout = dynamicTypeSize.isAccessibilitySize
+					? AnyLayout(VStackLayout(alignment: .leading, spacing: labelSpacing))
+					: AnyLayout(HStackLayout(alignment: .top, spacing: iconSpacing))
+				intervalLayout {
+					intervalField("Shorter interval", text: $viewModel.minimumHoursBetweenDosesText, field: .minimumHoursBetweenDoses)
+					intervalField("Longer interval (optional)", text: $viewModel.labelIntervalUpperHoursText, field: .labelIntervalUpperHours)
+				}
+				Text("If the label gives a range, only the shorter time is used to check spacing.")
+					.font(.customFont(fontFamily, style: .caption))
+					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
 
                 guidanceField(
                     title: String(localized: "Maximum in 24 Hours\(viewModel.prescribedUnit.map { " (\(demoMode.displayUnit($0).localizedAbbreviation))" } ?? "")"),
@@ -653,6 +652,31 @@ struct MedicationEditView: View {
 					.tint(.accent)
 				}
 
+			}
+			if let message = viewModel.doseLimitValidationMessage {
+				Text(message)
+					.font(.customFont(fontFamily, style: .caption))
+					.foregroundStyle(.red)
+			} else if !viewModel.doseDirectionsPreview.isEmpty {
+				VStack(alignment: .leading, spacing: 4) {
+					ForEach(viewModel.doseDirectionsPreview, id: \.self) { line in
+						Text(line)
+					}
+				}
+				.font(.customFont(fontFamily, style: .subheadline))
+				.fixedSize(horizontal: false, vertical: true)
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.padding()
+				.background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+				.accessibilityElement(children: .combine)
+			}
+		}
+		.glassCard()
+		.padding(.horizontal)
+	}
+
+	private var additionalTrackingOptions: some View {
+		VStack(alignment: .leading, spacing: sectionSpacing) {
                 guidanceField(
                     title: String(localized: "Low-Stock Threshold"),
                     subtitle: String(localized: "Highlight when the remaining quantity falls to this amount."),
@@ -660,14 +684,6 @@ struct MedicationEditView: View {
                     placeholder: String(localized: "Example: 10"),
                     field: .lowStockThreshold
                 )
-            }
-
-			if let message = viewModel.doseLimitValidationMessage {
-				Text(message)
-					.font(.customFont(fontFamily, style: .caption))
-					.foregroundStyle(.red)
-			}
-
 			VStack(alignment: .leading, spacing: 8) {
 				Toggle("Next-Dose Alerts", isOn: $viewModel.nextDoseNotificationEnabled)
 					.font(.customFont(fontFamily, style: .subheadline))
@@ -719,6 +735,23 @@ struct MedicationEditView: View {
         .glassCard()
         .padding(.horizontal)
     }
+
+	private func intervalField(_ title: LocalizedStringKey, text: Binding<String>, field: Field) -> some View {
+		VStack(alignment: .leading, spacing: labelSpacing) {
+			Text(title)
+				.font(.customFont(fontFamily, style: .subheadline, weight: .medium))
+				.fixedSize(horizontal: false, vertical: true)
+			TextField("Hours", text: text, prompt: Text("Hours"))
+				.font(.customFont(fontFamily, style: .body))
+				.textFieldStyle(.roundedBorder)
+				.keyboardType(.decimalPad)
+				.focused($focusedField, equals: field)
+				.frame(minHeight: 44)
+				.accessibilityLabel(Text(title))
+				.accessibilityHint(Text("Hours"))
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
+	}
 
     @ViewBuilder
     private func guidanceField(
@@ -1179,17 +1212,21 @@ struct MedicationEditView: View {
 						.frame(maxWidth: .infinity, alignment: .leading)
 						.padding(.horizontal)
                     medicationInfoSection
+					if !demoMode.isEnabled {
+						DirectionsEntry(draft: viewModel)
+					}
                     prescribedDoseSection
-					doseStepSetting
 					if demoMode.isEnabled {
 						Text("Dose guidance settings are hidden in Demo Mode.")
 							.font(.customFont(fontFamily, style: .subheadline))
 							.foregroundStyle(.secondary)
 					} else {
-						friendlyUnitSection
 						clinicalGuidanceSection
+						friendlyUnitSection
 					}
+					doseStepSetting
 					refillInfoSection
+					if !demoMode.isEnabled { additionalTrackingOptions }
 					if !demoMode.isEnabled { appearanceSection }
 					archivedStatusSection
                 }

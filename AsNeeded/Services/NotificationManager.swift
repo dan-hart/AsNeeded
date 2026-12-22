@@ -42,7 +42,7 @@ final class NotificationManager: ObservableObject {
 		}
 	}
 
-	enum OperationError: Error { case medicationNotFound, preferencePersistenceFailed, urgencyRequestCreationFailed }
+	enum OperationError: Error { case medicationNotFound, preferencePersistenceFailed, urgencyRequestCreationFailed, notAuthorized, scheduleConflict }
 	private let notificationCenter: UNUserNotificationCenter?
 	private let notificationClient: MedicationNotificationClient
 	private let urgencyStore: MedicationNotificationUrgencyStore
@@ -164,6 +164,10 @@ final class NotificationManager: ObservableObject {
 			guard try await self.medicationExists(medication.id), self.removalGeneration(for: medication.id) == generation else {
 				throw OperationError.medicationNotFound
 			}
+			if let currentMedication, self.scheduleOptIns.contains(currentMedication),
+				let plan = currentMedication.dailySchedule, plan.slots.contains(where: {
+					DailyScheduleReminder(medicationID: medication.id, planID: plan.id, slot: $0).overlaps(request)
+				}) { throw OperationError.scheduleConflict }
 			try await self.addReminderRequest(request)
 			do {
 				guard try await self.medicationExists(medication.id), self.removalGeneration(for: medication.id) == generation else { throw OperationError.medicationNotFound }
@@ -176,16 +180,126 @@ final class NotificationManager: ObservableObject {
 		try result.get()
 	}
 
-	/// Pending requests are the existing schedule source; the pinned model has no schedule fields.
-	/// Keep legacy requests until their canonical replacement has been accepted by the system.
-	func reconcileScheduledReminders() async {
-		_ = await reconcileScheduledReminderNames()
+	// MARK: - Daily schedules
+	struct ScheduleStatus: Equatable {
+		let planID: UUID
+		let active: Int
+		let conflicts: Int
+		let authorized: Bool
 	}
 
-	/// Return the names used to build requests, rather than the snapshot that woke
+	@Published private(set) var scheduleStatus: [UUID: ScheduleStatus] = [:]
+	private var scheduleOptIns: DailyScheduleOptIns { DailyScheduleOptIns(defaults: defaults) }
+
+	func scheduleEnabled(for medication: ANMedicationConcept) -> Bool {
+		scheduleOptIns.contains(medication)
+	}
+
+	/// The UI requests permission only after the user turns on reminders for a saved schedule.
+	func setScheduleEnabled(_ enabled: Bool, for medication: ANMedicationConcept) async throws {
+		guard let plan = medication.dailySchedule else { throw OperationError.medicationNotFound }
+		let generation = removalGeneration(for: medication.id)
+		let result = await enqueueReminderMutation {
+			guard let current = try await self.currentMedications?(),
+				let latest = current.first(where: { $0.id == medication.id }),
+				latest.dailySchedule == plan, !latest.isArchived,
+				self.removalGeneration(for: medication.id) == generation else { throw OperationError.medicationNotFound }
+			guard var entries = self.scheduleOptIns.entries else { throw OperationError.preferencePersistenceFailed }
+			if enabled {
+				let status = await self.notificationClient.notificationSettings()
+				guard [.authorized, .provisional, .ephemeral].contains(status) else { throw OperationError.notAuthorized }
+				guard self.removalGeneration(for: medication.id) == generation else { throw OperationError.medicationNotFound }
+			}
+			entries[medication.id.uuidString] = enabled ? plan.id.uuidString : nil
+			guard self.scheduleOptIns.replace(entries) else { throw OperationError.preferencePersistenceFailed }
+			await self.reconcileDailySchedules(in: current)
+		}
+		try result.get()
+	}
+
+	/// Called only inside the serialized notification queue, after a successful committed inventory read.
+	private func reconcileDailySchedules(in medications: [ANMedicationConcept]) async {
+		let pending = await notificationClient.pendingRequests()
+		let managed = pending.filter { $0.content.categoryIdentifier == DailyScheduleReminder.category }
+		let delivered = await notificationClient.deliveredRequests().filter { $0.content.categoryIdentifier == DailyScheduleReminder.category }
+		let inventory = Dictionary(medications.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+		let optedIn = (scheduleOptIns.entries ?? [:]).filter { key, value in
+			guard let id = UUID(uuidString: key), let plan = inventory[id]?.dailySchedule else { return false }
+			return plan.id.uuidString == value
+		}
+		// Never overwrite a malformed preference. Without verified consent, schedule nothing.
+		scheduleOptIns.replace(optedIn)
+		let authorization = await notificationClient.notificationSettings()
+		let allowed = [UNAuthorizationStatus.authorized, .provisional, .ephemeral].contains(authorization)
+		var expected: [String: UNNotificationRequest] = [:]
+		var conflicts: [UUID: Int] = [:]
+		var plans: [UUID: ANDailyMedicationSchedule] = [:]
+		for medication in inventory.values where !medication.isArchived {
+			guard let plan = medication.dailySchedule, optedIn[medication.id.uuidString] == plan.id.uuidString else { continue }
+			plans[medication.id] = plan
+			guard allowed else { continue }
+			for slot in plan.slots {
+				let reminder = DailyScheduleReminder(medicationID: medication.id, planID: plan.id, slot: slot)
+				if pending.contains(where: reminder.overlaps) {
+					conflicts[medication.id, default: 0] += 1
+					continue
+				}
+				expected[reminder.identifier] = reminder.request(name: allowsMedicationNames ? medication.displayName : nil,
+					urgent: isUrgent(for: medication.id))
+			}
+		}
+		let stale = managed.filter { expected[$0.identifier] == nil }.map(\.identifier)
+		let oldDeliveries = delivered.filter { request in
+			guard let target = expected[request.identifier] else { return true }
+			return request.content.title != target.content.title
+		}.map(\.identifier)
+		if !stale.isEmpty { notificationClient.removePending(stale) }
+		if !oldDeliveries.isEmpty { notificationClient.removeDelivered(oldDeliveries) }
+
+		for key in expected.keys.sorted() {
+			guard let request = expected[key], let route = DailyScheduleReminder(identifier: key),
+				!managed.contains(where: { DailyScheduleReminder.matches($0, expected: request) }) else { continue }
+			let generation = removalGeneration(for: route.medicationID)
+			do {
+				guard let latest = try await currentMedications?().first(where: { $0.id == route.medicationID }),
+					scheduleOptIns.contains(latest), route.slot(in: latest) != nil,
+					removalGeneration(for: route.medicationID) == generation else { continue }
+				try await addReminderRequest(request)
+				guard let saved = try await currentMedications?().first(where: { $0.id == route.medicationID }),
+					scheduleOptIns.contains(saved), route.slot(in: saved) != nil,
+					removalGeneration(for: route.medicationID) == generation else {
+					notificationClient.removePending([key])
+					continue
+				}
+			} catch {
+				notificationClient.removePending([key])
+				logger.logPrivacySafeError("Could not install a daily schedule reminder", error: error)
+			}
+		}
+		// Verify pending requests, including partial delivery failures and system evictions.
+		let accepted = await notificationClient.pendingRequests()
+		var next: [UUID: ScheduleStatus] = [:]
+		for (id, plan) in plans {
+			let count = plan.slots.filter { slot in
+				let route = DailyScheduleReminder(medicationID: id, planID: plan.id, slot: slot)
+				guard let target = expected[route.identifier] else { return false }
+				return accepted.contains { DailyScheduleReminder.matches($0, expected: target) }
+			}.count
+			next[id] = ScheduleStatus(planID: plan.id, active: count, conflicts: conflicts[id, default: 0], authorized: allowed)
+		}
+		if next != scheduleStatus { scheduleStatus = next }
+	}
+
+	/// Manual reminders keep their existing request-based identity.
+	/// Keep legacy requests until their canonical replacement has been accepted by the system.
+	func reconcileScheduledReminders() async {
+		_ = await reconcileReminderInventory()
+	}
+
+	/// Return the inventory used to build requests, rather than the snapshot that woke
 	/// the observer: committed snapshots can coalesce while an add is suspended.
-	private func reconcileScheduledReminderNames() async -> [UUID: String]? {
-		let result: Result<[UUID: String]?, Error> = await enqueueReminderMutation {
+	private func reconcileReminderInventory() async -> [UUID: DailyScheduleReminder.Inventory]? {
+		let result: Result<[UUID: DailyScheduleReminder.Inventory]?, Error> = await enqueueReminderMutation {
 			let originalPending = await self.notificationClient.pendingRequests()
 			let delivered = await self.notificationClient.deliveredRequests()
 			let pending = await self.hideNamesIfNeeded(in: originalPending, delivered: delivered)
@@ -207,6 +321,10 @@ final class NotificationManager: ObservableObject {
 			if !missingIDs.isEmpty {
 				self.notificationClient.removePending(pending.filter { Self.belongsToMedication($0, ids: missingIDs) }.map(\.identifier))
 				self.notificationClient.removeDelivered(delivered.filter { Self.belongsToMedication($0, ids: missingIDs) }.map(\.identifier))
+			}
+			if self.currentMedications != nil, self.scheduleOptIns.entries?.isEmpty != true ||
+				!self.scheduleStatus.isEmpty || (pending + delivered).contains(where: { $0.content.categoryIdentifier == DailyScheduleReminder.category }) {
+				await self.reconcileDailySchedules(in: medicationsByID.values.filter { !missingIDs.contains($0.id) })
 			}
 			let current = pending.filter { !Self.belongsToMedication($0, ids: missingIDs) }
 			guard var preferences = self.urgencyStore.allPreferences() else {
@@ -244,7 +362,7 @@ final class NotificationManager: ObservableObject {
 				}
 			}
 			guard self.currentMedications != nil else { return nil }
-			return medicationsByID.mapValues(\.displayName)
+			return medicationsByID.mapValues(DailyScheduleReminder.Inventory.init)
 		}
 		return try? result.get()
 	}
@@ -263,7 +381,7 @@ final class NotificationManager: ObservableObject {
 			try await validate()
 			guard self.urgencyStore.allPreferences() != nil else { throw OperationError.preferencePersistenceFailed }
 			let originals = await self.notificationClient.pendingRequests().filter {
-				$0.content.categoryIdentifier == MedicationReminderRequest.categoryIdentifier && Self.medicationID(for: $0) == medicationID
+				[MedicationReminderRequest.categoryIdentifier, DailyScheduleReminder.category].contains($0.content.categoryIdentifier) && Self.medicationID(for: $0) == medicationID
 			}
 			var replaced: [UNNotificationRequest] = []
 			do {
@@ -300,7 +418,11 @@ final class NotificationManager: ObservableObject {
 	func acknowledgeDeliveredReminders(for medicationID: UUID) async {
 		_ = await enqueueReminderMutation {
 			let requests = await self.notificationClient.deliveredRequests()
-			self.notificationClient.removeDelivered(MedicationReminderRequest.deliveredIdentifiers(for: medicationID, in: requests))
+			let daily = requests.filter {
+				$0.content.categoryIdentifier == DailyScheduleReminder.category && Self.medicationID(for: $0) == medicationID
+			}
+			self.notificationClient.removeDelivered(MedicationReminderRequest.deliveredIdentifiers(for: medicationID, in: requests) +
+				daily.map(\.identifier))
 		}
 	}
 
@@ -313,13 +435,20 @@ final class NotificationManager: ObservableObject {
 			let delivered = await self.notificationClient.deliveredRequests()
 			self.notificationClient.removePending(pending.filter { Self.belongsToMedication($0, ids: medicationIDs) }.map(\.identifier))
 			self.notificationClient.removeDelivered(delivered.filter { Self.belongsToMedication($0, ids: medicationIDs) }.map(\.identifier))
-			for id in medicationIDs { _ = self.urgencyStore.removePreference(for: id) }
+			if var entries = self.scheduleOptIns.entries {
+				for id in medicationIDs { entries[id.uuidString] = nil }
+				self.scheduleOptIns.replace(entries)
+			}
+			for id in medicationIDs {
+				self.scheduleStatus[id] = nil
+				_ = self.urgencyStore.removePreference(for: id)
+			}
 			self.urgencyRevision &+= 1
 		}
 	}
 
 	private static func medicationID(for request: UNNotificationRequest) -> UUID? {
-		guard [MedicationReminderRequest.categoryIdentifier, MedicationAvailabilityNotificationPlanner.categoryIdentifier,
+		guard [DailyScheduleReminder.category, MedicationReminderRequest.categoryIdentifier, MedicationAvailabilityNotificationPlanner.categoryIdentifier,
 			MedicationNotificationAction.confirmationCategoryIdentifier, MedicationNotificationAction.reviewCategoryIdentifier]
 			.contains(request.content.categoryIdentifier) else { return nil }
 		let raw = request.content.userInfo[MedicationReminderRequest.medicationIDKey]
@@ -333,6 +462,8 @@ final class NotificationManager: ObservableObject {
 	private static func redactedContent(for request: UNNotificationRequest) -> UNMutableNotificationContent? {
 		let text: (title: String, body: String)
 		switch request.content.categoryIdentifier {
+		case DailyScheduleReminder.category:
+			text = (DailyScheduleReminder.title, DailyScheduleReminder.body)
 		case MedicationReminderRequest.categoryIdentifier:
 			text = (MedicationReminderRequest.genericTitle, MedicationReminderRequest.genericBody)
 		case MedicationAvailabilityNotificationPlanner.categoryIdentifier:
@@ -368,7 +499,7 @@ final class NotificationManager: ObservableObject {
 			changed = true
 			// Feedback is immediate. Availability is rebuilt from its saved guidance and
 			// original eligibility date, because re-adding its interval restarts the timer.
-			guard request.content.categoryIdentifier == MedicationReminderRequest.categoryIdentifier else {
+			guard [MedicationReminderRequest.categoryIdentifier, DailyScheduleReminder.category].contains(request.content.categoryIdentifier) else {
 				notificationClient.removePending([request.identifier])
 				continue
 			}
@@ -433,10 +564,17 @@ final class NotificationManager: ObservableObject {
 		removeNamedDeliveries(await notificationClient.deliveredRequests())
 	}
 
+	private func restoreUncoveredTimes() async {
+		guard scheduleStatus.values.contains(where: { $0.conflicts > 0 }),
+			let medications = try? await currentMedications?() else { return }
+		await reconcileDailySchedules(in: medications)
+	}
+
 	func cancelReminder(for medication: ANMedicationConcept) async {
 		_ = await enqueueReminderMutation {
 			let requests = await self.notificationClient.pendingRequests()
 			self.notificationClient.removePending(requests.filter { Self.isScheduledReminder($0, for: medication) }.map(\.identifier))
+			await self.restoreUncoveredTimes()
 		}
 	}
 
@@ -456,10 +594,12 @@ final class NotificationManager: ObservableObject {
 	}
 
 	func cancelSpecificReminder(withIdentifier identifier: String) async {
-		guard !identifier.hasPrefix(MedicationAvailabilityNotificationPlanner.identifierPrefix) else { return }
+		guard DailyScheduleReminder(identifier: identifier) == nil,
+			!identifier.hasPrefix(MedicationAvailabilityNotificationPlanner.identifierPrefix) else { return }
 		_ = await enqueueReminderMutation {
 			let canonicalIdentifier = self.canonicalReminderIdentifiers[identifier] ?? identifier
 			self.notificationClient.removePending(canonicalIdentifier == identifier ? [identifier] : [identifier, canonicalIdentifier])
+			await self.restoreUncoveredTimes()
 		}
 	}
 
@@ -467,6 +607,7 @@ final class NotificationManager: ObservableObject {
 		_ = await enqueueReminderMutation {
 			let requests = await self.notificationClient.pendingRequests()
 			self.notificationClient.removePending(requests.filter { $0.content.categoryIdentifier == MedicationReminderRequest.categoryIdentifier }.map(\.identifier))
+			await self.restoreUncoveredTimes()
 		}
 	}
 
@@ -510,17 +651,17 @@ final class NotificationManager: ObservableObject {
 		availabilityDataStore = dataStore
 		availabilityObservationTasks = [
 			Task { [weak self] in
-				var previousNames: [UUID: String]?
+				var previousInventory: [UUID: DailyScheduleReminder.Inventory]?
 				for await snapshot in committedSnapshots {
 					guard !Task.isCancelled else { return }
-					let names = Dictionary(snapshot.medications.map { ($0.id, $0.displayName) }, uniquingKeysWith: { _, current in current })
-					// Reconciliation reads also publish snapshots. Only changed names/IDs
+					let inventory = Dictionary(snapshot.medications.map { ($0.id, DailyScheduleReminder.Inventory($0)) }, uniquingKeysWith: { _, current in current })
+					// Reconciliation reads also publish snapshots. Only changes to names, schedules or archive state
 					// schedule another pass, after the owning transaction has committed.
-					guard names != previousNames else { continue }
-					// A later inventory read may have built requests with different names
+					guard inventory != previousInventory else { continue }
+					// A later inventory read may have built requests with a different inventory
 					// than this wake-up snapshot. Compare the next buffered snapshot with
-					// those actual request names so A → B → A cannot be skipped.
-					previousNames = await self?.reconcileScheduledReminderNames() ?? names
+					// the inventory actually used so A → B → A cannot be skipped.
+					previousInventory = await self?.reconcileReminderInventory() ?? inventory
 				}
 			},
 			Task { [weak self] in
@@ -536,8 +677,14 @@ final class NotificationManager: ObservableObject {
 				}
 			},
 			Task { [weak self] in
+				var lastOptIns = self?.scheduleOptIns.entries
 				for await _ in NotificationCenter.default.notifications(named: UserDefaults.didChangeNotification) {
 					guard !Task.isCancelled, let self else { return }
+					let entries = self.scheduleOptIns.entries
+					if entries != lastOptIns {
+						lastOptIns = entries
+						await self.reconcileScheduledReminders()
+					}
 					let names = self.defaults.bool(forKey: UserDefaultsKeys.showMedicationNamesInNotifications)
 					if self.showMedicationNames != names { self.showMedicationNames = names }
 					await self.refreshAvailabilityNotifications()

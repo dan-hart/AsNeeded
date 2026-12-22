@@ -29,6 +29,7 @@ struct MedicationDetailView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showDeleteConfirm = false
+	@State private var scheduleRefresh = UUID()
     @State private var showLogDose = false
     @State private var showEditSheet = false
     @State private var showReminderSheet = false
@@ -302,6 +303,16 @@ struct MedicationDetailView: View {
 
     private var detailsCardsSection: some View {
         VStack(spacing: cardSpacing) {
+			if let plan = medication.dailySchedule, !demoMode.isEnabled, !medication.isArchived {
+				TimelineView(.periodic(from: .now, by: 60)) { context in
+					DailyScheduleCard(day: ScheduledDay(plan: plan, medicationID: medicationId,
+						events: DataStore.shared.events, day: context.date), medication: medication) { slot in
+						doseLogSession.prepare(medication: medication, slot: slot)
+						showLogDose = true
+					}
+				}
+				.id(scheduleRefresh)
+			}
             medicationInfoCard
 
 			if !demoMode.isEnabled, let label = viewModel.label(for: medication.id),
@@ -402,10 +413,15 @@ struct MedicationDetailView: View {
                         .font(.customFont(fontFamily, style: .headline, weight: .semibold))
                         .accessibilityAddTraits(.isHeader)
 
-                    Text(summary.headline)
-                        .font(.customFont(fontFamily, style: .subheadline, weight: .medium))
-                        .foregroundStyle(summaryColor(for: summary.severity))
-                        .fixedSize(horizontal: false, vertical: true)
+					if let nextWindowDate = summary.nextWindowDate {
+						DoseTimestampButton(date: nextWindowDate, context: .doseWindow)
+							.id(nextWindowDate)
+					} else {
+						Text(summary.headline)
+							.font(.customFont(fontFamily, style: .subheadline, weight: .medium))
+							.foregroundStyle(summaryColor(for: summary.severity))
+							.fixedSize(horizontal: false, vertical: true)
+					}
                 }
 
 				if !dynamicTypeSize.isAccessibilitySize { Spacer() }
@@ -441,10 +457,7 @@ struct MedicationDetailView: View {
                 }
 
                 confidenceRow(icon: .shippingboxFill, text: summary.refillText, color: .secondary)
-				Text("Based only on your saved limits and logged doses. Follow your prescription and care instructions.")
-					.font(.customFont(fontFamily, style: .caption))
-					.foregroundStyle(.secondary)
-					.fixedSize(horizontal: false, vertical: true)
+				MedicationCareNote(showsBasis: true)
             }
         }
         .padding(adaptiveCardPadding)
@@ -659,7 +672,7 @@ struct MedicationDetailView: View {
     private var remindersCard: some View {
         VStack(alignment: .leading, spacing: sectionSpacing) {
             HStack {
-                Label("Scheduled Reminders", systemSymbol: .bell)
+                Label(medication.dailySchedule == nil || demoMode.isEnabled ? "Scheduled Reminders" : "Manual Reminders", systemSymbol: .bell)
                     .font(.customFont(fontFamily, style: .headline))
                     .foregroundStyle(.primary)
                 Spacer()
@@ -671,7 +684,9 @@ struct MedicationDetailView: View {
                 }
             }
 
-			Text("Reminders for times you choose. Next-dose alerts are separate, in Edit Medication.")
+			Text(medication.dailySchedule == nil || demoMode.isEnabled
+				? "Reminders for times you choose. Next-dose alerts are separate, in Edit Medication."
+				: "These reminders are separate from your daily schedule. Urgency applies to both.")
 				.font(.customFont(fontFamily, style: .caption))
 				.foregroundStyle(.secondary)
 				.fixedSize(horizontal: false, vertical: true)
@@ -910,6 +925,7 @@ struct MedicationDetailView: View {
     }
 
     private func refreshMedication() async {
+		scheduleRefresh = UUID()
         if let updatedMedication = DataStore.shared.medications.first(where: { $0.id == medicationId }) {
             await MainActor.run {
                 medication = viewModel.currentMedication(id: medicationId) ?? updatedMedication

@@ -50,6 +50,13 @@ struct DoseLoggerView: View {
 						Label(medication.nextDoseDate == nil ? medication.statusMessage ?? String(localized: "Review saved limits") : nextDoseLabel, systemImage: "clock.fill")
 							.font(.caption)
 							.foregroundColor(.orange)
+						VStack(alignment: .leading, spacing: 2) {
+							Text("Follow your prescription and care instructions.")
+							Text("Consult a licensed medical professional before making any changes to your medication.")
+						}
+						.font(.caption2)
+						.foregroundStyle(.secondary)
+						.fixedSize(horizontal: false, vertical: true)
 					} else if medication.lowStock || medication.refillSoon {
 						Label(medication.lowStock ? String(localized: "Low stock") : String(localized: "Refill soon"), systemImage: medication.lowStock ? "exclamationmark.triangle.fill" : "shippingbox.fill")
 							.font(.caption)

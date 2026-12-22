@@ -13,7 +13,6 @@ struct MedicationRowComponent: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.editMode) private var editMode
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.fontFamily) private var fontFamily
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingAppearancePicker = false
@@ -21,76 +20,122 @@ struct MedicationRowComponent: View {
     @State private var tempSelectedSymbol: String?
     private let hapticsManager = HapticsManager.shared
 
-    private let rowPadding: CGFloat = 16
-    @ScaledMetric private var medicationIconSize: CGFloat = 40
+	private let cardInset: CGFloat = 16
+	@ScaledMetric private var medicationIconSize: CGFloat = 40
 
-    var body: some View {
-		VStack(alignment: .leading, spacing: 10) {
-			HStack(spacing: 10) {
-				if !dynamicTypeSize.isAccessibilitySize, editMode?.wrappedValue != .active {
-					medicationIcon.frame(minWidth: 44, minHeight: 44)
-				}
-				VStack(alignment: .leading, spacing: 4) {
-					medicationHeader
-					if editMode?.wrappedValue != .active {
-						lastDose
-					}
-				}
-				.frame(maxWidth: .infinity, alignment: .leading)
+	private var isEditing: Bool { editMode?.wrappedValue == .active }
+	private var stacksStatus: Bool { dynamicTypeSize >= .xxLarge }
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 0) {
+			identityHeader
+			if !isEditing {
+				cardBody
 			}
-			if editMode?.wrappedValue != .active {
-				medicationDetails
-				if !medication.isArchived {
-					logButton
+		}
+		.glassCard(padding: 0)
+		.padding(.horizontal, 4)
+		.animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: editMode?.wrappedValue)
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel("Medication: \(medication.demoDisplayName)")
+		.accessibilityAction(named: "View details") { if !isEditing { onOpen?() } }
+	}
+
+	private var identityHeader: some View {
+		HStack(alignment: .center, spacing: 12) {
+			if !dynamicTypeSize.isAccessibilitySize, !isEditing {
+				medicationIcon
+					.frame(minWidth: 44, minHeight: 44)
+			}
+			medicationHeader
+				.frame(maxWidth: .infinity, alignment: .leading)
+		}
+		.padding(.horizontal, cardInset)
+		.padding(.top, cardInset)
+		.padding(.bottom, 12)
+	}
+
+	private var cardBody: some View {
+		VStack(alignment: .leading, spacing: 10) {
+			statusPanel
+			doseGuidance
+			if !medication.isArchived {
+				logButton
+			}
+		}
+		.padding([.horizontal, .bottom], cardInset)
+	}
+
+	@ViewBuilder
+	private var doseGuidance: some View {
+		let nextWindow = demoMode.isEnabled ? nil : statusSummary?.nextWindowDate
+		if nextWindow != nil || (statusSummary != nil && !medication.isArchived) {
+			let layout = stacksStatus
+				? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+				: AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+			layout {
+				if let nextWindow {
+					DoseTimestampButton(date: nextWindow, context: .doseWindow)
+						.id(nextWindow)
+						.frame(maxWidth: stacksStatus ? nil : .infinity, alignment: .leading)
+				}
+				if let statusSummary, !medication.isArchived {
+					DoseReviewButton(medicationName: medication.displayName, summary: statusSummary, compactLabel: nextWindow != nil)
 				}
 			}
 		}
-		.padding(dynamicTypeSize.isAccessibilitySize ? rowPadding : 12)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(colorScheme == .dark ?
-                    Color(uiColor: .secondarySystemGroupedBackground) :
-                    Color.white
-                )
-                .shadow(
-                    color: Color.black.opacity(colorScheme == .dark ? 0.15 : 0.06),
-                    radius: 8,
-                    x: 0,
-                    y: 3
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(colorScheme == .dark ? 0.1 : 0.5),
-                            Color.clear,
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.5
-                )
-        )
-        .padding(.horizontal, 4)
-        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: editMode?.wrappedValue)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Medication: \(medication.demoDisplayName)")
-		.accessibilityAction(named: "View details") { if editMode?.wrappedValue != .active { onOpen?() } }
+	}
+
+	private var statusPanel: some View {
+		let layout = stacksStatus
+			? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+			: AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+		return layout {
+			lastDose
+				.frame(maxWidth: .infinity, alignment: .leading)
+			if let quantity = medication.quantity {
+				if !stacksStatus {
+					Divider()
+						.frame(height: 32)
+						.accessibilityHidden(true)
+				}
+				stockSummary(quantity)
+			}
+		}
+		.padding(.horizontal, 12)
+		.padding(.vertical, 8)
+		.background(Color(uiColor: .quaternarySystemFill), in: RoundedRectangle(cornerRadius: 14))
+	}
+
+	private func stockSummary(_ quantity: Double) -> some View {
+		VStack(alignment: .leading, spacing: 3) {
+			Text("Remaining")
+				.font(.customFont(fontFamily, style: .caption))
+				.foregroundStyle(.secondary)
+			HStack(spacing: 5) {
+				Image(systemSymbol: .squareStack3dUp)
+					.font(.caption2.weight(.semibold))
+					.foregroundStyle(quantityColor(for: quantity))
+					.accessibilityHidden(true)
+				Text(verbatim: quantityValue(for: quantity))
+					.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
+					.foregroundStyle(.primary)
+			}
+		}
+		.fixedSize(horizontal: false, vertical: true)
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(quantityText(for: quantity))
 	}
 
 	// MARK: - View Components
 	@ViewBuilder
 	private var lastDose: some View {
 		if let event = statusSummary?.lastDose {
-			VStack(alignment: .leading, spacing: 2) {
-				Text("Last logged · \(event.recordedAmountText(mode: .friendly, demo: demoMode.isEnabled))")
-					.font(.customFont(fontFamily, style: .subheadline, weight: .medium))
-				DoseTimestampButton(date: event.date)
-					.id(event.id)
-			}
-			.accessibilityElement(children: .contain)
+			DoseTimestampButton(
+				date: event.date,
+				heading: Text("Last logged · \(event.recordedAmountText(mode: .friendly, demo: demoMode.isEnabled))")
+			)
+			.id(event.id)
 		} else {
 			Text("No doses logged yet")
 				.font(.customFont(fontFamily, style: .subheadline))
@@ -141,7 +186,7 @@ struct MedicationRowComponent: View {
             HStack(spacing: 8) {
 				CopyableText(
 					medication.demoDisplayName,
-					font: .customFont(fontFamily, style: .headline, weight: .bold),
+					font: .customFont(fontFamily, style: isEditing ? .headline : .title3, weight: .bold),
 					color: .primary,
 					onTap: { if editMode?.wrappedValue != .active { onOpen?() } }
 				)
@@ -165,39 +210,6 @@ struct MedicationRowComponent: View {
             }
         }
     }
-
-	private var medicationDetails: some View {
-		VStack(alignment: .leading, spacing: 6) {
-			if let quantity = medication.quantity {
-				HStack(spacing: 6) {
-					Image(systemSymbol: .squareStack3dUp)
-						.font(.caption2.weight(.semibold))
-						.foregroundStyle(quantityColor(for: quantity))
-						.accessibilityHidden(true)
-
-					Text(quantityText(for: quantity))
-						.font(.customFont(fontFamily, style: .caption, weight: .semibold))
-						.fontDesign(.rounded)
-						.foregroundStyle(quantityColor(for: quantity))
-				}
-				.padding(.horizontal, 10)
-				.padding(.vertical, 5)
-				.background(Capsule().fill(quantityColor(for: quantity).opacity(0.12)))
-				.accessibilityLabel(quantityText(for: quantity))
-			}
-
-			if !demoMode.isEnabled, let nextWindowText = statusSummary?.nextWindowText {
-				Text(nextWindowText)
-					.font(.customFont(fontFamily, style: .caption2))
-					.foregroundStyle(.secondary)
-					.fixedSize(horizontal: false, vertical: true)
-			}
-
-			if let statusSummary, !medication.isArchived {
-				DoseReviewButton(medicationName: medication.displayName, summary: statusSummary)
-			}
-		}
-	}
 
 	@ViewBuilder
 	private var logButton: some View {
@@ -234,16 +246,19 @@ struct MedicationRowComponent: View {
         }
     }
 
-    private func quantityText(for quantity: Double) -> String {
+    private func quantityValue(for quantity: Double) -> String {
 		let unitForStock = medication.prescribedUnit ?? .unit
 		let friendly = demoMode.isEnabled ? nil : FriendlyDoseConversionService.text(
 			for: .init(amount: quantity, unit: unitForStock), mode: .friendly, using: medication.friendlyDoseConversion)
-		let value = if demoMode.isEnabled {
+		return if demoMode.isEnabled {
 			ANUnitConcept.unit.localizedCompactAmount(for: quantity)
 		} else {
 			friendly ?? medication.prescribedUnit.map { $0.localizedCompactAmount(for: quantity) } ?? quantity.formattedAmount
 		}
-		return String(localized: "\(String(localized: "Remaining")): \(value)", comment: "Stock quantity label. The second interpolation is the complete localized quantity and unit. Use a count-neutral category label, not a verb agreeing with the hidden quantity.")
+	}
+
+	private func quantityText(for quantity: Double) -> String {
+		String(localized: "\(String(localized: "Remaining")): \(quantityValue(for: quantity))", comment: "Stock quantity label. The second interpolation is the complete localized quantity and unit. Use a count-neutral category label, not a verb agreeing with the hidden quantity.")
     }
 
     // MARK: - Medication Appearance Sheet

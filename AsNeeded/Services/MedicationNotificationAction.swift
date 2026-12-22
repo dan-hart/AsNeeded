@@ -17,7 +17,13 @@ struct MedicationNotificationAction: Equatable, Sendable {
 		medicationID: String?, deliveredAt: Date = .now) {
 		guard !requestIdentifier.isEmpty, let medicationID, let id = UUID(uuidString: medicationID),
 			deliveredAt.timeIntervalSince1970.isFinite else { return nil }
+		if categoryIdentifier == DailyScheduleReminder.category {
+			guard DailyScheduleReminder(identifier: requestIdentifier)?.medicationID == id else { return nil }
+		}
 		switch (categoryIdentifier, actionIdentifier) {
+		case (DailyScheduleReminder.category, UNNotificationDefaultActionIdentifier),
+			(DailyScheduleReminder.category, "REVIEW_DOSE_ACTION"): kind = .open
+		case (DailyScheduleReminder.category, "SKIP_ACTION"): kind = .skip
 		case (MedicationReminderRequest.categoryIdentifier, "LOG_ACTION"),
 			(MedicationAvailabilityNotificationPlanner.categoryIdentifier, "LOG_ACTION"),
 			(MedicationReminderRequest.categoryIdentifier, "TAKEN_ACTION"),
@@ -50,6 +56,10 @@ struct MedicationNotificationAction: Equatable, Sendable {
 		let log = UNNotificationAction(identifier: "LOG_ACTION", title: String(localized: "Log"), options: [.authenticationRequired])
 		let skip = UNNotificationAction(identifier: "SKIP_ACTION", title: String(localized: "Skip"), options: [])
 		return [
+			UNNotificationCategory(identifier: DailyScheduleReminder.category,
+				actions: [UNNotificationAction(identifier: "REVIEW_DOSE_ACTION", title: String(localized: "Review Dose"),
+					options: [.foreground, .authenticationRequired]), skip], intentIdentifiers: [],
+				hiddenPreviewsBodyPlaceholder: DailyScheduleReminder.title, options: []),
 			UNNotificationCategory(identifier: MedicationReminderRequest.categoryIdentifier,
 				actions: [log, skip], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: String(localized: "Medication reminder"), options: []),
 			UNNotificationCategory(identifier: MedicationAvailabilityNotificationPlanner.categoryIdentifier,
@@ -79,8 +89,16 @@ struct MedicationNotificationActionDispatcher {
 		}
 		navigationManager.pendingWidgetRoute = nil
 		navigationManager.shouldShowLogDoseChooser = false
-		if action.kind == .history {
-			navigationManager.pendingLogMedicationID = nil
+		if action.categoryIdentifier == DailyScheduleReminder.category {
+			guard Calendar.current.isDateInToday(action.deliveredAt),
+				let reminder = DailyScheduleReminder(identifier: action.requestIdentifier) else {
+				navigationManager.clearLogDoseNavigation()
+				navigationManager.navigateToMedicationDetail(medicationID: action.medicationID.uuidString)
+				return
+			}
+			navigationManager.navigateToLogDose(medicationID: action.medicationID.uuidString, reminder: reminder)
+		} else if action.kind == .history {
+			navigationManager.clearLogDoseNavigation()
 			navigationManager.pendingMedicationDetail = nil
 			navigationManager.navigateToHistory(medicationID: action.medicationID.uuidString)
 		} else {

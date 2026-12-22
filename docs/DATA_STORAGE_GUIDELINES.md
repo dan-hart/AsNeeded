@@ -8,6 +8,10 @@ The existing lock covers reads and writes. Before changing the file the undo jou
 
 Unredacted JSON backups include the optional map. Merge keeps local labels for existing IDs. Replacement uses only incoming labels, including an empty map for older or redacted backups. Older versions ignore this field and can lose the details on re-export. Finish journal recovery before downgrading. Verify save, two restarts, a redacted and unredacted restore, interrupted changes and deletion with synthetic labels. See [label tests](../AsNeededTests/MedicationLabelTests.swift).
 
+## Optional daily schedules
+
+The existing medication record carries the optional plan; recorded dose events can separately carry a slot ID and planned amount/unit. There are no path, filename, table, migration, or existing setting-key changes. Legacy or malformed optional metadata decodes without blocking the base medication or dose. The normal write lock and stock transaction check the current plan and reject duplicate daily slots. Full backups retain the plan and occurrence metadata; redacted backups omit them. Reminder consent belongs to the device and is never transferred in a backup. Older versions can read existing dose fields but may omit the added metadata on re-export. Verify two reopens, backup/restore, duplicate and stale review, and physical reminder handoff before public release.
+
 ## Friendly dose conversion metadata
 
 The medication mapping and record-time event snapshot are optional fields in the existing ANModelKit records. The databases, containers, dose quantities, and stock units use the existing paths and formats. Records with no metadata decode on launch without a rewrite or backfill. Backups and JSON exports preserve valid snapshots and mappings, with custom labels scrubbed in name-redacted exports. Older readers can read the recorded dose fields and may omit the new metadata if they re-export the records. Verify an upgrade, two restarts, and a restore using synthetic fixtures before release.

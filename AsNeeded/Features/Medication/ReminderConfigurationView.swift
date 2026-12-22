@@ -618,6 +618,9 @@ struct ReminderConfigurationView: View {
             logger.info("Reminder scheduled successfully")
             dismiss()
 
+		} catch NotificationManager.OperationError.scheduleConflict {
+			errorMessage = String(localized: "This time already has a daily schedule reminder.")
+			showingError = true
         } catch {
             logger.logPrivacySafeError("Failed to schedule reminder", error: error)
             errorMessage = String(localized: "Failed to schedule reminder: \(error.localizedDescription)")

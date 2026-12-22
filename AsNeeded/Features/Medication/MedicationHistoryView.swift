@@ -305,41 +305,17 @@ struct MedicationHistoryView: View {
 			} else if let note {
 				NoteDisplayCardComponent(
 					noteText: note,
-					medicationColor: tint,
-					onEdit: reflectionsEnabled ? { requestReflection(for: event) } : nil
+					medicationColor: tint
 				)
 				.padding(.top, noteTopSpacing)
 			}
 
-			if reflectionsEnabled, let medication {
-				HStack(spacing: 0) {
-					Button {
-						requestReflection(for: event)
-					} label: {
-						Label(reflectionAction, systemSymbol: .heartTextSquare)
-							.font(.customFont(fontFamily, style: .subheadline, weight: .semibold))
-							.foregroundStyle(Color.accent)
-							.fixedSize(horizontal: false, vertical: true)
-							.frame(minHeight: 44, alignment: .leading)
-							.contentShape(Rectangle())
-					}
-					.buttonStyle(.plain)
-
-					Button {
-						reflectionPreferences.setEnabled(false, for: medication.id)
-					} label: {
-						Text("Turn off")
-							.font(.customFont(fontFamily, style: .caption, weight: .medium))
-							.foregroundStyle(.secondary)
-							.fixedSize(horizontal: false, vertical: true)
-							.frame(minWidth: 44, minHeight: 44)
-							.padding(.horizontal, 12)
-							.contentShape(Rectangle())
-					}
-					.buttonStyle(.plain)
-					.accessibilityLabel("Turn off reflections for \(medication.demoDisplayName)")
-					.accessibilityHint("You can turn them back on in Medication Details.")
-				}
+			if reflectionsEnabled {
+				Label("Swipe to reflect", systemSymbol: .chevronForward)
+					.font(.customFont(fontFamily, style: .caption))
+					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityHidden(true)
 			}
 		}
 		.contentShape(Rectangle())
@@ -348,8 +324,15 @@ struct MedicationHistoryView: View {
 			Button("Edit entry") {
 				editorPresentation = HistoryEditorPresentation(event: event, intent: .edit)
 			}
+		}
+		.swipeActions(edge: .leading, allowsFullSwipe: true) {
 			if reflectionsEnabled {
-				Button(reflectionAction) { requestReflection(for: event) }
+				Button {
+					requestReflection(for: event)
+				} label: {
+					Label(reflectionAction, systemSymbol: .heartTextSquare)
+				}
+				.tint(.accent)
 			}
 		}
 		.swipeActions(edge: .trailing) {
@@ -782,29 +765,14 @@ struct MedicationHistoryView: View {
 		presentFeedback(pendingEditorFeedback)
 	}
 
-	private var floatingQuickLogMedication: ANMedicationConcept? {
-		let useLastLogged = viewModel.isShowingAllMedications
-		return LogDosePickerModel.quickLogMedication(selectedID: viewModel.selectedMedication?.id,
-			useLastLogged: useLastLogged,
-			lastLoggedID: useLastLogged ? DataStore.shared.lastLoggedMedication?.id : nil,
-			from: viewModel.logDosePickerMedications)
-	}
-
 	private var primaryLogDoseButton: some View {
-		let medication = floatingQuickLogMedication.flatMap { QuickLogHintPolicy.canQuickLog($0) ? $0 : nil }
-		return FloatingLogDoseButton(quickLogMedication: medication, scrollState: floatingLogDoseScroll, onChoose: {
-			pendingPickerMedication = nil
-			pickerQuery = ""
-			showLogDosePicker = true
-		}, onQuickLog: medication.map { medication in { await quickLog(medication) } })
+		FloatingLogDoseButton(scrollState: floatingLogDoseScroll, onChoose: openLogDosePicker)
 	}
 
-	private func quickLog(_ medication: ANMedicationConcept) async -> Bool {
-		guard let current = floatingQuickLogMedication, current.id == medication.id,
-			QuickLogHintPolicy.canQuickLog(current) else { return false }
-		let saved = await quickLogCoordinator.quickLog(medication: current)
-		if !saved { quickLogError = true }
-		return saved
+	private func openLogDosePicker() {
+		pendingPickerMedication = nil
+		pickerQuery = ""
+		showLogDosePicker = true
 	}
 
 	private var historyMedicationMenu: some View {

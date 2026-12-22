@@ -8,13 +8,12 @@ struct LogDoseTip: Tip {
 	@Parameter static var hasLearnedQuickLog: Bool = false
 	@Parameter static var hasOpenedDosePicker: Bool = false
 
-	var title: Text { Text("Two ways to log a dose") }
-	var message: Text? {
-		Text("Tap to choose a medication. Hold to log a default dose: History and Trends use your selected medication; otherwise, the last medication you logged.")
-	}
+	var title: Text { Text("Log Dose") }
+	var message: Text? { Text("Choose a medication to record a dose") }
 	var image: Image? { Image(systemSymbol: .handTapFill) }
 	var rules: [Rule] {
 		#Rule(Self.$hasLearnedQuickLog) { $0 == false }
+		#Rule(Self.$hasOpenedDosePicker) { $0 == false }
 	}
 	var options: [any TipOption] { MaxDisplayCount(1) }
 }

@@ -24,7 +24,7 @@ struct MedicationNotificationActionTests {
 			#expect(!log.options.contains(.foreground))
 			#expect(log.options.contains(.authenticationRequired))
 		}
-		#expect(MedicationNotificationAction.categories.count == 4)
+		#expect(MedicationNotificationAction.categories.count == 5)
 	}
 
 	@Test("Body taps open the exact dose form without saving", arguments: [UNNotificationDefaultActionIdentifier])

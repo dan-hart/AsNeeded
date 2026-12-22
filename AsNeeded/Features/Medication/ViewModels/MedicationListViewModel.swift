@@ -13,6 +13,7 @@ final class MedicationListViewModel: ObservableObject {
 	private let undoPersistence: (UUID) async throws -> Void
 	private let now: () -> Date
 	private let confirmationSleep: (Duration) async throws -> Void
+	private let onQuickLogSaved: () -> Void
 	@Published private var undoingEventIDs: Set<UUID> = []
 	private var nextConfirmationSequence = 0
 	private var latestPresentedSequence = 0
@@ -82,9 +83,10 @@ final class MedicationListViewModel: ObservableObject {
     }
 
     // MARK: - Initialization
-    init(dataStore: DataStore = .shared, defaults: UserDefaults = .standard, observesMedicationList: Bool = true, now: @escaping () -> Date = Date.init, undoPersistence: ((UUID) async throws -> Void)? = nil, confirmationSleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    init(dataStore: DataStore = .shared, defaults: UserDefaults = .standard, observesMedicationList: Bool = true, now: @escaping () -> Date = Date.init, undoPersistence: ((UUID) async throws -> Void)? = nil, confirmationSleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, onQuickLogSaved: @escaping () -> Void = { HapticsManager.shared.notificationSuccess() }) {
         self.dataStore = dataStore
 		self.now = now
+		self.onQuickLogSaved = onQuickLogSaved
 		// Convert only the legacy property-list array before AppStorage reads it.
 		if let legacyOrder = defaults.stringArray(forKey: UserDefaultsKeys.medicationOrder) {
 			defaults.setMedicationOrder(legacyOrder)
@@ -234,6 +236,9 @@ final class MedicationListViewModel: ObservableObject {
         let confirmationSequence = allocateConfirmationSequence()
         let eventCountBefore = dataStore.events.count
 
+		if event.scheduledSlotID != nil, event.medication?.dailySchedule != med.dailySchedule {
+			return false
+		}
         var eventToSave = event
         if eventToSave.medication?.id != med.id {
             logger.warning("Correcting mismatched list dose log medication: source=\(source), operationID=\(operationID.uuidString), eventHadDifferentMedication=true")
@@ -336,6 +341,7 @@ final class MedicationListViewModel: ObservableObject {
 		let (updateSuccess, eventSuccess) = (saved, saved)
 
         if updateSuccess, eventSuccess {
+			onQuickLogSaved()
             let feedback = feedbackService.feedback(
                 medication: medication,
                 dose: dose,

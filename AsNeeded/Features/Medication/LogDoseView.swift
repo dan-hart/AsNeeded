@@ -30,6 +30,16 @@ struct LogDoseView: View {
 
 	@MainActor
 	final class Draft: ObservableObject {
+		@Published private(set) var scheduledSlot: DailyPlan.Slot?
+		@Published var showingScheduleConflict = false
+
+		func prefill(_ slot: DailyPlan.Slot, unit: ANUnitConcept) {
+			scheduledSlot = slot
+			selectedUnit = unit
+			amount = NSDecimalNumber(decimal: slot.amount).doubleValue
+			initialAmount = amount
+			initialUnit = unit
+		}
 		@Published var amount: Double
 		@Published var selectedUnit: ANUnitConcept
 		@Published var conversion: ANFriendlyDoseConversion?
@@ -203,6 +213,12 @@ struct LogDoseView: View {
 	final class Session: ObservableObject {
 		private var medicationID: UUID?
 		private var retainedDraft: Draft?
+
+		func prepare(medication: ANMedicationConcept, slot: DailyPlan.Slot) {
+			reset()
+			guard let plan = medication.dailySchedule, plan.slots.contains(slot) else { return }
+			draft(for: medication).prefill(slot, unit: plan.unit)
+		}
 
 		func draft(for medication: ANMedicationConcept) -> Draft {
 			if let retainedDraft, medicationID == medication.id { return retainedDraft }
@@ -423,6 +439,19 @@ struct LogDoseView: View {
             date: draft.doseDate(at: submittedAt),
             note: encodedNote
         )
+		if let slot = draft.scheduledSlot {
+			guard let plan = medication.dailySchedule, plan.slots.contains(slot),
+				let latest = dataStore.medications.first(where: { $0.id == medication.id }),
+				latest.dailySchedule == plan, !latest.isArchived,
+				ScheduledDay(plan: plan, medicationID: medication.id, events: dataStore.events,
+					day: event.date).records(for: slot).isEmpty else {
+				draft.showingScheduleConflict = true
+				return
+			}
+			event.scheduledSlotID = slot.id
+			event.scheduledDoseAmount = NSDecimalNumber(decimal: slot.amount).doubleValue
+			event.scheduledDoseUnit = plan.unit
+		}
 		if draft.displayMode != nil, let conversion = draft.conversion,
 			FriendlyDoseConversionService.supports(dose.unit, using: conversion) {
 			event.friendlyDoseConversion = conversion
@@ -749,12 +778,14 @@ struct LogDoseView: View {
 				if let warning = warnings.inline {
 					VStack(alignment: .leading, spacing: smallSpacing) {
 						warningRow(warning)
+						MedicationCareNote()
 						if !warnings.review.isEmpty {
 							reviewGuidanceButton(count: warnings.review.count, proxy: proxy)
 						}
 					}
 				} else if showsDemoWarning {
 					demoGuidanceWarning
+					MedicationCareNote()
 				}
 
 				doseStepControls
@@ -941,15 +972,16 @@ struct LogDoseView: View {
 			}
 			// Waiting cannot resolve an individual amount or a unit mismatch.
 			if !hasPerDoseIssue, !isBackdated, let nextEligibleDate = assessment.nextEligibleDate, nextEligibleDate > doseDate {
-				Label("Next time within saved limits: \(nextEligibleDate.formatted(date: .abbreviated, time: .shortened)).",
-					systemSymbol: .clockBadgeExclamationmark)
-					.font(.customFont(fontFamily, style: .footnote))
-					.foregroundStyle(.secondary)
+				DoseTimestampButton(date: nextEligibleDate, context: .withinSavedLimits)
+					.id(nextEligibleDate)
 			}
 			if !isBackdated, let maximum = assessment.maxDailyAmount {
 				Label(dailyGuidanceText(maximum: maximum, assessment: assessment), systemSymbol: .chartBarFill)
 					.font(.customFont(fontFamily, style: .footnote))
 					.foregroundStyle(.secondary)
+			}
+			if warnings.inline == nil {
+				MedicationCareNote(showsBasis: true)
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
@@ -1145,6 +1177,15 @@ struct LogDoseView: View {
 				ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: contentSpacing) {
+						if !demoMode.isEnabled, let plan = medication.dailySchedule {
+							ScheduledDosePicker(day: ScheduledDay(plan: plan, medicationID: medication.id,
+								events: dataStore.events, day: doseDate), selected: draft.scheduledSlot) { slot in
+								amountIsFocused = false
+								amountInput = nil
+								draft.prefill(slot, unit: plan.unit)
+							}
+							.padding(.horizontal, 16)
+						}
 						doseSection(warnings: warnings, showsDemoWarning: showsDemoWarning, proxy: proxy)
 
                         dateTimeSection
@@ -1242,6 +1283,11 @@ struct LogDoseView: View {
 					amountIsFocused = false
 					UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 				}
+			}
+			.alert("Check Schedule", isPresented: $draft.showingScheduleConflict) {
+				Button("OK", role: .cancel) {}
+			} message: {
+				Text("This schedule changed or the selected time already has a dose. Check History before logging again.")
 			}
 			.alert("Check Dose History", isPresented: $draft.showingLogError) {
 				Button("Keep Editing", role: .cancel) {}

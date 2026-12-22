@@ -17,7 +17,10 @@ final class NavigationManager: ObservableObject {
     @Published var historyTargetDate: Date?
 	@Published var historyTargetRange: TrendsDateRange?
     @Published var historyTargetMedicationID: String?
-    @Published var pendingLogMedicationID: String?
+	private(set) var pendingScheduleReminder: DailyScheduleReminder?
+	@Published var pendingLogMedicationID: String? {
+		didSet { if pendingLogMedicationID == nil { pendingScheduleReminder = nil } }
+	}
     @Published var shouldShowAddMedication = false
     @Published var pendingMedicationDetail: String?
 
@@ -84,7 +87,8 @@ final class NavigationManager: ObservableObject {
     }
 
     /// Navigate to medication tab to log a dose for a specific medication
-    func navigateToLogDose(medicationID: String) {
+    func navigateToLogDose(medicationID: String, reminder: DailyScheduleReminder? = nil) {
+		pendingScheduleReminder = reminder
         pendingMedicationDetail = nil
         pendingLogMedicationID = medicationID
 		medicationRootRequestID = UUID()

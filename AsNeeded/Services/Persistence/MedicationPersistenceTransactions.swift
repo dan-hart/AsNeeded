@@ -66,6 +66,17 @@ struct MedicationPersistenceSnapshot: Codable, Sendable {
 		}
 		let medication = medications[index]
 		var event = supplied
+		// Check the latest committed schedule while holding the same lock as the stock deduction.
+		if let slotID = supplied.scheduledSlotID {
+			guard !medication.isArchived, let plan = medication.dailySchedule,
+				plan == supplied.medication?.dailySchedule,
+				let slot = plan.slots.first(where: { $0.id == slotID }),
+				!hasScheduledDose(on: supplied.date, medicationID: medicationID, slotID: slotID) else {
+				throw PersistenceTransactionError.invalidDose
+			}
+			event.scheduledDoseAmount = NSDecimalNumber(decimal: slot.amount).doubleValue
+			event.scheduledDoseUnit = plan.unit
+		}
 		if let suppliedMapping = supplied.friendlyDoseConversion {
 			guard suppliedMapping == medication.friendlyDoseConversion,
 				FriendlyDoseConversionService.storageUnit(for: suppliedMapping, prescribedUnit: medication.prescribedUnit,
@@ -81,6 +92,14 @@ struct MedicationPersistenceSnapshot: Codable, Sendable {
 			medications[index].quantity = quantity - stockAmount(dose, medication: medications[index])
 		}
 		events.append(event)
+	}
+
+	private func hasScheduledDose(on date: Date, medicationID: UUID, slotID: UUID, excluding id: UUID? = nil) -> Bool {
+		let calendar = Calendar.current
+		return events.contains {
+			$0.id != id && $0.scheduledSlotID == slotID && $0.medication?.id == medicationID &&
+				$0.eventType == .doseTaken && calendar.isDate($0.date, inSameDayAs: date)
+		}
 	}
 
 	mutating func deleteEvents(ids: Set<UUID>) {
@@ -106,6 +125,13 @@ struct MedicationPersistenceSnapshot: Codable, Sendable {
 		try edit(&updated)
 		guard updated.id == original.id, updated.medication?.id == original.medication?.id else {
 			throw PersistenceTransactionError.invalidDose
+		}
+		if let slotID = original.scheduledSlotID, let medicationID = original.medication?.id {
+			guard updated.scheduledSlotID == slotID, updated.scheduledDoseAmount == original.scheduledDoseAmount,
+				updated.scheduledDoseUnit == original.scheduledDoseUnit,
+				!hasScheduledDose(on: updated.date, medicationID: medicationID, slotID: slotID, excluding: id) else {
+				throw PersistenceTransactionError.invalidDose
+			}
 		}
 		if let dose = updated.dose, dose != original.dose, !dose.amount.isFinite || dose.amount <= 0 {
 			throw PersistenceTransactionError.invalidDose

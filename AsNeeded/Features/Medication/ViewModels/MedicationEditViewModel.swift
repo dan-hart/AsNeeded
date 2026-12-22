@@ -52,6 +52,47 @@ final class MedicationEditViewModel: ObservableObject {
 	var originalDraft: [String]?
 	@Published private(set) var isSaving = false
 	@Published var showingSaveError = false
+	// The editor owns these values across changes to presentation and appearance.
+	@Published var dailySchedule: DailyPlan?
+	@Published var scheduleDraft = DailyScheduleDraft()
+	@Published var presentingSchedule = false
+	@Published var scheduleItem: ScheduleItem?
+
+	var scheduleConflict: String? {
+		guard let plan = dailySchedule else { return nil }
+		if let prescribedUnit, prescribedUnit != plan.unit {
+			return String(localized: "The scheduled doses and the default dose must use the same unit.")
+		}
+		if tracksUnspecifiedStock, prescribedUnit == nil, plan.unit != .unit {
+			return String(localized: "Set a matching dose unit before tracking stock with this schedule.")
+		}
+		if let limit = DoseAmountInput.decimalValue(from: maxDoseAmountText),
+			plan.slots.contains(where: { $0.amount > limit }) {
+			return String(localized: "A scheduled dose exceeds the maximum per dose. Check your directions.")
+		}
+		if let limit = DoseAmountInput.decimalValue(from: maxDailyAmountText), plan.dailyTotal > limit {
+			return String(localized: "The schedule exceeds the maximum in 24 hours. Check your directions.")
+		}
+		if let hours = normalizedNumber(from: minimumHoursBetweenDosesText), let first = plan.slots.first {
+			let minutes = plan.slots.map(\.minuteOfDay) + [first.minuteOfDay + 1440]
+			if zip(minutes, minutes.dropFirst()).contains(where: { Double($1 - $0) < hours * 60 }) {
+				return String(localized: "The schedule conflicts with the minimum time between doses. Check overnight spacing too.")
+			}
+		}
+		return nil
+	}
+
+	@Published var presentingDirections = false
+	@Published var directionsText = ""
+	@Published var reviewingDirections = false
+	@Published var checkedDirections: Set<String> = []
+	@Published var appliedDirections: DirectionSuggestion?
+
+	func clearDirectionsReview() {
+		directionsText = ""
+		reviewingDirections = false
+		checkedDirections.removeAll()
+	}
 	// Form fields
 	@Published private(set) var checkedLabel: MedicationLabelReview.Checked?
 	var label: MedicationLabelDetails? { checkedLabel?.details }
@@ -73,7 +114,7 @@ final class MedicationEditViewModel: ObservableObject {
 	@Published var isArchived: Bool
 	@Published var nextDoseNotificationEnabled: Bool
 	@Published var minimumHoursBetweenDosesText: String
-	@Published var cautionHoursBetweenDosesText: String
+	@Published var labelIntervalUpperHoursText: String
 	@Published var maxDailyAmountText: String
 	@Published var maxDoseAmountText: String
 	@Published private(set) var requiresQuantityLimitReview = false
@@ -91,6 +132,7 @@ final class MedicationEditViewModel: ObservableObject {
 	let originalMedication: ANMedicationConcept?
 	private let safetyProfileStore: MedicationSafetyProfileStore
 	private let locale: Locale
+	private let legacyCautionHours: Double?
 
 	init(
 		medication: ANMedicationConcept?,
@@ -101,6 +143,7 @@ final class MedicationEditViewModel: ObservableObject {
 		self.safetyProfileStore = safetyProfileStore
 		self.locale = locale
 		originalMedication = medication
+		dailySchedule = medication?.dailySchedule
 		let mapping = medication?.friendlyDoseConversion
 		friendlyUnit = mapping?.friendlyUnit
 		friendlyMeasuredUnit = mapping?.measuredUnit ?? .milligram
@@ -135,7 +178,8 @@ final class MedicationEditViewModel: ObservableObject {
 		let safetyProfile = medication.map { safetyProfileStore.profile(for: $0.id) } ?? .empty
 		nextDoseNotificationEnabled = medication?.nextDoseNotificationEnabled ?? false
 		minimumHoursBetweenDosesText = (medication?.minimumHoursBetweenDoses ?? safetyProfile.minimumHoursBetweenDoses).map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
-		cautionHoursBetweenDosesText = safetyProfile.cautionHoursBetweenDoses.map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
+		legacyCautionHours = safetyProfile.cautionHoursBetweenDoses
+		labelIntervalUpperHoursText = safetyProfile.labelIntervalUpperHours.map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
 		maxDailyAmountText = (medication?.maximumDailyDoseAmount ?? safetyProfile.maxDailyAmount).map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
 		maxDoseAmountText = medication?.maximumDoseAmount.map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
 		lowStockThresholdText = safetyProfile.lowStockThreshold.map { DoseAmountInput.text(for: $0, locale: locale) } ?? ""
@@ -179,6 +223,7 @@ final class MedicationEditViewModel: ObservableObject {
 
 	var isFormValid: Bool {
 		if let checkedLabel, checkedLabel.name != clinicalName || !checkedLabel.details.isValid { return false }
+		guard scheduleConflict == nil else { return false }
 		let nameOK = !clinicalName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 		let doseText = prescribedDoseText.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -219,6 +264,12 @@ final class MedicationEditViewModel: ObservableObject {
 			if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
 			   normalizedNumber(from: text) == nil {
 				return String(localized: "\(label) must be a positive, finite number.")
+			}
+		}
+		if !labelIntervalUpperHoursText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+			guard let minimum = normalizedNumber(from: minimumHoursBetweenDosesText),
+				let upper = normalizedNumber(from: labelIntervalUpperHoursText), upper >= minimum else {
+				return String(localized: "The longer interval must be at least the shorter interval.")
 			}
 		}
 		if normalizedNumber(from: maxDoseAmountText) != nil,
@@ -284,6 +335,7 @@ final class MedicationEditViewModel: ObservableObject {
 		medication.nextRefillDate = nextRefillDate
 		medication.prescribedUnit = unit
 		medication.prescribedDoseAmount = amount
+		medication.dailySchedule = dailySchedule
 		medication.friendlyDoseConversion = friendlyConversion
 		medication.minimumHoursBetweenDoses = normalizedNumber(from: minimumHoursBetweenDosesText)
 		medication.maximumDailyDoseAmount = normalizedNumber(from: maxDailyAmountText)
@@ -297,9 +349,35 @@ final class MedicationEditViewModel: ObservableObject {
 		return medication
 	}
 
+	/// Plain-language readback of what the person entered, not a recommendation.
+	var doseDirectionsPreview: [String] {
+		guard doseLimitValidationMessage == nil else { return [] }
+		var lines: [String] = []
+		if let dose = normalizedNumber(from: prescribedDoseText), let unit = prescribedUnit {
+			let amount = unit.localizedCompactAmount(for: dose, locale: locale, exactDraft: true)
+			lines.append(String(localized: "Prescribed: \(amount)", locale: locale))
+		}
+		if let minimum = normalizedNumber(from: minimumHoursBetweenDosesText) {
+			let shorter = DoseAmountInput.text(for: minimum, locale: locale)
+			if let upper = normalizedNumber(from: labelIntervalUpperHoursText), upper > minimum {
+				let longer = DoseAmountInput.text(for: upper, locale: locale)
+				let range = "\(shorter)–\(longer)"
+				lines.append(String(localized: "Label interval: \(range) hours", locale: locale))
+			} else {
+				lines.append(String(localized: "At least \(shorter) hours between doses", locale: locale))
+			}
+		}
+		if let maximum = normalizedNumber(from: maxDailyAmountText), let unit = prescribedUnit {
+			let amount = unit.localizedCompactAmount(for: maximum, locale: locale, exactDraft: true)
+			lines.append(String(localized: "Maximum in any 24 hours: \(amount)", locale: locale))
+		}
+		return lines
+	}
+
 	func buildSafetyProfile() -> MedicationSafetyProfile {
 		MedicationSafetyProfile(
-			cautionHoursBetweenDoses: normalizedNumber(from: cautionHoursBetweenDosesText),
+			cautionHoursBetweenDoses: legacyCautionHours,
+			labelIntervalUpperHours: normalizedNumber(from: labelIntervalUpperHoursText),
 			duplicateDoseWindowMinutes: max(5, duplicateDoseWindowMinutes),
 			lowStockThreshold: normalizedNumber(from: lowStockThresholdText),
 			refillLeadDays: max(1, refillLeadDays)
