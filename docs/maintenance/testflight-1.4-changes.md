@@ -4,6 +4,12 @@ Keep the notes cumulative from the `1.3.0` release tag. Group related changes in
 
 ## What to Test
 
+- Medication setup: Fixed the black screen after allowing camera access for Scan Label. Review the scanned fields, set daily amounts and times, and review scheduled doses before logging. Reminders are optional.
+- Logging and History: Floating Log Dose opens the picker. Hold a medication card or picker row for Quick Log. Clearer limits and warnings, redesigned cards, tap for exact times, and swipe to reflect when enabled.
+- Trends and Settings: See what changed and when you log. Switch between Insights and Chart without losing your dates. Widgets show days logged. Demo Mode is one tap away, and Support is at the top of Settings.
+
+## Build 373 What to Test (approved historical copy)
+
 - Medication setup: Scan a sample label and double-check each field. Set daily amounts and times, and review a scheduled dose before logging. Reminders are optional.
 - Logging and History: Floating Log Dose opens the picker. Hold a medication card or picker row for Quick Log. Clearer limits and warnings, redesigned cards, tap for exact times, and swipe to reflect when enabled.
 - Trends and Settings: See what changed and when you log. Switch between Insights and Chart without losing your dates. Widgets show days logged. Demo Mode is one tap away, and Support is at the top of Settings.
