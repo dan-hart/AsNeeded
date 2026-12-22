@@ -10,7 +10,13 @@ Unredacted JSON backups include the optional map. Merge keeps local labels for e
 
 ## Optional daily schedules
 
-The existing medication record carries the optional plan; recorded dose events can separately carry a slot ID and planned amount/unit. There are no path, filename, table, migration, or existing setting-key changes. Legacy or malformed optional metadata decodes without blocking the base medication or dose. The normal write lock and stock transaction check the current plan and reject duplicate daily slots. Full backups retain the plan and occurrence metadata; redacted backups omit them. Reminder consent belongs to the device and is never transferred in a backup. Older versions can read existing dose fields but may omit the added metadata on re-export. Verify two reopens, backup/restore, duplicate and stale review, and physical reminder handoff before public release.
+An optional `dailySchedule` in the ANModelKit medication and `scheduledSlotID` in dose events use the existing Boutique records and App Group paths. There is no new database, backfill or file migration. The schedule stores local minutes, stable identities, one unit, a decimal total and decimal amounts. Existing per-dose and rolling limits keep their meanings. Records without this metadata load unchanged. Invalid optional metadata loads as absent. A valid earlier draft without a plan ID uses its first slot ID. Older apps can drop these fields when rewriting records.
+
+Saving a scheduled dose rechecks the current plan and local-day slot under the dose and stock transaction lock. Conflicts stop the write. The event keeps a copy of the medication and the original planned amount and unit. Editing a plan does not rewrite History. A time edit preserves its identity, so a log made earlier that day stays linked to that row. Replacing the whole plan creates new identities.
+
+Full JSON backups include schedules. Medication-name redaction omits schedules and slot IDs while retaining the recorded and planned amounts and units. The device-only `dailyScheduleReminderIDs` preference maps medication IDs to opted-in plan IDs. It is excluded from settings export and removed by settings reset. Deleting a medication or replacing a plan invalidates its opt-in. Existing pending manual requests remain independent. On launch or return to the foreground, the app rebuilds missing schedule requests only after a successful recovered inventory read.
+
+[Storage tests](../AsNeededTests/DailySchedulePersistenceTests.swift) cover two reopens, mixed legacy records, full and name-redacted exports, restore, duplicate prevention and stock. Before release, repeat upgrade, restore and reminder delivery on a physical device using synthetic data. Finish recovery of pending transaction journals before a downgrade.
 
 ## Friendly dose conversion metadata
 

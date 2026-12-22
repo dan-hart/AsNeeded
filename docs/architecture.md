@@ -21,6 +21,14 @@ ANModelKit contains medication, dose, event, and unit records. Calculations belo
 
 History derives dose warnings from committed medication and event snapshots. Persisted limits travel with the medication record in ANModelKit, and the History evaluator can read legacy limits from the same committed state. The History row groups the evaluator’s findings for one dose. The Review Dose sheet presents their explanations, recorded values, and saved limits.
 
+## Daily schedules
+
+The pinned ANModelKit revision stores the plan in `ANMedicationConcept.dailySchedule`. [DailyScheduleDraft](../AsNeeded/Features/Medication/DailyScheduleDraft.swift) parses a narrow English grammar locally or accepts manual input. Raw directions used for parsing stay in the editor. A separately saved label keeps its existing storage policy.
+
+[DailyScheduleReminder](../AsNeeded/Services/DailyScheduleReminder.swift) identifies a local calendar request by medication, plan, slot and time. [NotificationManager](../AsNeeded/Services/NotificationManager.swift) serializes reconciliation with other notification changes. The committed inventory observer also watches plan and archive changes. Foreground checks repair lost requests. A matching manual daily reminder keeps ownership of its time. One-time and weekly reminders remain independent. Archiving pauses schedule reminders. The system repeats each enabled time daily, even if a dose was recorded early.
+
+The reminder has foreground review and dismissal actions. A valid tap opens the selected dose for review. Stale or completed slots fall back to the medication. The app never saves a dose from this reminder. Other notification categories retain their existing behavior. See [storage and compatibility](DATA_STORAGE_GUIDELINES.md#optional-daily-schedules).
+
 ## Medication label review
 
 [VisionKit capture](../AsNeeded/Features/Medication/MedicationLabelScanner.swift) opens only from Add Medication. Vision reads one still locally. The [review](../AsNeeded/Features/Medication/MedicationLabelReviewView.swift) highlights the source and requires an explicit decision about each suggestion. The English parser can miss text or change a character even on a clear label. For example, in a small-print synthetic trial Vision returned `4.6 HOURS` for `4-6 HOURS` with confidence 1.0. A confidence score never skips review.

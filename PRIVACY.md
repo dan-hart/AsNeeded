@@ -10,6 +10,10 @@ Widgets read the app’s shared local storage. If you use the Watch app, selecte
 
 No AsNeeded account is required. All tracking features are free. The app has no advertisements or advertising tracking. Local usage counters support app behavior, such as review prompts; they are not sent to a remote medication-usage analytics service.
 
+## Daily schedules
+
+Directions you enter for a schedule are processed on your device. The saved plan contains the times, amounts, unit and daily total. A dose log can keep a link to its scheduled time. A backup with medication names includes these fields. Hiding medication names removes plans and links from the export. Schedule reminder preferences stay on the device. These notifications follow your medication name setting and omit dose amounts and label text.
+
 ## Optional label scanning
 
 When you tap Scan label, As Needed uses the camera and reads the printed text on your device. The app keeps the photo and raw recognition results in memory during review. It does not save them to Photos, send them to a search service or include them in backups.

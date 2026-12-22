@@ -66,7 +66,7 @@ Implementation: [Log Dose](AsNeeded/Features/Medication/LogDoseView.swift), [fee
 
 <a id="schedule-001"></a>
 
-**SCHEDULE-001 — Daily schedules are reviewed plans.** A daily plan records a user-checked total, unit, and local clock slots with stable IDs. Do not infer dose amounts or times from a total alone. Applying a schedule does not log a dose. A scheduled occurrence opens a review that records the actual amount and date/time on confirmation, preserving the planned amount and unit separately. Reject stale or duplicate slot logs atomically, including history date edits. Plans and event metadata are optional, and name-redacted exports omit them.
+**SCHEDULE-001 — Daily schedules are reviewed plans.** A daily plan records a user-checked total, unit, and local clock slots with stable IDs. Each amount must be positive and the amounts must add up to the daily total. A total alone cannot set individual amounts, times, a rolling limit or a Quick Log default. Applying a schedule does not log a dose. A scheduled occurrence opens a review that records the actual amount and date/time on confirmation, preserving the planned amount and unit separately. Reject stale or duplicate slot logs atomically, including history date edits. Only an explicit link marks a scheduled time as logged. Other doses in the same unit count toward the amount logged that day. Mixed units hide the total. Plans and slot IDs are optional, and name-redacted exports omit them.
 
 <a id="schedule-002"></a>
 
@@ -156,7 +156,7 @@ Scheduled reminders and optional next-dose alerts have different purposes. Recon
 
 Turning off medication names replaces pending named reminders and next-dose alerts with generic content and removes app-owned named deliveries. Preserve the schedule and urgency when the system accepts the replacement. If a generic replacement is refused, remove the named request.
 
-A notification body tap navigates without saving. Explicit authenticated Log can record the prescribed/default dose when the saved-guidance policy permits it, using an idempotent identity. Otherwise it offers review and does not claim a dose was logged. Success/failure feedback must describe the actual result. Skip dismisses that occurrence without changing stock or dose history.
+A notification body tap navigates without saving. A daily schedule reminder offers Review Dose and Skip. It has no background logging action. Explicit authenticated Log can record the prescribed/default dose when the saved-guidance policy permits it, using an idempotent identity. Otherwise it offers review and does not claim a dose was logged. Success/failure feedback must describe the actual result. Skip dismisses that occurrence without changing stock or dose history.
 
 Implementation: [actions](AsNeeded/Services/MedicationNotificationAction.swift), [background logger](AsNeeded/Services/NotificationDoseLogger.swift), [notification manager](AsNeeded/Services/NotificationManager.swift). Tests: [actions](AsNeededTests/MedicationNotificationActionTests.swift), [background policy and recording](AsNeededTests/NotificationDoseLoggerTests.swift), [reconciliation](AsNeededTests/NotificationManagerTests.swift).
 
