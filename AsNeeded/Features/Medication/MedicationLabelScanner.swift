@@ -13,20 +13,26 @@ struct MedicationLabelScanner: View {
 	let apply: (MedicationLabelReview.Checked) -> Void
 
 	private enum Phase {
-		case requesting, camera, denied, unavailable, unreadable
+		case requesting, permissionGranted, camera, denied, unavailable, startupFailed, unreadable
 		case review(UIImage?, LabelSuggestions)
 	}
 
 	@State private var phase: Phase = .requesting
 	@State private var scanner: DataScannerViewController?
 	@State private var reading = false
+	@State private var cameraReady = false
 	@State private var attempt = 0
 
 	var body: some View {
 		Group {
 			switch phase {
 			case .requesting:
-				ProgressView().task(id: attempt) { await prepare() }
+				cameraProgress.task(id: attempt) { await prepare() }
+			case .permissionGranted:
+				cameraProgress.task(id: scene) {
+					guard scene == .active else { return }
+					await openCamera()
+				}
 			case .camera:
 				if let scanner {
 					camera(scanner)
@@ -35,6 +41,8 @@ struct MedicationLabelScanner: View {
 				fallback("Camera access is off", message: "You can allow camera access in Settings or enter your medication by hand.")
 			case .unavailable:
 				fallback("Camera unavailable", message: "Label scanning needs a supported iPhone or iPad with an available camera.")
+			case .startupFailed:
+				fallback("Camera unavailable", message: "The camera didn’t start. Try again or enter the label by hand.", retry: true, retryTitle: "Try Again")
 			case .unreadable:
 				fallback("Couldn’t read the label", message: "Try again in good light with the entire printed label in focus.", retry: true)
 			case let .review(photo, suggestions):
@@ -50,6 +58,7 @@ struct MedicationLabelScanner: View {
 		.overlay { if scene != .active || demo.isEnabled { Color(.systemBackground).ignoresSafeArea() } }
 		.onChange(of: scene) { _, next in
 			if next == .background { cancel() }
+			else if next == .inactive && scanner != nil { cameraReady = false }
 		}
 		.onChange(of: demo.isEnabled) { _, enabled in if enabled { cancel() } }
 		.onDisappear { scanner?.stopScanning() }
@@ -74,14 +83,36 @@ struct MedicationLabelScanner: View {
 		}
 		guard !Task.isCancelled, !demo.isEnabled else { return }
 		guard granted else { phase = .denied; return }
-		guard DataScannerViewController.isAvailable else { phase = .unavailable; return }
+		// The permission callback may arrive before the sheet's scene is active again.
+		phase = .permissionGranted
+	}
+
+	private func openCamera() async {
+		let available = await LabelCameraStartup.waitForAvailability {
+			DataScannerViewController.isAvailable
+		}
+		guard !Task.isCancelled, !demo.isEnabled else { return }
+		guard available else { phase = .startupFailed; return }
+		cameraReady = false
 		scanner = DataScannerViewController(recognizedDataTypes: [.text()], qualityLevel: .accurate,
 			recognizesMultipleItems: true, isHighlightingEnabled: false)
 		phase = .camera
 	}
 
+	private var cameraProgress: some View {
+		VStack(spacing: 20) {
+			ProgressView("Opening camera…")
+			Button("Cancel", action: cancel)
+				.buttonStyle(.bordered)
+				.frame(minHeight: 44)
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.background(Color(.systemBackground).ignoresSafeArea())
+	}
+
 	private func restart() {
 		attempt += 1
+		cameraReady = false
 		reading = false
 		phase = .requesting
 	}
@@ -95,28 +126,26 @@ struct MedicationLabelScanner: View {
 
 	private func camera(_ controller: DataScannerViewController) -> some View {
 		ZStack {
-			LabelCamera(controller: controller) {
+			LabelCamera(controller: controller, active: scene == .active) { ready in
 				guard controller === scanner else { return }
-				scanner = nil
-				phase = .unavailable
+				if ready {
+					cameraReady = true
+				} else {
+					scanner = nil
+					phase = .startupFailed
+				}
 			}.ignoresSafeArea()
-			VStack(spacing: 14) {
-				Button("Cancel", action: cancel).buttonStyle(.bordered).frame(maxWidth: .infinity, alignment: .leading)
-				Text("Fit the name, strength and all directions in the frame.")
-					.multilineTextAlignment(.center).padding().background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
-				Spacer()
-				Text("Read on this device. The photo won’t be saved. Double-check every detail before saving.")
-					.font(.customFont(family, style: .callout))
-					.multilineTextAlignment(.center).padding().background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
-				Button { reading = true } label: {
-					ZStack {
-						Circle().strokeBorder(.white, lineWidth: 4)
-						if reading { ProgressView() } else { Circle().padding(7) }
-					}.frame(width: 76, height: 76)
-				}.accessibilityLabel("Capture label").disabled(reading)
-			}.padding().foregroundStyle(.white).tint(.white)
+			if cameraReady { cameraControls { reading = true } }
+			else { cameraProgress }
 		}
-		.background(.black)
+		.background(Color(.systemBackground))
+		.task(id: scene) {
+			guard scene == .active, !cameraReady else { return }
+			do { try await Task.sleep(for: .seconds(3)) } catch { return }
+			guard !Task.isCancelled, !cameraReady, controller === scanner else { return }
+			scanner = nil
+			phase = .startupFailed
+		}
 		.task(id: reading) {
 			guard reading else { return }
 			do {
@@ -136,13 +165,32 @@ struct MedicationLabelScanner: View {
 		}
 	}
 
-	private func fallback(_ title: LocalizedStringKey, message: LocalizedStringKey, retry: Bool = false) -> some View {
+	private func cameraControls(capture: @escaping () -> Void) -> some View {
+		VStack(spacing: 14) {
+			Button("Cancel", action: cancel).buttonStyle(.bordered).frame(maxWidth: .infinity, alignment: .leading)
+			Text("Fit the name, strength and all directions in the frame.")
+				.multilineTextAlignment(.center).padding().background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+			Spacer()
+			Text("Read on this device. The photo won’t be saved. Double-check every detail before saving.")
+				.font(.customFont(family, style: .callout))
+				.multilineTextAlignment(.center).padding().background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+			Button(action: capture) {
+				ZStack {
+					Circle().strokeBorder(.white, lineWidth: 4)
+					if reading { ProgressView() } else { Circle().padding(7) }
+				}.frame(width: 76, height: 76)
+			}.accessibilityLabel("Capture label").disabled(reading)
+		}.padding().foregroundStyle(.white).tint(.white)
+	}
+
+	private func fallback(_ title: LocalizedStringKey, message: LocalizedStringKey, retry: Bool = false,
+		retryTitle: LocalizedStringKey = "Retake") -> some View {
 		ContentUnavailableView {
 			Label(title, systemSymbol: .camera)
 		} description: {
 			Text(message)
 		} actions: {
-			if retry { Button("Retake", action: restart).buttonStyle(.borderedProminent) }
+			if retry { Button(retryTitle, action: restart).buttonStyle(.borderedProminent) }
 			Button(previous == nil ? "Enter manually" : "Back to medication", action: cancel)
 		}
 	}
@@ -150,28 +198,107 @@ struct MedicationLabelScanner: View {
 
 private struct LabelCamera: UIViewControllerRepresentable {
 	let controller: DataScannerViewController
-	let failed: () -> Void
-	func makeCoordinator() -> Coordinator { Coordinator(failed) }
-	func makeUIViewController(context: Context) -> DataScannerViewController {
-		controller.delegate = context.coordinator
-		Task { @MainActor [weak controller] in
-			guard let controller, controller.delegate != nil else { return }
-			do { try controller.startScanning() } catch { failed() }
-		}
-		return controller
-	}
-	func updateUIViewController(_ controller: DataScannerViewController, context: Context) {}
-	static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) {
-		controller.delegate = nil
-		controller.stopScanning()
+	let active: Bool
+	let reportStarted: (Bool) -> Void
+
+	func makeUIViewController(context: Context) -> Host {
+		Host(scanner: controller)
 	}
 
-	@MainActor
-	final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-		let failed: () -> Void
-		init(_ failed: @escaping () -> Void) { self.failed = failed }
+	func updateUIViewController(_ host: Host, context: Context) {
+		host.update(active: active, reportStarted: reportStarted)
+	}
+
+	static func dismantleUIViewController(_ host: Host, coordinator: Void) {
+		host.invalidate()
+	}
+
+	/// Wait for the real sheet transition, not a queued task from controller construction.
+	final class Host: UIViewController, DataScannerViewControllerDelegate {
+		private let scanner: DataScannerViewController
+		private var active = false
+		private var appeared = false
+		private var attempted = false
+		private var valid = true
+		private var startup: Task<Void, Never>?
+		private var reportStarted: ((Bool) -> Void)?
+
+		init(scanner: DataScannerViewController) {
+			self.scanner = scanner
+			super.init(nibName: nil, bundle: nil)
+		}
+
+		@available(*, unavailable)
+		required init?(coder: NSCoder) { return nil }
+
+		override func viewDidLoad() {
+			super.viewDidLoad()
+			addChild(scanner)
+			scanner.view.translatesAutoresizingMaskIntoConstraints = false
+			view.addSubview(scanner.view)
+			NSLayoutConstraint.activate([
+				scanner.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+				scanner.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+				scanner.view.topAnchor.constraint(equalTo: view.topAnchor),
+				scanner.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+			])
+			scanner.didMove(toParent: self)
+			scanner.delegate = self
+		}
+
+		override func viewDidAppear(_ animated: Bool) {
+			super.viewDidAppear(animated)
+			appeared = true
+			startIfReady()
+		}
+
+		override func viewWillDisappear(_ animated: Bool) {
+			super.viewWillDisappear(animated)
+			appeared = false
+			stop()
+		}
+
+		func update(active: Bool, reportStarted: @escaping (Bool) -> Void) {
+			self.active = active
+			self.reportStarted = reportStarted
+			if active { startIfReady() } else { stop() }
+		}
+
+		private func startIfReady() {
+			guard valid, startup == nil,
+				LabelCameraStartup.canStart(active: active, attached: appeared && viewIfLoaded?.window != nil,
+					attempted: attempted) else { return }
+			attempted = true
+			startup = Task { @MainActor [weak self] in
+				guard let self, !Task.isCancelled else { return }
+				defer { startup = nil }
+				guard active, appeared, valid, viewIfLoaded?.window != nil else { return }
+				do {
+					try scanner.startScanning()
+					reportStarted?(true)
+				} catch {
+					reportStarted?(false)
+				}
+			}
+		}
+
+		private func stop() {
+			startup?.cancel()
+			startup = nil
+			attempted = false
+			if scanner.isScanning { scanner.stopScanning() }
+		}
+
+		func invalidate() {
+			valid = false
+			stop()
+			scanner.delegate = nil
+			reportStarted = nil
+		}
+
 		func dataScanner(_ dataScanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
-			failed()
+			guard valid, active, appeared else { return }
+			reportStarted?(false)
 		}
 	}
 }

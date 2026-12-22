@@ -53,3 +53,8 @@ These three bullets were approved after packaging build 370 from `6f905ed09464d8
 - Use a fictional daily schedule with different amounts at two times. Verify each amount and time before applying. Check that total-only directions never guess times or amounts.
 - Confirm a scheduled dose with a different actual amount. Check History, stock, duplicate prevention, Undo, two restarts, and backup/restore. Verify an older medication still opens without a plan.
 - Turn schedule reminders on and off separately from manual reminders. Check edit, archive, privacy mode, and deletion; tap an alert and verify that it opens review without saving a dose.
+
+## Next beta follow-up
+
+- Scan label waits for the camera to start after first-time permission instead of opening a black preview. If the camera cannot start, try again or enter the label manually.
+- On a supported physical device, reset camera access for a disposable install, open Scan label, and tap Allow. Check that the preview appears without leaving the sheet; also check deny, cancel, and relaunch with permission already granted.
